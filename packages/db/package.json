@@ -23,6 +23,7 @@
     "org:create": "node --conditions=source src/cli.ts org:create"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "3.1166.0",
     "@electric-sql/pglite": "0.5.16",
     "@vcoa/core": "workspace:*",
     "drizzle-orm": "0.45.4",

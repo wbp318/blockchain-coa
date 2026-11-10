@@ -99,7 +99,7 @@ Companion to [`SPEC.md`](./SPEC.md). The spec says what to build and why. This p
 ## Phase 4 — Service: database, API, worker (L)
 
 - [x] **P4.1** `packages/db`: every table in 9.7, migrations, row-level security, drivers for PGlite and PostgreSQL, and an `org:create` command.
-- [ ] **P4.2** Storage interface with filesystem and S3 implementations. Test that bytes written are the bytes read.
+- [x] **P4.2** Storage interface with filesystem and S3 implementations. Test that bytes written are the bytes read.
 - [ ] **P4.3** Authentication: users, sessions, second factor, roles, organization membership, API keys with scopes, and a step-up check for sensitive actions.
 - [ ] **P4.4** Audit log: append-only, hash-chained, with update and delete revoked. A test enumerates every mutating route and fails if one writes no entry.
 - [ ] **P4.5** Intake endpoints. Building the record, computing the batch reference through the `batches` table, and inserting the outbox row all happen in one transaction.
