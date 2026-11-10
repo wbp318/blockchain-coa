@@ -1,0 +1,41 @@
+# dependencies
+node_modules/
+.pnpm-store/
+
+# build output
+dist/
+build/
+out/
+*.tsbuildinfo
+coverage/
+
+# hardhat
+packages/contracts/artifacts/
+packages/contracts/cache/
+packages/contracts/types/
+packages/contracts/ignition/deployments/chain-31337/
+
+# python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# local data and secrets
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+.data/
+pglite-data/
+
+# editors and OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+
+# logs
+*.log

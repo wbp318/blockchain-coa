@@ -1,0 +1,302 @@
+# Verified COA — Build Plan
+
+Companion to [`SPEC.md`](./SPEC.md). The spec says what to build and why. This plan says in what order, and how to know each step is finished.
+
+## How to use this plan
+
+**Starting a build session.** Open the repository and say: *"Read SPEC.md and PLAN.md, then continue with the next unchecked task."* One phase, or one group of tasks within a phase, is a good size for a session.
+
+**Ground rules for whoever is implementing.**
+
+1. `SPEC.md` is the source of truth. If this plan and the spec disagree, the spec wins. If the spec is silent, ambiguous, or wrong, stop, raise it with the owner, and write the resolution into the spec before continuing.
+2. Work in phase order. Do not start a phase until the previous phase's acceptance checks pass. The order exists because later phases build on tested earlier ones.
+3. Write tests first for `packages/core` and `packages/contracts`. These two define what "verified" means; everything else can be fixed later, and these cannot.
+4. The protocol (spec sections 6, 7, and 8.5) is stable from Phase 3 and frozen at mainnet deployment in Phase 11. Between the two, a change is allowed when building or review shows it is needed, but it must update the spec, the test vectors, the TypeScript and Python implementations, and `docs/protocol.md` together, and the owner is told. After Phase 11 a change needs a new protocol version and the owner's agreement, because real COAs depend on it.
+5. Tasks marked **[OWNER]** need the owner: real keys, real money, purchases, legal questions, publishing, and anything on a production chain. Prepare everything up to that point, then stop and ask.
+6. Never commit a secret. Never use a real private key or real funds in development or tests.
+7. The development machine is Windows 11 with Node 24, git, Python 3.13, and the GitHub CLI. It has no Docker and no WSL. Every development and test command must work there.
+8. Tick each task's box in this file when its tests pass. Commit after each task with a message that names the task id.
+9. Keep `core`, `contracts`, `chain`, `cli`, `verifier`, and `pyverify` free of imports from anything proprietary (spec section 12).
+
+**Sizes** are relative effort: S is roughly a session, M a few, L many.
+
+## Milestones
+
+| Milestone | After phase | What the owner can see |
+|---|---|---|
+| M1 Walking skeleton | 3 | One command issues a COA on a local chain and verifies it; tampering is caught |
+| M2 Working product on a laptop | 6 | Issue a COA in the console; verify it in the browser verifier |
+| M3 Batch history | 7 | A COA shows how many times its batch was tested |
+| M4 Public demo | 8 | A link that works from any phone, on the public test networks, sealed into Ethereum, with a scripted demo for policymakers |
+| M5 Audit trail | 9 | Raw-data notarization and an audit package an auditor can check alone |
+| M6 Ready to launch | 10 | Threat tests, second implementation, validation pack, runbooks |
+| M7 Live | 11 | First production COA |
+| M8 State mode | 12 | Cross-lab batch history and a regulator's view |
+
+**Timing.** The Texas Legislature convenes on 12 January 2027. M4 is the milestone that matters for that date, so phases 0 to 8 come first and the audit-trail work follows. That is a target to steer by, not a commitment; the acceptance checks decide when a phase is finished.
+
+---
+
+## Phase 0 — Repository and tooling (S)
+
+- [x] **P0.1** `git init`. Add `.gitignore`, `.editorconfig`, and `.gitattributes`. Mark `*.pdf` and everything under `packages/core/test-vectors/` as binary so Windows line-ending conversion can never change a fixture's hash.
+- [ ] **P0.2** pnpm workspace through corepack. Root scripts: `build`, `test`, `lint`, `typecheck`, `dev`, `demo`.
+- [ ] **P0.3** TypeScript strict, ESM only. Linter and formatter. Vitest. Try TypeScript 7; if any tool in the stack breaks, pin the newest 6.x and note it in `CLAUDE.md`.
+- [ ] **P0.4** Create every package and app in spec section 12 as a skeleton with one passing smoke test.
+- [ ] **P0.5** Hardhat 3 in `packages/contracts` with a trivial contract, one Solidity test, and one TypeScript test, to prove the toolchain on Windows before real work depends on it.
+- [ ] **P0.6** GitHub Actions: install, lint, typecheck, test, on Windows and Linux. The Linux job also starts a PostgreSQL service for later phases. **[OWNER]** create a private GitHub repository first; until one exists, write the workflow file and run the same commands locally.
+- [ ] **P0.7** `CLAUDE.md` (commands, layout, these ground rules), `README.md`, `.env.example`.
+- [ ] **P0.8** A license check that fails CI when a dependency's license is not on an allowlist. The owner intends to sell the codebase, so this starts on day one.
+
+**Done when:** on a fresh clone with only Node 24 installed, `corepack enable`, `pnpm install`, and `pnpm test` pass on Windows, and CI is green.
+
+## Phase 1 — Protocol core (L)
+
+`packages/core`. Implements spec section 6. No dependencies beyond `@noble/hashes`, `@noble/curves`, and zod. No Node-only APIs, because it must run in a browser.
+
+- [ ] **P1.1** Scalars and identifiers (6.1): Hash, Address, Decimal, Timestamp, Date, Nonce, and Id26 with generate, parse, and normalize.
+- [ ] **P1.2** Canonical JSON (6.1): a profile validator that rejects floats, `null`, non-NFC strings, and bad member names; and the RFC 8785 serializer.
+- [ ] **P1.3** `sha256` over bytes, and `recordHash`.
+- [ ] **P1.4** Schemas for the COA record, intake record, evidence leaf, issuer metadata, and bundles (6.2, 6.4, 6.5, 6.6). Unknown members are rejected except under `ext`. Generate JSON Schema from them.
+- [ ] **P1.5** Batch reference (6.3): tracking-key normalization, message construction, BLS sign and verify, `batchRef` derivation, rejection of identity points, subgroup checks. Proofs carry an `authority`; the default trust policy accepts only the record's own issuer, and the policy is a parameter so state mode can widen it later.
+- [ ] **P1.6** Merkle trees (6.4): root, inclusion proof, proof verification. Vendor the RFC 6962 reference vectors from an established implementation and test against them.
+- [ ] **P1.7** Effective status as a pure function of the raw registry fields, including void records and re-attestation (7.3). And `replay(logs)`: rebuild an issuer's whole state from its event log and block timestamps (8.5).
+- [ ] **P1.8** `verify(input, deps)`: every check in 6.7, split into core and extended, in link, bundle, and file-only modes, with the chain and the issuer lookup injected as interfaces. Includes the file-only walk back through void records, the pinned-block read rule, and the verdict precedence. Returns each check's outcome with the values compared, the verdict, and the extended results.
+- [ ] **P1.9** Jurisdiction profiles `generic` and `us-tx-hemp` (9.9), and `validateDraft(profile, draft)`.
+- [ ] **P1.10** Code tables for purpose and revocation reason; verification link builder and parser, including the uppercase QR form.
+- [ ] **P1.11** Ethereum seal (8.5): seal document schema, leaf hashing from a log and its block timestamp, seal proof verification, seal-chain walking with conflict detection, and the `seal.inclusion` check. The format is settled here even though the job that produces seals comes in Phase 8.
+- [ ] **P1.12** `packages/core/test-vectors/`: canonical JSON cases, hashes, ids, batch references under a fixed test key, Merkle cases, seal cases, and one complete bundle for every verdict. A README says what each vector proves.
+
+**Property tests:** canonicalization is idempotent; changing any byte of a record changes its hash; for every tree of 1 to 257 leaves, every leaf's proof verifies and fails if any byte changes; the batch reference is deterministic and differs for different tracking keys.
+
+**Done when:** every MUST in spec section 6 has a test; property tests pass; a bundling check confirms `core` imports no Node built-ins.
+
+## Phase 2 — Registry contract (L)
+
+`packages/contracts` and `packages/chain`. Implements spec section 7.
+
+- [ ] **P2.1** `CoaRegistry.sol`, exactly as 7.2 to 7.4. Pin the compiler. Set the EVM version explicitly to one that both Base and Ethereum mainnet support, after checking Base's current documentation.
+- [ ] **P2.2** A Solidity test for every rule in 7.4 and every custom error.
+- [ ] **P2.3** Fuzz tests on inputs. Invariant tests for I1 to I10 (7.5), using a handler that performs random sequences of register, set signer, record, batch record, re-attest, revoke, invalidate, and time jumps. For I10, feed the emitted events through `core`'s `replay` and compare every record's effective status with the contract's.
+- [ ] **P2.4** Gas snapshot. Compare against the estimates in 7.6; if a measured value is higher, report it and update the spec's targets and budget before treating the snapshot as the regression guard.
+- [ ] **P2.5** Static analysis with Slither. Record every finding as fixed or justified.
+- [ ] **P2.6** Deployment script using CREATE2 through the standard deterministic deployer, for the local network, Base Sepolia, Ethereum Sepolia, Base, and Ethereum mainnet. Writes `deployments/<chainId>.json`. Only the local network is deployed to in this phase.
+- [ ] **P2.7** `packages/chain`: typed ABI; a reader that queries several endpoints and errors unless they agree; a writer; the `Signer` interface with a local-key implementation; custom-error decoding.
+- [ ] **P2.8** TypeScript tests on the Hardhat network for the whole lifecycle, including: invalidate a signer; confirm its records are void and still listed in every index; re-attest the genuine ones with a new signer and confirm they keep their original `recordedAt`; redo a supersession made in the void window; confirm a record the lab chose not to re-attest stays visible as void. Assert that the contract's effective status always equals `core`'s (P1.7).
+
+**Done when:** all tests pass; invariants hold across a long run; gas is measured and the spec's figures updated; the contract is about 400 lines or fewer without comments, or the reason it is longer is written down; two fresh local networks produce the same contract address.
+
+## Phase 3 — CLI and walking skeleton (M)
+
+- [ ] **P3.1** `coa-verify` for a file, a bundle, or a link (9.5), with `--json` and the exit codes in the spec.
+- [ ] **P3.2** `pnpm demo`: deploy locally, register an issuer, authorize a signer, record an intake and a COA for a fixture PDF, write the bundle, and verify. Then show each change of state: alter one byte of the PDF (`NOT_FOUND`), supersede (`VALID_SUPERSEDED`), revoke (`REVOKED`), invalidate the signer (`INVALID`, with the record still listed as void), re-attest with a new signer (`VALID` again, original time kept).
+- [ ] **P3.3** `coa-verify issuer <domain>` with the binding check (6.5), tested against a local static server.
+- [ ] **P3.4** Write `docs/protocol.md` as the publishable form of spec sections 6, 7, and 8.5. The protocol is now stable (ground rule 4).
+- [ ] **P3.5** First cut of `tools/pyverify`: verify the demo's bundle in Python, working only from `docs/protocol.md` and the test vectors. Wherever the document has to be supplemented by reading the TypeScript, fix the document. Doing this now, while a format change is cheap, is the point. Contract calls and event checks use selector and topic constants from the ABI, so no Keccak implementation is needed (Python's `hashlib.sha3_256` is not Keccak-256).
+
+**Done when:** `pnpm demo` runs on Windows in under a minute and prints each expected verdict, and the Python verifier agrees on the demo bundle. **Owner checkpoint 1.**
+
+## Phase 4 — Service: database, API, worker (L)
+
+- [ ] **P4.1** `packages/db`: every table in 9.7, migrations, row-level security, drivers for PGlite and PostgreSQL, and an `org:create` command.
+- [ ] **P4.2** Storage interface with filesystem and S3 implementations. Test that bytes written are the bytes read.
+- [ ] **P4.3** Authentication: users, sessions, second factor, roles, organization membership, API keys with scopes, and a step-up check for sensitive actions.
+- [ ] **P4.4** Audit log: append-only, hash-chained, with update and delete revoked. A test enumerates every mutating route and fails if one writes no entry.
+- [ ] **P4.5** Intake endpoints. Building the record, computing the batch reference through the `batches` table, and inserting the outbox row all happen in one transaction.
+- [ ] **P4.6** COA endpoints (9.2): reserve, upload with hash check, edit, profile validation, submit, approve (freeze, hash, outbox), supersede, revoke, QR artwork, bundle.
+- [ ] **P4.7** Public endpoints with rate limits, CORS, and `Cache-Control: private`: bundle by `coaId`, by record hash, and by file hash; the file; issuer metadata; `404` and `410`; bundles without an anchor while pending.
+- [ ] **P4.8** Worker (9.3): batching, pre-check, one transaction in flight per signer, fee cap with queueing, error isolation, confirmation and finality, re-queue when a block hash changes, balance watch, and alerts on registry events the service did not request.
+- [ ] **P4.9** Idempotency keys, problem-details errors, and an OpenAPI document generated from the route schemas.
+- [ ] **P4.10** Integration tests over HTTP for scenarios S1, S2, S5, S6, and S8, plus failure injection: chain unreachable then restored; duplicate submission; one bad operation in a batch.
+- [ ] **P4.11** CI job on real PostgreSQL: two workers with one signer never double-send; one organization cannot read another's rows.
+
+**Done when:** the scenarios pass, and a test that kills the worker mid-batch and restarts it shows nothing lost and nothing recorded twice.
+
+## Phase 5 — Public verifier (M)
+
+`apps/verifier` (9.4).
+
+- [ ] **P5.1** Application shell; routes including the uppercase `/V/` form; English and Spanish.
+- [ ] **P5.2** Verification in the browser with `core`: fetch the bundle, read the chain from two or more endpoints, produce the result.
+- [ ] **P5.3** The result page, sections 1 to 8, for every verdict, with the limits from spec 3.3 in plain words. The verdict appears as soon as the core checks finish; extended results fill in beside it, and a failed one shows as a warning banner and is never omitted.
+- [ ] **P5.4** File drop: hash locally, look up by file hash. The file is never uploaded, and a test proves it.
+- [ ] **P5.5** Batch history, with the BLS code loaded only when needed.
+- [ ] **P5.6** PDF viewer, loaded only when needed, scripting disabled.
+- [ ] **P5.7** Security headers, CSP, SRI, `noindex`. A test fails on any request to a host that is not the API, an RPC endpoint, or the issuer's domain.
+- [ ] **P5.8** Budgets for bundle size and time-to-verdict; accessibility checks; a phone-viewport test for every verdict.
+- [ ] **P5.9** Reproducible build with a published hash; the `/independent` page.
+
+**Done when:** every verdict passes end-to-end at a phone viewport, budgets are met, and the file check works with the API switched off.
+
+## Phase 6 — Lab console (L)
+
+`apps/console` (9.1).
+
+- [ ] **P6.1** Sign-in with second factor; organization context; navigation by role.
+- [ ] **P6.2** Intakes: profile-driven form, list, detail, revoke.
+- [ ] **P6.3** COAs: reserve; upload with in-browser hashing; intake picker; panels and status; summary values; analyte import from CSV or JSON; profile validation; preview built from the verifier's own components; submit; approve with step-up; QR artwork and print sheet; bundle download.
+- [ ] **P6.4** Supersede and revoke, with reason and authorization as the profile requires.
+- [ ] **P6.5** Dashboard and alerts.
+- [ ] **P6.6** Settings: lab profile and the issuer metadata generated from it; users and roles; API keys; jurisdiction profile; branding; retention.
+- [ ] **P6.7** Admin-transaction helper: for signer and metadata changes, show the transaction in plain words with its call data for the lab's own wallet, then confirm the result on-chain.
+- [ ] **P6.8** Audit log viewer and export.
+- [ ] **P6.9** Stamped mode (6.8) with the maintained pdf-lib fork. Refuse a locked PDF with a clear message.
+- [ ] **P6.10** End-to-end tests for every flow.
+
+**Done when:** starting from an empty organization, a new user can record an intake, publish a COA, and verify it, using only the console and the verifier. **Owner checkpoint 2.**
+
+## Phase 7 — Batch history, complete (M)
+
+The pieces exist from phases 1 and 4. This phase finishes the behaviour and the edge cases.
+
+- [ ] **P7.1** VRF key management: generation tool, secret-store interface, encrypted backup export, `vrfKeys` in issuer metadata.
+- [ ] **P7.2** Rotation: `retired` and `lost`. Bundles carry a proof for every key not lost; the verifier takes the union; the `lost` warning from 6.3.
+- [ ] **P7.3** Records with no tracking key: console and verifier wording.
+- [ ] **P7.4** Tests for threats T6 and T15: two samples of one batch always share a reference; a tag number alone yields nothing; a COA holder can list the batch from the chain; the counts match.
+- [ ] **P7.5** The timeline: purpose labels, revoked intakes, superseded COAs, and void records shown and marked with the date their key was invalidated. A missing or invalid batch proof shows as a warning in place of the timeline.
+
+**Done when:** a batch with two intakes and three COAs, one superseded, displays correctly from the chain alone with the API switched off.
+
+## Phase 8 — Public test networks, Ethereum seal, and policy demo (L)
+
+- [ ] **P8.1** Production signer behind the `Signer` interface (cloud key service, secp256k1), tested against a mock. **[OWNER]** cloud account.
+- [ ] **P8.2** Infrastructure as code for a staging environment: API, worker, PostgreSQL, object storage, static hosting for console and verifier, secrets. **[OWNER]** cloud account and a domain.
+- [ ] **P8.3** **[OWNER]** Choose two RPC providers per chain from different companies, after reading their acceptable-use terms for cannabis exclusions (spec 8.4, rules R1 and R2). No Coinbase account and no paid Coinbase service.
+- [ ] **P8.4** Deploy the contract to Base Sepolia and Ethereum Sepolia at the same address; verify the source on both; commit the deployment records. **[OWNER approves]** Verifying the source publishes it, so the licence (spec O2) must be settled first.
+- [ ] **P8.5** Register a test issuer on both chains using a test multi-signature wallet, to rehearse the real procedure. Publish `.well-known/coa-issuer.json` listing both registries with their roles. The binding check passes.
+- [ ] **P8.6** Ethereum seal (spec 8.5, 9.3): the daily job, seal and leaf-list storage, the public seal endpoints, seal proofs added to bundles, the verifier's "sealed into Ethereum" line, and `coa-verify seal`. A test alters a stored log and shows the rebuilt root no longer matches.
+- [ ] **P8.7** Monitoring and alerts: queue depth, confirmation latency, failures, signer balance on both chains, endpoint disagreement, and no seal for 48 hours (rule R3).
+- [ ] **P8.8** Backup and restore rehearsal. The tool that rebuilds chain state into the database.
+- [ ] **P8.9** Soak test at 10,000 records a day for three days. Report cost and latency, and replace the estimates in spec 8.3 and 8.6 with measured figures.
+- [ ] **P8.10** Policy demo. A seeded environment with two fictional labs sharing one batch-reference authority, so the verifier shows a batch tested at both: lab shopping made visible. This is state mode (spec 14.1) in miniature, and needs only the wider trust policy from P1.5 and a verifier view that reads `batchIssuers`. Plus a one-page explainer in plain language. **[OWNER]** reviews wording before it is shown to anyone.
+
+**Done when:** the owner can issue and verify a COA from a phone on the staging link, see it sealed into Ethereum Sepolia the next day, and walk through the two-lab demo. **Owner checkpoint 3.**
+
+## Phase 9 — Evidence, agent, audit (L)
+
+- [ ] **P9.1** Evidence endpoint, leaf storage, batcher, proofs, root recording (6.4, 9.3).
+- [ ] **P9.2** Hourly audit-log checkpoints as evidence leaves.
+- [ ] **P9.3** `coa-agent` (9.6): `watch-coas`; `notarize` with settle time, state file, and offline spool. Packaged to run on a Windows instrument PC with nothing else installed.
+- [ ] **P9.4** Link evidence leaves to a COA in the console.
+- [ ] **P9.5** Audit package export, and `coa-verify audit` with `--files`.
+- [ ] **P9.6** Tests for threat T8: change any file and the mismatch is reported at the right leaf. A 10,000-leaf batch builds and proves within budget.
+- [ ] **P9.7** `coa-verify replay`: verify records from the published seals and leaf lists alone, with the records chain switched off (spec 8.5). This is the proof that the system survives the loss of Base.
+
+**Done when:** scenario S7 passes end to end, and a COA verifies by replay with no access to the records chain.
+
+## Phase 10 — Hardening (L)
+
+- [ ] **P10.1** A test for every threat in spec 10.1 that has a defence.
+- [ ] **P10.2** Complete `tools/pyverify`, begun in P3.5: it reaches the same verdict as `core` on every vector, including batch proofs, seal proofs, and replay. If any part cannot be written from `docs/protocol.md` alone, the document is incomplete; fix the document.
+- [ ] **P10.3** Security checklist, dependency audit, and secret scanning in CI.
+- [ ] **P10.4** Contract: final static analysis. **[OWNER]** commission an independent review. Fix what it finds; if the contract changes, update the vectors and both implementations with it.
+- [ ] **P10.5** Accessibility audit. Review of the Spanish text by a fluent speaker.
+- [ ] **P10.6** Validation pack (spec section 13): requirements traced to tests, the qualification script and its report, procedure templates, change log.
+- [ ] **P10.7** Runbooks: deploy; rotate a signer; invalidate a signer on both chains and re-attest the genuine records; rotate a VRF key; restore; add an organization; force a transaction through Ethereum when Base's sequencer will not take it (rule R4), rehearsed on the test networks; move records to another chain (spec 8.7); respond to an incident.
+- [ ] **P10.8** Client terms template covering the disclosures in spec 10.3. **[OWNER]** legal review.
+- [ ] **P10.9** **[OWNER]** buy ASTM D8558-25. Write conformance notes against it.
+- [ ] **P10.10** Re-read every rule cited in the spec and in each shipped profile, and update citations.
+
+**Done when:** all threat tests pass, `pyverify` agrees on every vector, and CI produces the validation pack.
+
+## Phase 11 — Launch (M, owner in the loop throughout)
+
+- [ ] **P11.1** **[OWNER]** Company name, product name, and production domain (spec section 15). Confirm the protocol is ready to freeze (ground rule 4).
+- [ ] **P11.2** **[OWNER]** Admin key ceremony for the first lab: hardware keys, written record, multi-signature wallets on Base and on Ethereum mainnet.
+- [ ] **P11.3** **[OWNER approves]** Deploy the contract to Base and to Ethereum mainnet at the same address; verify the source on both; commit the deployment records.
+- [ ] **P11.4** Production infrastructure and key-service signing key. **[OWNER]** fund the signer on both chains from a wallet or exchange whose terms allow it (rule R5).
+- [ ] **P11.5** Register the issuer on both chains, publish metadata and the `.well-known` file, authorize the signer on both.
+- [ ] **P11.6** Shadow period with the first lab: two weeks recording real COAs without printing QR codes, comparing every record.
+- [ ] **P11.7** Go-live checklist.
+
+**Done when:** the first production COA verifies from a phone, from the CLI, and from `pyverify`.
+
+## Phase 12 — State mode and transparency (L)
+
+- [ ] **P12.1** The regulator's licensed-lab list as a `Statement`, and a verifier trust policy that reads it (14.1).
+- [ ] **P12.2** The shared batch-reference authority as a small service with its own key handling and access control for licensed labs.
+- [ ] **P12.3** The regulator's read-only console.
+- [ ] **P12.4** Transparency reports with their commitment (14.3).
+- [ ] **P12.5** Brand acknowledgments (14.2).
+
+---
+
+## State rollout
+
+Texas first. Every other state is a profile (spec 9.9) plus this checklist.
+
+**Per-state checklist.**
+
+1. Pull the current rule text for: COA contents; amendments and retests; retention; QR code or label link; lab licensing and accreditation.
+2. Identify the track-and-trace system and which identifier names a batch.
+3. Write the profile, with a citation for every setting.
+4. Decide the QR mode. Confirm whether the COA file may be altered at all.
+5. Check what the state says about confidentiality of results, since batch history discloses counts.
+6. Collect ten or more real COAs from the state as test fixtures.
+7. Review the profile with an accredited lab in that state.
+8. **[OWNER]** Legal review.
+9. Ship the profile with its tests.
+
+**Proposed order, and why.** This is a recommendation for the owner to adjust; what is known about each state is in the table in spec 9.9.
+
+| Order | State | Reason |
+|---|---|---|
+| 1 | Texas | Home market. The hemp rule already requires a QR code that verifies authenticity. A second profile follows if an adult-use program is enacted. |
+| 2 | Massachusetts | Lab credibility is a public issue after enforcement and a 2026 shelf audit, and every COA is already uploaded to the state system, so the file check fits immediately |
+| 3 | Michigan | Recent lab license revocations. The two-consecutive-pass rule for failed product is exactly what batch history displays. |
+| 4 | California | The largest market, with a proposed one-lab-one-sample rule and shelf testing from 2027. Also the strictest on amendments, so its profile exercises the most rules. |
+| 5 | New York | A QR code is already mandatory on every retail unit, so consumers are being trained to scan |
+| 6 | Florida | Locked PDFs mean as-is mode only. Large vertically integrated operators are potential buyers. |
+| 7 | Oregon, Colorado, then others | Mature markets. Oregon's state-run accreditation needs its own lookup handling. Colorado's rules are not yet reviewed. |
+
+The states where the companies the owner named as buyers operate should move up this list once the owner is in conversation with one of them.
+
+## Owner's track
+
+Work that is not code and can run alongside the build.
+
+| When | Task |
+|---|---|
+| Now | Collect ten or more Texas hemp COA PDFs from product label links, for test fixtures |
+| Now | Decide the open-source licence question (spec O2). It is needed by Phase 2, when the contract gets its licence header, and it affects how the repository is set up for sale. |
+| By Phase 8 | Open a cloud account; choose a domain |
+| By Phase 8 | Choose RPC providers after reading their terms. Plan to fund gas from a wallet or exchange whose terms allow it; a Coinbase account is not one, since its policy names marijuana-related businesses. |
+| By Phase 8 | Find a design-partner lab: an ISO/IEC 17025 accredited lab testing Texas hemp products. Its feedback is worth more than any feature. |
+| By Phase 8 | Have the one-page explainer and the two-lab demo reviewed before showing them to officials |
+| By Phase 10 | Engage a lawyer for client terms, verifier wording, and the reading of 25 TAC §300.301(d)(10) |
+| By Phase 10 | Commission the independent contract review; buy ASTM D8558-25 |
+| By Phase 11 | Company formed; admin keys held by named people |
+
+**What a buyer will ask for.** A lab or an operator evaluating the system will want: the validation pack; the independent review of the contract; the threat model with its tests; proof that a lab can leave and keep its records; and a reference lab. Phases 10 and 11 produce all but the last.
+
+## Risks to watch
+
+| Risk | Effect | Response |
+|---|---|---|
+| Clients dislike batch history being visible | Labs hesitate to adopt | The owner chose count-and-status, the mildest public form. Lead with labs and brands that want to be seen as clean. State mode removes the objection by making it universal. |
+| The chain shows how many records each unnamed batch has, which amounts to a lab's retest rate | A lab may object to that being public | It is the price of a batch history nobody can leave a record out of (spec 6.3). Say so plainly in sales material and client terms; do not let anyone discover it later. |
+| A competitor is assumed to do less than it does | Sales claims are wrong | Spec 2.4 is built from public material only. Re-check before any claim is published. |
+| The Texas rule is read as satisfied by any QR code | The rule gives no advantage | It still gives no disadvantage. The case rests on what the system proves, and the rule is the opening. |
+| Base changes its terms, fees, or licence, or its operator declines the registry's transactions | Cost, principle, or delay | The daily Ethereum seal keeps every record provable without Base. Forced inclusion covers refusal. Spec 8.7 is the way out, and the contract runs unchanged on any EVM chain. |
+| Ethereum's proposed storage repricing (EIP-8037) is adopted and Base follows | Gas per record roughly triples | Still under a cent a record at Base's fee floor. Revisit the gas targets in spec 7.6 and the budget in 8.6; the soak test gives the baseline. |
+| Payment processors exclude cannabis-related businesses (Stripe names them) | Charging customers for a hosted service is harder than usual | Version 1 has no billing. Choose a processor that accepts cannabis-adjacent software before building any. |
+| Intake is recorded late or skipped | Batch history is weaker than claimed | The verifier flags late and missing intake commitments. Procedure and training are part of onboarding a lab. |
+| The session date slips past the demo | Missed opening | Phases 0 to 8 are ordered for the demo; evidence and hardening come after |
+
+## Status
+
+| Phase | State |
+|---|---|
+| 0 Repository and tooling | Not started |
+| 1 Protocol core | Not started |
+| 2 Registry contract | Not started |
+| 3 CLI and walking skeleton | Not started |
+| 4 Service | Not started |
+| 5 Public verifier | Not started |
+| 6 Lab console | Not started |
+| 7 Batch history | Not started |
+| 8 Test networks, Ethereum seal, policy demo | Not started |
+| 9 Evidence, agent, audit | Not started |
+| 10 Hardening | Not started |
+| 11 Launch | Not started |
+| 12 State mode and transparency | Not started |

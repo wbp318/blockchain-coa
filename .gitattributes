@@ -1,0 +1,13 @@
+# Text files are stored and checked out with LF on every platform.
+* text=auto eol=lf
+
+# Windows-only scripts keep CRLF.
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+
+# Fixtures whose bytes are hashed must never be converted.
+*.pdf binary
+*.png binary
+*.jpg binary
+packages/core/test-vectors/** binary
