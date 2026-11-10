@@ -30,6 +30,7 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm run check:licenses
+      - run: pnpm demo
 
   linux:
     name: Linux
@@ -65,3 +66,4 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm run check:licenses
+      - run: pnpm demo
