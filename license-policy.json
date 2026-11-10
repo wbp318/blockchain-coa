@@ -1,0 +1,21 @@
+{
+  "$comment": "Licences a dependency may carry. The owner intends to sell this codebase, so anything copyleft or unknown fails the check unless listed under exceptions with a reason. Run: pnpm licenses",
+  "allowed": [
+    "0BSD",
+    "Apache-2.0",
+    "BlueOak-1.0.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "CC-BY-4.0",
+    "CC0-1.0",
+    "ISC",
+    "MIT",
+    "Python-2.0",
+    "Unlicense"
+  ],
+  "exceptions": {
+    "lightningcss": "MPL-2.0, weak file-level copyleft. Build-time CSS tool used by Vite; unmodified and not shipped in our code.",
+    "lightningcss-win32-x64-msvc": "Platform binary of lightningcss; same reasoning.",
+    "lightningcss-linux-x64-gnu": "Platform binary of lightningcss; same reasoning."
+  }
+}

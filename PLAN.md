@@ -46,7 +46,7 @@ Companion to [`SPEC.md`](./SPEC.md). The spec says what to build and why. This p
 - [x] **P0.5** Hardhat 3 in `packages/contracts` with a trivial contract, one Solidity test, and one TypeScript test, to prove the toolchain on Windows before real work depends on it.
 - [ ] **P0.6** GitHub Actions: install, lint, typecheck, test, on Windows and Linux. The Linux job also starts a PostgreSQL service for later phases. **[OWNER]** create a private GitHub repository first; until one exists, write the workflow file and run the same commands locally.
 - [ ] **P0.7** `CLAUDE.md` (commands, layout, these ground rules), `README.md`, `.env.example`.
-- [ ] **P0.8** A license check that fails CI when a dependency's license is not on an allowlist. The owner intends to sell the codebase, so this starts on day one.
+- [x] **P0.8** A license check that fails CI when a dependency's license is not on an allowlist. The owner intends to sell the codebase, so this starts on day one.
 
 **Done when:** on a fresh clone with only Node 24 installed, `corepack enable`, `pnpm install`, and `pnpm test` pass on Windows, and CI is green.
 
