@@ -1,0 +1,7 @@
+[project]
+name = "pyverify"
+version = "0.0.0"
+description = "Independent Verified COA verifier, written from docs/protocol.md"
+license = "Apache-2.0"
+requires-python = ">=3.11"
+dependencies = []

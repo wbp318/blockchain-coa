@@ -1,0 +1,10 @@
+{
+  "name": "@vcoa/pyverify",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Independent verifier in Python (spec section 13)",
+  "license": "Apache-2.0",
+  "scripts": {
+    "test": "python -m unittest discover -s tests -t ."
+  }
+}
