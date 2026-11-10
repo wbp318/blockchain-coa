@@ -805,6 +805,13 @@ event Revoked(uint64 indexed issuerId, bytes32 indexed recordHash, uint8 reasonC
 
 Every event's first indexed parameter is the `issuerId`. The seal (8.5) depends on that, and together with block timestamps these events are sufficient to rebuild an issuer's entire state.
 
+Two rules make that rebuild exact (invariant I10):
+
+- **An event is emitted exactly when state changes.** A call that changes nothing, such as recording an identical record that is not void or repeating a revocation with the same code and hash, emits no event. Otherwise a replay would overwrite a time or an address the contract kept.
+- **Events carry the stored values after the call, not the arguments.** `SignerSet` carries the resolved `validFrom`, so a new signer authorized with `validFrom = 0` emits the block timestamp, and an existing signer, called with `validFrom = 0`, emits its unchanged `validFrom`. `SignerInvalidated` carries the stored `invalidFrom`.
+
+The side effects of an event are implied by it, not emitted separately: a `Recorded` or `Reattested` event for a record with nonzero `supersedes` also sets the target's status to `Superseded`, with the event's signer and block time; a `Recorded` event of kind `Coa` also points `fileIndex` at the record; one with a nonzero `batchRef` also appends to `batchIndex`.
+
 **Errors.** Custom errors, one per rule: `NotAdmin`, `NotPendingAdmin`, `NotAuthorizedSigner`, `UnknownIssuer`, `UnknownSigner`, `SignerIsInvalidated`, `InvalidWindow`, `InvalidKind`, `InvalidShape`, `ZeroHash`, `AlreadyRecorded`, `FileAlreadyRecorded`, `InvalidSupersedes`, `NotRevocable`, `ZeroReason`.
 
 ### 7.5 Invariants
