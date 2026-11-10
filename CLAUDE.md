@@ -1,0 +1,76 @@
+# CLAUDE.md
+
+Guidance for anyone, human or model, building this repository.
+
+## Start here
+
+Read `SPEC.md` (what to build and why) and `PLAN.md` (the order, and how to know each step is done), then continue with the next unchecked task in `PLAN.md`.
+
+## Ground rules
+
+These are copied from `PLAN.md`; if the two ever differ, `PLAN.md` wins.
+
+1. `SPEC.md` is the source of truth. If the plan and the spec disagree, the spec wins. If the spec is silent, ambiguous, or wrong, stop, raise it with the owner, and write the resolution into the spec before continuing.
+2. Work in phase order. Do not start a phase until the previous phase's acceptance checks pass.
+3. Write tests first for `packages/core` and `packages/contracts`. These two define what "verified" means.
+4. The protocol (spec sections 6, 7, and 8.5) is stable from Phase 3 and frozen at mainnet deployment in Phase 11. A change before then updates the spec, the test vectors, the TypeScript and Python implementations, and `docs/protocol.md` together, and the owner is told. After Phase 11 a change needs a new protocol version and the owner's agreement.
+5. Tasks marked **[OWNER]** need the owner: real keys, real money, purchases, legal questions, publishing, and anything on a production chain. Prepare everything up to that point, then stop and ask.
+6. Never commit a secret. Never use a real private key or real funds in development or tests.
+7. The development machine is Windows 11 with Node 24, git, Python 3.13, and the GitHub CLI. No Docker, no WSL. Every development and test command must work there.
+8. Tick each task's box in `PLAN.md` when its tests pass. Commit after each task with a message that names the task id.
+9. Keep `core`, `contracts`, `chain`, `cli`, `verifier`, and `pyverify` free of imports from anything proprietary (spec section 12).
+
+**Definition of done** for any task (spec section 13): tests written and passing; lint and type checks clean; documentation updated; no secret in the repository; any new action appears in the audit log.
+
+## Commands
+
+Run from the repository root.
+
+| Command | What it does |
+|---|---|
+| `pnpm install` | Install everything |
+| `pnpm test` | Every package's tests, including Hardhat (Solidity and TypeScript) and `pyverify` (Python `unittest`) |
+| `pnpm lint` | Biome lint and format check. `pnpm format` fixes what it can. |
+| `pnpm typecheck` | `tsc --noEmit` in every package. In `contracts` it compiles first, because contract types are generated. |
+| `pnpm build` | Build every package (`tsc` for libraries, Vite for the two web apps, Hardhat for contracts) |
+| `pnpm licenses` | Fail if any dependency's licence is not allowed by `license-policy.json` |
+| `pnpm dev` | Dev servers (the web apps for now) |
+| `pnpm demo` | The walking skeleton demo. Arrives in Phase 3 (P3.2). |
+
+One package: `pnpm --filter @vcoa/core test`, or run `pnpm test` inside its directory.
+
+## Layout
+
+See spec section 12 for the full picture and which packages are open source.
+
+```
+packages/core        protocol (open source; no Node built-ins, runs in the browser)
+packages/contracts   CoaRegistry.sol and Hardhat 3 tests (open source)
+packages/chain       registry client, Signer interface (open source)
+packages/cli         coa-verify (open source)
+packages/db          schema and migrations (proprietary)
+apps/api             API (proprietary)
+apps/worker          anchor worker (proprietary)
+apps/console         lab console, React + Vite (proprietary)
+apps/verifier        public verifier, React + Vite (open source)
+apps/agent           coa-agent (proprietary)
+tools/pyverify       independent verifier in Python, standard library only (open source)
+scripts/             repository scripts (licence check, demo)
+```
+
+Package names are `@vcoa/<dir>`. The `license` field in each `package.json` follows the spec's default for O2 (Apache-2.0 for open-source packages, `UNLICENSED` otherwise); it changes if the owner decides O2 differently.
+
+## Conventions
+
+- **TypeScript 7**, strict, ESM only. TypeScript 7 worked with every tool in the stack at Phase 0 (Vitest 5, Vite 8, Hardhat 3.21, Biome 2.6), so no fallback to 6.x was needed. Biome is used instead of ESLint partly because typescript-eslint depends on the TypeScript compiler API.
+- **Relative imports use the `.ts` extension** (`import { x } from "./x.ts"`). `rewriteRelativeImportExtensions` turns them into `.js` in the build.
+- **Workspace packages export source under a `source` condition** (`exports["."].source` → `src/index.ts`). `tsconfig.base.json` sets `customConditions: ["source"]` and `vitest.shared.ts` adds it to Vite's resolve conditions, so tests, typechecks, and dev servers never need a build first. Published builds use `dist/`.
+- **Tests**: Vitest in `test/` next to `src/` for TypeScript packages; Hardhat's Solidity tests (`*.t.sol`) and `node:test` TypeScript tests in `packages/contracts`; `unittest` in `tools/pyverify/tests`.
+- **Line endings**: LF everywhere (`.gitattributes`). PDFs and everything under `packages/core/test-vectors/` are binary, so no conversion can change a fixture's hash. Never edit a vector by hand in an editor that might rewrite it.
+- **Dependency install scripts** are denied unless allowed in `pnpm-workspace.yaml` under `allowBuilds`. Do not approve one without a reason.
+- **New dependencies** must pass `pnpm licenses`. `core` may depend only on `@noble/hashes`, `@noble/curves`, and zod.
+
+## Windows notes
+
+- `corepack enable` with no options fails without administrator rights, because it writes into `C:\Program Files\nodejs`. Install the shims into a user directory already on `PATH` instead: `corepack enable --install-directory "$env:APPDATA\npm" pnpm` (PowerShell). Alternatively prefix commands with `corepack`, e.g. `corepack pnpm install`.
+- Hardhat downloads the solc compiler on first use; it needs network access once.
