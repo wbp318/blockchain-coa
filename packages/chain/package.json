@@ -18,9 +18,11 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "gen:abi": "node scripts/gen-abi.ts"
   },
   "dependencies": {
-    "@vcoa/core": "workspace:*"
+    "@vcoa/core": "workspace:*",
+    "viem": "2.57.17"
   }
 }

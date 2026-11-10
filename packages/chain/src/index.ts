@@ -1,6 +1,11 @@
-import { PROTOCOL_VERSION } from "@vcoa/core";
-
-export const CHAIN_PACKAGE = "@vcoa/chain";
-
-/** The protocol version this registry client speaks. */
-export const CHAIN_PROTOCOL_VERSION: number = PROTOCOL_VERSION;
+export { coaRegistryAbi } from "./abi.ts";
+export { ChainReadError, MultiEndpointReader, type ReaderOptions } from "./reader.ts";
+export { LocalKeySigner, type Signer, signerAccount } from "./signer.ts";
+export {
+  decodeRegistryError,
+  KIND_CODES,
+  type RecordInput,
+  RegistryRevert,
+  RegistryWriter,
+  type WriterOptions,
+} from "./writer.ts";

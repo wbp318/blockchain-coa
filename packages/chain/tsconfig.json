@@ -2,7 +2,8 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "types": [],
-    "noEmit": true
+    "noEmit": true,
+    "lib": ["es2024", "dom"]
   },
   "include": ["src", "test"]
 }
