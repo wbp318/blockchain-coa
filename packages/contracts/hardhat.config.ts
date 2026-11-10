@@ -2,7 +2,8 @@ import hardhatNetworkHelpers from "@nomicfoundation/hardhat-network-helpers";
 import hardhatNodeTestRunner from "@nomicfoundation/hardhat-node-test-runner";
 import hardhatViem from "@nomicfoundation/hardhat-viem";
 import hardhatViemAssertions from "@nomicfoundation/hardhat-viem-assertions";
-import { defineConfig } from "hardhat/config";
+import { configVariable, defineConfig } from "hardhat/config";
+import type { HttpNetworkUserConfig } from "hardhat/types/config";
 
 /**
  * EVM version: osaka, the newest that both target chains support (spec 7.6).
@@ -14,19 +15,34 @@ import { defineConfig } from "hardhat/config";
  *   https://docs.base.org/base-chain/specs/upgrades/azul/overview
  * Re-check both before any production deployment (P11.3).
  */
-const EVM_VERSION = "osaka";
+export const EVM_VERSION = "osaka";
+export const SOLC_VERSION = "0.8.38";
+export const OPTIMIZER_RUNS = 200;
+
+/** A public network: RPC URL and deployer key come from config variables, never the repo. */
+const remote = (rpcVariable: string): HttpNetworkUserConfig => ({
+  type: "http",
+  chainType: "l1",
+  url: configVariable(rpcVariable),
+  accounts: [configVariable("DEPLOYER_PRIVATE_KEY")],
+});
 
 export default defineConfig({
   plugins: [hardhatViem, hardhatViemAssertions, hardhatNetworkHelpers, hardhatNodeTestRunner],
   solidity: {
-    version: "0.8.38",
+    version: SOLC_VERSION,
     settings: {
       evmVersion: EVM_VERSION,
-      optimizer: { enabled: true, runs: 200 },
+      optimizer: { enabled: true, runs: OPTIMIZER_RUNS },
     },
   },
   networks: {
     default: { type: "edr-simulated", chainType: "l1", hardfork: EVM_VERSION },
+    // Deployment targets (plan P2.6). Deploying to any of these is an owner step (Phase 8, 11).
+    baseSepolia: remote("BASE_SEPOLIA_RPC_URL"),
+    sepolia: remote("SEPOLIA_RPC_URL"),
+    base: remote("BASE_RPC_URL"),
+    mainnet: remote("MAINNET_RPC_URL"),
   },
   test: {
     solidity: {

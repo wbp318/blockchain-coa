@@ -8,7 +8,8 @@
   "scripts": {
     "build": "hardhat build",
     "typecheck": "hardhat build && tsc --noEmit",
-    "test": "hardhat test"
+    "test": "hardhat test",
+    "deploy:local": "hardhat run scripts/deploy.ts"
   },
   "devDependencies": {
     "@nomicfoundation/hardhat-network-helpers": "^3.0.12",
