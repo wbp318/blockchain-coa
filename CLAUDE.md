@@ -33,7 +33,7 @@ Run from the repository root.
 | `pnpm lint` | Biome lint and format check. `pnpm format` fixes what it can. |
 | `pnpm typecheck` | `tsc --noEmit` in every package. In `contracts` it compiles first, because contract types are generated. |
 | `pnpm build` | Build every package (`tsc` for libraries, Vite for the two web apps, Hardhat for contracts) |
-| `pnpm licenses` | Fail if any dependency's licence is not allowed by `license-policy.json` |
+| `pnpm check:licenses` | Fail if any dependency's licence is not allowed by `license-policy.json` |
 | `pnpm dev` | Dev servers (the web apps for now) |
 | `pnpm demo` | The walking skeleton demo. Arrives in Phase 3 (P3.2). |
 
@@ -68,7 +68,7 @@ Package names are `@vcoa/<dir>`. The `license` field in each `package.json` foll
 - **Tests**: Vitest in `test/` next to `src/` for TypeScript packages; Hardhat's Solidity tests (`*.t.sol`) and `node:test` TypeScript tests in `packages/contracts`; `unittest` in `tools/pyverify/tests`.
 - **Line endings**: LF everywhere (`.gitattributes`). PDFs and everything under `packages/core/test-vectors/` are binary, so no conversion can change a fixture's hash. Never edit a vector by hand in an editor that might rewrite it.
 - **Dependency install scripts** are denied unless allowed in `pnpm-workspace.yaml` under `allowBuilds`. Do not approve one without a reason.
-- **New dependencies** must pass `pnpm licenses`. `core` may depend only on `@noble/hashes`, `@noble/curves`, and zod.
+- **New dependencies** must pass `pnpm check:licenses`. `core` may depend only on `@noble/hashes`, `@noble/curves`, and zod.
 
 ## Windows notes
 

@@ -1,5 +1,5 @@
 {
-  "$comment": "Licences a dependency may carry. The owner intends to sell this codebase, so anything copyleft or unknown fails the check unless listed under exceptions with a reason. Run: pnpm licenses",
+  "$comment": "Licences a dependency may carry. The owner intends to sell this codebase, so anything copyleft or unknown fails the check unless listed under exceptions with a reason. Run: pnpm check:licenses",
   "allowed": [
     "0BSD",
     "Apache-2.0",

@@ -14,7 +14,7 @@
     "typecheck": "pnpm -r --if-present run typecheck",
     "dev": "pnpm -r --parallel --if-present run dev",
     "demo": "node scripts/demo.mjs",
-    "licenses": "node scripts/check-licenses.mjs"
+    "check:licenses": "node scripts/check-licenses.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.6",
