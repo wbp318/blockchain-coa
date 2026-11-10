@@ -3,6 +3,9 @@ export const PROTOCOL_VERSION = 1;
 
 export * from "./batch-ref.ts";
 export * from "./canonical-json.ts";
+export * from "./chain-access.ts";
+export * from "./codes.ts";
+export * from "./consistency.ts";
 export * from "./errors.ts";
 export * from "./hash.ts";
 export * from "./id26.ts";
@@ -11,3 +14,4 @@ export * from "./registry.ts";
 export * from "./scalars.ts";
 export * from "./schemas.ts";
 export * from "./utf8.ts";
+export * from "./verify.ts";

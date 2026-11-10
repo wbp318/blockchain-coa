@@ -1,0 +1,706 @@
+import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
+import { describe, expect, test } from "vitest";
+import {
+  type Check,
+  type CoaRecord,
+  KIND,
+  MerkleTree,
+  type RegistrySnapshot,
+  recordHash,
+  signBatchRef,
+  utf8Encode,
+  type VerificationResult,
+  verify,
+} from "../src/index.ts";
+import { evidenceLeaf, issuer, revocationNotice } from "./fixtures.ts";
+import { BASE_URL, ISSUED, RECEIVED, S1, S2, SK, World } from "./world.ts";
+
+const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
+const check = (r: VerificationResult, id: string): Check | undefined =>
+  [...r.core, ...r.extended].find((c) => c.id === id);
+const outcome = (r: VerificationResult, id: string) => check(r, id)?.outcome;
+const outcomes = (r: VerificationResult) =>
+  Object.fromEntries([...r.core, ...r.extended].map((c) => [c.id, c.outcome]));
+
+describe("VALID", () => {
+  test("link mode: every core and extended check passes", async () => {
+    const w = new World();
+    const r = await verify(w.linkInput(), w.trust(), w.deps());
+    expect(r.verdict).toBe("VALID");
+    expect(outcomes(r)).toEqual({
+      "bundle.schema": "pass",
+      "record.schema": "pass",
+      "record.hash": "pass",
+      "record.id": "pass",
+      "record.issuer": "pass",
+      "chain.exists": "pass",
+      "chain.fields": "pass",
+      "chain.status": "pass",
+      "chain.finality": "pass",
+      "time.issue": "pass",
+      "intake.exists": "pass",
+      "intake.batch": "pass",
+      "intake.timing": "pass",
+      "batch.proof": "pass",
+      "batch.history": "pass",
+      "results.consistency": "pass",
+      "evidence.inclusion": "skip",
+      "seal.inclusion": "skip",
+      "issuer.binding": "pass",
+    });
+    expect(r.status).toEqual({ effective: "active", recordedAt: ISSUED + 60 });
+    expect(r.history?.map((h) => [h.recordHash, h.kind, h.status])).toEqual([
+      [w.intakeHash, KIND.Intake, "active"],
+      [w.coaHash, KIND.Coa, "active"],
+    ]);
+  });
+
+  test("bundle mode with the file", async () => {
+    const w = new World();
+    const r = await verify(
+      { mode: "bundle", bundle: w.bundle(), file: w.file },
+      w.trust(),
+      w.deps(),
+    );
+    expect(r.verdict).toBe("VALID");
+    expect(outcome(r, "file.hash")).toBe("pass");
+    expect(check(r, "record.id")).toBeUndefined();
+  });
+
+  test("the link id is normalized (lowercase, O for 0)", async () => {
+    const w = new World();
+    const input = { ...w.linkInput(), id: w.coa.coaId.toLowerCase().replace(/0/g, "o") };
+    expect((await verify(input, w.trust(), w.deps())).verdict).toBe("VALID");
+  });
+
+  test("an intake bundle verifies with kind Intake", async () => {
+    const w = new World();
+    const r = await verify({ mode: "bundle", bundle: w.bundleFor(w.intake) }, w.trust(), w.deps());
+    expect(r.verdict).toBe("VALID");
+    expect(check(r, "intake.exists")).toBeUndefined();
+    expect(check(r, "results.consistency")).toBeUndefined();
+    expect(outcome(r, "batch.proof")).toBe("pass");
+    expect(outcome(r, "time.issue")).toBe("pass");
+  });
+});
+
+describe("INVALID", () => {
+  test("a file that differs by one byte", async () => {
+    const w = new World();
+    const file = w.file.slice();
+    file[3] = (file[3] as number) ^ 1;
+    const r = await verify({ mode: "bundle", bundle: w.bundle(), file }, w.trust(), w.deps());
+    expect(r.verdict).toBe("INVALID");
+    expect(outcome(r, "file.hash")).toBe("fail");
+  });
+
+  test("a record altered after hashing", async () => {
+    const w = new World();
+    const b = w.bundle();
+    (b.record as CoaRecord).report.result = "fail";
+    const r = await verify(w.linkInput(b), w.trust(), w.deps());
+    expect(r.verdict).toBe("INVALID");
+    expect(outcome(r, "record.hash")).toBe("fail");
+  });
+
+  test("a forged record with a consistent hash is not on-chain", async () => {
+    const w = new World();
+    const forged = clone(w.coa);
+    forged.report.result = "fail";
+    const r = await verify({ mode: "bundle", bundle: w.bundleFor(forged) }, w.trust(), w.deps());
+    expect(r.verdict).toBe("INVALID");
+    expect(check(r, "chain.exists")).toMatchObject({ outcome: "fail", detail: "not found" });
+  });
+
+  test("a link whose id is not the record's", async () => {
+    const w = new World();
+    const r = await verify(
+      { ...w.linkInput(), id: "7ZZZZZZZZZZZZZZZZZZZZZZZZZ" },
+      w.trust(),
+      w.deps(),
+    );
+    expect(r.verdict).toBe("INVALID");
+    expect(outcome(r, "record.id")).toBe("fail");
+  });
+
+  test("a record issued under another issuer than the trusted one", async () => {
+    const w = new World();
+    const r = await verify(
+      w.linkInput(),
+      w.trust({ issuer: { ...issuer, issuerId: 2 } }),
+      w.deps(),
+    );
+    expect(r.verdict).toBe("INVALID");
+    expect(outcome(r, "record.issuer")).toBe("fail");
+  });
+
+  test("on-chain fields that disagree with the record", async () => {
+    const w = new World();
+    const other = clone(w.coa);
+    other.report.number = "OTHER";
+    const otherHash = recordHash(other);
+    w.record(otherHash, KIND.Coa, { fileHash: "1".repeat(64), purpose: 2, at: ISSUED + 120 });
+    const r = await verify({ mode: "bundle", bundle: w.bundleFor(other) }, w.trust(), w.deps());
+    expect(r.verdict).toBe("INVALID");
+    expect(check(r, "chain.fields")?.outcome).toBe("fail");
+  });
+
+  test("a COA bundle whose hash is on-chain as an intake", async () => {
+    const w = new World();
+    const other = clone(w.coa);
+    other.report.number = "AS-INTAKE";
+    w.record(recordHash(other), KIND.Intake, { at: ISSUED + 120 });
+    const r = await verify({ mode: "bundle", bundle: w.bundleFor(other) }, w.trust(), w.deps());
+    expect(r.verdict).toBe("INVALID");
+    expect(check(r, "chain.exists")?.detail).toMatch(/wrong kind/);
+  });
+
+  test("something that is not a bundle", async () => {
+    const w = new World();
+    for (const bundle of [null, 42, { type: "coa-bundle" }, { ...w.bundle(), extra: 1 }]) {
+      const r = await verify({ mode: "bundle", bundle }, w.trust(), w.deps());
+      expect(r.verdict).toBe("INVALID");
+      expect(outcome(r, "bundle.schema")).toBe("fail");
+    }
+  });
+
+  test("a record that fails its schema", async () => {
+    const w = new World();
+    const b = w.bundle();
+    (b.record as { v: number }).v = 2;
+    const r = await verify({ mode: "bundle", bundle: b }, w.trust(), w.deps());
+    expect(r.verdict).toBe("INVALID");
+    expect(outcome(r, "record.schema")).toBe("fail");
+  });
+});
+
+describe("supersession, revocation, invalidation, re-attestation", () => {
+  function superseded(w: World) {
+    const coa2 = clone(w.coa);
+    coa2.coaId = "0ABCDEFGHJKMNPQRSTVWXYZ012";
+    coa2.report.revision = 1;
+    coa2.report.supersedes = {
+      recordHash: w.coaHash,
+      coaId: w.coa.coaId,
+      reasonCode: "minor-correction",
+      reason: "Corrected the client address.",
+    };
+    const hash = recordHash(coa2);
+    w.record(hash, KIND.Coa, {
+      batchRef: w.batchRef,
+      fileHash: coa2.file.sha256,
+      supersedes: w.coaHash,
+      at: ISSUED + 600,
+    });
+    return { coa2, hash };
+  }
+
+  test("the original is VALID_SUPERSEDED, naming its successor; the successor is VALID", async () => {
+    const w = new World();
+    const { coa2, hash } = superseded(w);
+    const r = await verify(w.linkInput(), w.trust(), w.deps());
+    expect(r.verdict).toBe("VALID_SUPERSEDED");
+    expect(r.status).toMatchObject({ effective: "superseded", successor: hash });
+    const r2 = await verify({ mode: "bundle", bundle: w.bundleFor(coa2) }, w.trust(), w.deps());
+    expect(r2.verdict).toBe("VALID");
+    expect(r2.history?.map((h) => h.status)).toEqual(["active", "superseded", "active"]);
+  });
+
+  test("revoked, with the notice checked against the on-chain reason hash", async () => {
+    const w = new World();
+    const notice = { ...revocationNotice(), recordHash: w.coaHash };
+    w.push(
+      {
+        name: "Revoked",
+        recordHash: w.coaHash,
+        reasonCode: 1,
+        reasonHash: recordHash(notice),
+        by: S1,
+      },
+      ISSUED + 900,
+    );
+    const r = await verify(w.linkInput(w.bundle({ revocation: notice })), w.trust(), w.deps());
+    expect(r.verdict).toBe("REVOKED");
+    expect(r.status).toMatchObject({
+      effective: "revoked",
+      reasonCode: 1,
+      reason: "issued-in-error",
+      notice: "verified",
+    });
+    const tampered = { ...notice, reason: "Something else." };
+    const r2 = await verify(w.linkInput(w.bundle({ revocation: tampered })), w.trust(), w.deps());
+    expect(r2.status?.notice).toBe("mismatch");
+    const r3 = await verify(w.linkInput(), w.trust(), w.deps());
+    expect(r3.status?.notice).toBe("absent");
+  });
+
+  test("a record made by a key invalidated from before it is INVALID, and NOT_FOUND by file", async () => {
+    const w = new World();
+    w.push({ name: "SignerInvalidated", signer: S1, invalidFrom: ISSUED }, ISSUED + 1000);
+    const r = await verify(w.linkInput(), w.trust(), w.deps());
+    expect(r.verdict).toBe("INVALID");
+    expect(check(r, "chain.exists")?.detail).toBe("the record is void");
+    const f = await verify({ mode: "file", file: w.file }, w.trust(), w.deps());
+    expect(f.verdict).toBe("NOT_FOUND");
+  });
+
+  test("re-attested by a new signer, it is VALID again with its original time", async () => {
+    const w = new World();
+    w.push({ name: "SignerInvalidated", signer: S1, invalidFrom: ISSUED }, ISSUED + 1000);
+    w.push(
+      { name: "SignerSet", signer: S2, validFrom: ISSUED + 1100, validUntil: 0 },
+      ISSUED + 1100,
+    );
+    w.push({ name: "Reattested", recordHash: w.coaHash, signer: S2 }, ISSUED + 1200);
+    w.finalized = ISSUED + 5000;
+    const r = await verify(w.linkInput(), w.trust(), w.deps());
+    expect(r.verdict).toBe("VALID");
+    expect(r.status?.recordedAt).toBe(ISSUED + 60);
+  });
+
+  test("by file: a void successor is followed back to the record before it", async () => {
+    const w = new World();
+    // A successor with the same file, made by a key later invalidated from that moment.
+    const coa2 = clone(w.coa);
+    coa2.coaId = "0ABCDEFGHJKMNPQRSTVWXYZ012";
+    coa2.report.revision = 1;
+    coa2.report.supersedes = {
+      recordHash: w.coaHash,
+      coaId: w.coa.coaId,
+      reasonCode: "other",
+      reason: "x",
+    };
+    w.push({ name: "SignerSet", signer: S2, validFrom: ISSUED + 100, validUntil: 0 }, ISSUED + 100);
+    w.record(recordHash(coa2), KIND.Coa, {
+      fileHash: w.coa.file.sha256,
+      supersedes: w.coaHash,
+      at: ISSUED + 700,
+      signer: S2,
+    });
+    w.push({ name: "SignerInvalidated", signer: S2, invalidFrom: ISSUED + 700 }, ISSUED + 800);
+    const f = await verify({ mode: "file", file: w.file }, w.trust(), w.deps());
+    expect(f.verdict).toBe("VALID");
+    expect(f.recordHash).toBe(w.coaHash);
+  });
+});
+
+describe("file-only mode", () => {
+  test("finds the record by the file's hash", async () => {
+    const w = new World();
+    const r = await verify({ mode: "file", file: w.file }, w.trust(), w.deps());
+    expect(r.verdict).toBe("VALID");
+    expect(r.recordHash).toBe(w.coaHash);
+  });
+
+  test("a re-saved copy is NOT_FOUND", async () => {
+    const w = new World();
+    const copy = new Uint8Array([...w.file, 0x0a]);
+    const r = await verify({ mode: "file", file: copy }, w.trust(), w.deps());
+    expect(r.verdict).toBe("NOT_FOUND");
+  });
+
+  test("tries every records registry of the issuer", async () => {
+    const w = new World();
+    const elsewhere = { chainId: 10, registry: `0x${"33".repeat(20)}`, issuerId: 4 };
+    const deps = w.deps();
+    const real = deps.chain;
+    deps.chain = {
+      snapshot: async (chainId, registry) => {
+        if (chainId === 10) return emptySnapshot(chainId, registry);
+        return real.snapshot(chainId, registry);
+      },
+    };
+    const r = await verify(
+      { mode: "file", file: w.file },
+      w.trust({ recordsRegistries: [elsewhere, issuer] }),
+      deps,
+    );
+    expect(r.verdict).toBe("VALID");
+  });
+});
+
+function emptySnapshot(chainId: number, registry: string): RegistrySnapshot {
+  return {
+    chainId,
+    registry,
+    blockNumber: 1,
+    getRecord: async () => undefined,
+    getSigner: async () => ({ validFrom: 0, validUntil: 0, invalidFrom: 0 }),
+    getIssuer: async () => undefined,
+    recordHashByFile: async () => undefined,
+    batchRecords: async () => [],
+    finalizedTimestamp: async () => 0,
+  };
+}
+
+describe("PENDING", () => {
+  function pendingWorld() {
+    const w = new World();
+    w.events.splice(
+      w.events.findIndex((e) => e.body.name === "Recorded" && e.body.kind === KIND.Coa),
+      1,
+    );
+    w.now = ISSUED + 120;
+    const { anchor: _anchor, ...b } = w.bundle();
+    return { w, b };
+  }
+
+  test("link mode, no anchor, issued in the last 24 hours, not yet on-chain", async () => {
+    const { w, b } = pendingWorld();
+    const r = await verify(w.linkInput(b), w.trust(), w.deps());
+    expect(r.verdict).toBe("PENDING");
+  });
+
+  test("never for a bundle the user supplies", async () => {
+    const { w, b } = pendingWorld();
+    expect((await verify({ mode: "bundle", bundle: b }, w.trust(), w.deps())).verdict).toBe(
+      "INVALID",
+    );
+  });
+
+  test("not when the bundle claims an anchor, or the COA is older than 24 hours", async () => {
+    const { w, b } = pendingWorld();
+    expect((await verify(w.linkInput(w.bundle()), w.trust(), w.deps())).verdict).toBe("INVALID");
+    w.now = ISSUED + 25 * 3600;
+    expect((await verify(w.linkInput(b), w.trust(), w.deps())).verdict).toBe("INVALID");
+  });
+
+  test("not when the record is malformed or for another issuer", async () => {
+    const { w, b } = pendingWorld();
+    expect(
+      (await verify({ ...w.linkInput(b), id: "7ZZZZZZZZZZZZZZZZZZZZZZZZZ" }, w.trust(), w.deps()))
+        .verdict,
+    ).toBe("INVALID");
+  });
+});
+
+describe("ERROR", () => {
+  test("the chain cannot be read", async () => {
+    const w = new World();
+    const deps = {
+      ...w.deps(),
+      chain: { snapshot: async () => Promise.reject(new Error("endpoints disagree")) },
+    };
+    const r = await verify(w.linkInput(), w.trust(), deps);
+    expect(r.verdict).toBe("ERROR");
+    expect(r.error).toMatch(/endpoints disagree/);
+  });
+
+  test("the chain reports an effective status its raw fields do not support", async () => {
+    const w = new World();
+    const deps = w.deps();
+    const real = deps.chain;
+    deps.chain = {
+      snapshot: async (c, reg) => {
+        const s = await real.snapshot(c, reg);
+        return {
+          ...s,
+          getRecord: async (id, h) => {
+            const v = await s.getRecord(id, h);
+            return v === undefined ? v : { ...v, effective: 3 as const };
+          },
+        };
+      },
+    };
+    const r = await verify(w.linkInput(), w.trust(), deps);
+    expect(r.verdict).toBe("ERROR");
+    expect(r.error).toMatch(/raw fields/);
+  });
+
+  test("the issuer's domain is unreachable when the issuer was resolved from it", async () => {
+    const w = new World();
+    w.fetchable = false;
+    const r = await verify(w.linkInput(), w.trust({ resolvedFromDomain: true }), w.deps());
+    expect(r.verdict).toBe("ERROR");
+  });
+});
+
+describe("issuer.binding", () => {
+  test("core when resolved from a domain: pass gives VALID", async () => {
+    const w = new World();
+    const r = await verify(w.linkInput(), w.trust({ resolvedFromDomain: true }), w.deps());
+    expect(r.verdict).toBe("VALID");
+    expect(r.core.find((c) => c.id === "issuer.binding")?.outcome).toBe("pass");
+  });
+
+  test("core when resolved from a domain: an inconsistent document gives INVALID", async () => {
+    const w = new World();
+    const deps = w.deps();
+    const md = { ...w.metadata, name: "Someone Else" };
+    deps.fetchDocument = async () => utf8Encode(JSON.stringify(md));
+    const r = await verify(w.linkInput(), w.trust({ resolvedFromDomain: true }), deps);
+    expect(r.verdict).toBe("INVALID");
+    expect(r.core.find((c) => c.id === "issuer.binding")?.detail).toMatch(/metadataHash/);
+  });
+
+  test("a domain that is not the verification host's parent is inconsistent", async () => {
+    const w = new World();
+    w.registerWith({ ...w.metadata, domain: "otherlab.com" });
+    const r = await verify(w.linkInput(), w.trust({ resolvedFromDomain: true }), w.deps());
+    expect(r.verdict).toBe("INVALID");
+    expect(r.core.find((c) => c.id === "issuer.binding")?.detail).toMatch(/otherlab\.com/);
+  });
+
+  test("extended when pinned: unreachable is a warning and the verdict stands", async () => {
+    const w = new World();
+    w.fetchable = false;
+    const r = await verify(w.linkInput(), w.trust(), w.deps());
+    expect(r.verdict).toBe("VALID");
+    expect(outcome(r, "issuer.binding")).toBe("warn");
+  });
+});
+
+describe("batch.proof and batch.history", () => {
+  test("a missing proof fails the check and is never hidden; the verdict stands", async () => {
+    const w = new World();
+    const { batch: _b, ...b } = w.bundle();
+    const r = await verify(w.linkInput(b), w.trust(), w.deps());
+    expect(r.verdict).toBe("VALID");
+    expect(check(r, "batch.proof")).toMatchObject({ outcome: "fail" });
+    expect(check(r, "batch.proof")?.detail).toMatch(/missing proof for key k1/);
+    expect(outcome(r, "batch.history")).toBe("skip");
+  });
+
+  test("an invalid proof fails", async () => {
+    const w = new World();
+    const { sigma } = signBatchRef(SK, { ...w.tracking, id: "OTHER|LOT" });
+    const b = w.bundle({ batch: { proofs: [{ authority: { ...issuer }, keyId: "k1", sigma }] } });
+    const r = await verify(w.linkInput(b), w.trust(), w.deps());
+    expect(outcome(r, "batch.proof")).toBe("fail");
+  });
+
+  test("a proof from an authority the policy does not accept is ignored, so the required one is missing", async () => {
+    const w = new World();
+    const state = { ...issuer, issuerId: 500 };
+    const b = w.bundle({ batch: { proofs: [{ authority: state, keyId: "k1", sigma: w.sigma }] } });
+    const r = await verify(w.linkInput(b), w.trust(), w.deps());
+    expect(check(r, "batch.proof")?.detail).toMatch(/missing proof/);
+  });
+
+  test("no tracking key: skipped when the on-chain reference is zero", async () => {
+    const w = new World();
+    const rec = clone(w.coa);
+    delete rec.sample.tracking;
+    rec.report.number = "NO-TRACKING";
+    w.record(recordHash(rec), KIND.Coa, { fileHash: rec.file.sha256, at: ISSUED + 100 });
+    const { batch: _b, ...b } = w.bundleFor(rec);
+    const r = await verify({ mode: "bundle", bundle: b }, w.trust(), w.deps());
+    expect(r.verdict).toBe("VALID");
+    expect(check(r, "batch.proof")).toMatchObject({ outcome: "skip" });
+  });
+
+  test("stale metadata in the bundle cannot vouch for a key", async () => {
+    const w = new World();
+    const updated = { ...w.metadata, updatedAt: "2026-11-09T20:00:00Z" };
+    w.push(
+      { name: "IssuerMetadataUpdated", metadataHash: recordHash(updated), metadataURI: "" },
+      ISSUED + 100,
+    );
+    w.fetchable = false;
+    const r = await verify(w.linkInput(), w.trust(), w.deps());
+    expect(check(r, "batch.proof")?.detail).toMatch(/no verified issuer metadata/);
+  });
+
+  test("a lost key is a warning, and its stored proof still links history", async () => {
+    const w = new World();
+    const k1 = w.metadata.vrfKeys[0] as (typeof w.metadata.vrfKeys)[0];
+    const md = {
+      ...w.metadata,
+      vrfKeys: [{ ...k1, status: "lost" as const, lostAt: "2026-11-09T18:00:00Z" }],
+    };
+    w.push(
+      { name: "IssuerMetadataUpdated", metadataHash: recordHash(md), metadataURI: "" },
+      ISSUED + 100,
+    );
+    w.metadata = md;
+    const r = await verify(w.linkInput(w.bundle()), w.trust(), w.deps());
+    expect(check(r, "batch.proof")).toMatchObject({ outcome: "warn" });
+    expect(outcome(r, "batch.history")).toBe("pass");
+  });
+});
+
+describe("intake checks", () => {
+  test("a record that names no intake is a warning", async () => {
+    const w = new World();
+    const rec = clone(w.coa);
+    delete rec.sample.intake;
+    w.events.pop();
+    w.record(recordHash(rec), KIND.Coa, {
+      batchRef: w.batchRef,
+      fileHash: rec.file.sha256,
+      at: ISSUED + 60,
+    });
+    const r = await verify({ mode: "bundle", bundle: w.bundleFor(rec) }, w.trust(), w.deps());
+    expect(r.verdict).toBe("VALID");
+    expect(outcome(r, "intake.exists")).toBe("warn");
+    expect(outcome(r, "intake.batch")).toBe("skip");
+  });
+
+  test("an intake that is not on-chain fails; a revoked intake warns", async () => {
+    const w = new World();
+    w.events.splice(2, 1); // drop the intake
+    let r = await verify(w.linkInput(), w.trust(), w.deps());
+    expect(outcome(r, "intake.exists")).toBe("fail");
+    const w2 = new World();
+    w2.push(
+      {
+        name: "Revoked",
+        recordHash: w2.intakeHash,
+        reasonCode: 1,
+        reasonHash: "0".repeat(64),
+        by: S1,
+      },
+      ISSUED + 30,
+    );
+    r = await verify(w2.linkInput(), w2.trust(), w2.deps());
+    expect(outcome(r, "intake.exists")).toBe("warn");
+  });
+
+  test("an intake with another batch reference fails intake.batch", async () => {
+    const w = new World();
+    w.events.splice(2, 1);
+    w.record(w.intakeHash, KIND.Intake, { batchRef: "4".repeat(64), at: RECEIVED + 600 });
+    const r = await verify(w.linkInput(), w.trust(), w.deps());
+    expect(outcome(r, "intake.batch")).toBe("fail");
+  });
+
+  test("an intake recorded after the COA, or hours after receipt, is a warning", async () => {
+    const w = new World();
+    w.events.splice(2, 1);
+    w.record(w.intakeHash, KIND.Intake, { batchRef: w.batchRef, at: ISSUED + 61 });
+    expect(outcome(await verify(w.linkInput(), w.trust(), w.deps()), "intake.timing")).toBe("warn");
+    const w2 = new World();
+    w2.events.splice(2, 1);
+    w2.record(w2.intakeHash, KIND.Intake, { batchRef: w2.batchRef, at: RECEIVED + 5 * 3600 });
+    expect(outcome(await verify(w2.linkInput(), w2.trust(), w2.deps()), "intake.timing")).toBe(
+      "warn",
+    );
+  });
+});
+
+describe("timing, finality, consistency, seals", () => {
+  test("recorded two days after issue: time.issue warns", async () => {
+    const w = new World();
+    w.events.pop();
+    w.record(w.coaHash, KIND.Coa, {
+      batchRef: w.batchRef,
+      fileHash: w.coa.file.sha256,
+      at: ISSUED + 2 * 86400,
+    });
+    w.now = ISSUED + 3 * 86400;
+    w.finalized = w.now;
+    expect(outcome(await verify(w.linkInput(), w.trust(), w.deps()), "time.issue")).toBe("warn");
+  });
+
+  test("not yet finalized: chain.finality warns", async () => {
+    const w = new World();
+    w.finalized = ISSUED;
+    expect(outcome(await verify(w.linkInput(), w.trust(), w.deps()), "chain.finality")).toBe(
+      "warn",
+    );
+  });
+
+  test("an inconsistent total: results.consistency warns and the verdict stands", async () => {
+    const w = new World();
+    const rec = clone(w.coa);
+    rec.results.summary = { ...rec.results.summary, totalDelta9Thc: { value: "0.40", unit: "%" } };
+    w.events.pop();
+    w.record(recordHash(rec), KIND.Coa, {
+      batchRef: w.batchRef,
+      fileHash: rec.file.sha256,
+      at: ISSUED + 60,
+    });
+    const r = await verify({ mode: "bundle", bundle: w.bundleFor(rec) }, w.trust(), w.deps());
+    expect(r.verdict).toBe("VALID");
+    expect(check(r, "results.consistency")).toMatchObject({ outcome: "warn" });
+  });
+
+  test("over 48 hours old with no seal: seal.inclusion warns", async () => {
+    const w = new World();
+    w.now = ISSUED + 49 * 3600;
+    w.finalized = w.now;
+    expect(outcome(await verify(w.linkInput(), w.trust(), w.deps()), "seal.inclusion")).toBe(
+      "warn",
+    );
+  });
+});
+
+describe("evidence.inclusion", () => {
+  function withEvidence(rootAt: number) {
+    const w = new World();
+    const leaves = [0, 1, 2].map((i) => ({ ...evidenceLeaf(), nonce: `${i}`.padStart(32, "0") }));
+    const hashes = leaves.map((l) => recordHash(l));
+    const tree = new MerkleTree(hashes.map((h) => hexToBytes(h)));
+    const root = bytesToHex(tree.root);
+    w.record(root, KIND.EvidenceRoot, { at: rootAt });
+    const rec = clone(w.coa);
+    rec.evidence = [{ leaf: hashes[1] as string, kind: "raw-data" }];
+    w.events.splice(
+      w.events.findIndex((e) => e.body.name === "Recorded" && e.body.kind === KIND.Coa),
+      1,
+    );
+    w.record(recordHash(rec), KIND.Coa, {
+      batchRef: w.batchRef,
+      fileHash: rec.file.sha256,
+      at: ISSUED + 60,
+    });
+    const proof = {
+      leaf: leaves[1],
+      leafHash: hashes[1],
+      root,
+      index: 1,
+      size: 3,
+      path: tree.proof(1).map(bytesToHex),
+    };
+    return { w, rec, proof };
+  }
+
+  test("a proof to a recorded evidence root passes", async () => {
+    const { w, rec, proof } = withEvidence(ISSUED);
+    const r = await verify(
+      { mode: "bundle", bundle: w.bundleFor(rec), evidenceProofs: [proof] },
+      w.trust(),
+      w.deps(),
+    );
+    expect(outcome(r, "evidence.inclusion")).toBe("pass");
+  });
+
+  test("a root recorded after the COA warns", async () => {
+    const { w, rec, proof } = withEvidence(ISSUED + 120);
+    const r = await verify(
+      { mode: "bundle", bundle: w.bundleFor(rec), evidenceProofs: [proof] },
+      w.trust(),
+      w.deps(),
+    );
+    expect(outcome(r, "evidence.inclusion")).toBe("warn");
+  });
+
+  test("an invalid proof, or a leaf the record does not list, fails", async () => {
+    const { w, rec, proof } = withEvidence(ISSUED);
+    const bad = { ...proof, index: 2 };
+    let r = await verify(
+      { mode: "bundle", bundle: w.bundleFor(rec), evidenceProofs: [bad] },
+      w.trust(),
+      w.deps(),
+    );
+    expect(outcome(r, "evidence.inclusion")).toBe("fail");
+    const unlisted = clone(rec);
+    unlisted.evidence = [{ leaf: "d".repeat(64), kind: "raw-data" }];
+    w.events.pop();
+    w.record(recordHash(unlisted), KIND.Coa, {
+      batchRef: w.batchRef,
+      fileHash: rec.file.sha256,
+      at: ISSUED + 60,
+    });
+    r = await verify(
+      { mode: "bundle", bundle: w.bundleFor(unlisted), evidenceProofs: [proof] },
+      w.trust(),
+      w.deps(),
+    );
+    expect(outcome(r, "evidence.inclusion")).toBe("fail");
+  });
+});
+
+test("the base URL is the verification host", () => {
+  expect(BASE_URL).toBe("https://verify.examplelab.com");
+});

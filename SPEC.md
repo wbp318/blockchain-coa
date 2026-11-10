@@ -549,7 +549,7 @@ Binary values other than digests (`sigma`, `publicKey`, a log's `data`) are writ
 
 **Inputs.** One of: a verification link or `coaId`; a file; a bundle, with or without the file. Plus a trust configuration: the issuer on the records chain and on the seal chain (each a `chainId`, registry address, and `issuerId`); two or more independent RPC endpoints per chain; the batch authorities and sealers to accept, which by default are the issuer itself; and whether the issuer was pinned in advance or resolved from a domain (6.5).
 
-**Chain reads.** A verifier reads from at least two independently operated endpoints. It takes the latest block number from the first, performs every read at that block on both, and the answers MUST agree. If the second endpoint has not reached that block, the verifier waits briefly and retries. Disagreement, or no agreement within the timeout, is an `ERROR` and never a failure of the COA.
+**Chain reads.** A verifier reads from at least two independently operated endpoints. It takes the latest block number from the first, performs every read at that block on both, and the answers MUST agree. If the second endpoint has not reached that block, the verifier waits briefly and retries. Disagreement, or no agreement within the timeout, is an `ERROR` and never a failure of the COA. So is a record whose effective status, as the contract reports it, differs from the one 7.3 gives for its raw fields and its signers' state: the verifier recomputes it for every record it reads.
 
 **Checks.** Each produces `pass`, `fail`, `warn`, or `skip`. Core checks decide the verdict. Extended checks are reported beside it and may finish after the verdict is shown.
 
@@ -557,6 +557,7 @@ Core checks:
 
 | ID | Check | Outcome |
 |---|---|---|
+| `bundle.schema` | The bundle conforms to 6.1 and 6.6, apart from its `record` | Fail if not. Nothing else is checked. |
 | `record.schema` | The record conforms to 6.1 and 6.2 | Fail if not |
 | `record.hash` | `SHA-256(JCS(record))` equals the bundle's `recordHash` | Fail on mismatch |
 | `record.id` | `record.coaId` equals the `coaId` in the link | Fail on mismatch. Link mode only. |
@@ -576,15 +577,15 @@ Extended checks:
 | `intake.exists` | `sample.intake.recordHash` is on-chain under the issuer with kind `Intake` | Warn if the record names no intake. Fail if it names one that is not found or is void. Warn if that intake is revoked. |
 | `intake.batch` | The intake's on-chain `batchRef` equals the COA's | Fail on mismatch |
 | `intake.timing` | The intake's `recordedAt` is earlier than the COA's and, when `sample.receivedAt` is present, no more than the late-intake threshold (default 4 hours) after it | Warn if not. An intake recorded in the same second as its COA, or later, was not committed before the result. |
-| `batch.proof` | For every VRF key in the authority's metadata that is not `lost`, the bundle supplies a proof and it verifies (6.3); and the on-chain `batchRef` equals the reference derived from one of the verified proofs | Skip when the record has no tracking key; the on-chain `batchRef` must then be zero, else fail. Fail if a required proof is missing or invalid, or if no proof matches. Warn if any key is `lost`. |
+| `batch.proof` | For every VRF key in the authority's metadata that is not `lost`, the bundle supplies a proof and it verifies (6.3); and the on-chain `batchRef` equals the reference derived from one of the verified proofs. For the record's own issuer, the metadata is the bundle's `issuerMetadata` or the document the binding check fetched, whichever hashes to the on-chain `metadataHash`. A proof under a `lost` key is used when it verifies and ignored when it does not. | Skip when the record has no tracking key; the on-chain `batchRef` must then be zero, else fail. Fail if no metadata matches the on-chain hash, if a required proof is missing or invalid, or if no proof matches. Warn if any key is `lost`. |
 | `batch.history` | Read `batchIndex` for each verified reference and take the union | Never fails. Yields every record with its kind, purpose, time, and effective status. Void records are included and marked. |
 | `results.consistency` | The arithmetic checks below | Warn only |
-| `evidence.inclusion` | Each supplied evidence proof verifies to a root recorded under the issuer with kind `EvidenceRoot` | Fail if a supplied proof is invalid. Warn if a root was recorded after the COA. |
+| `evidence.inclusion` | Each supplied evidence proof verifies to a root recorded under the issuer with kind `EvidenceRoot`, and its `leafHash` is listed in the record's `evidence` | Fail if a supplied proof is invalid or its leaf is not listed. Warn if a root was recorded after the COA. |
 | `seal.inclusion` | Each supplied seal proof verifies (8.5) | Fail if a supplied proof is invalid. Warn if the record is more than 48 hours old and has none. |
 
-**File-only mode.** Look the file's hash up with `recordHashByFile` under the issuer, on every registry the issuer's metadata lists with role `records`. If the record found is void, follow its `supersedes` to the record before it, at most 8 times, until one is not void. The record reached MUST have kind `Coa` and an on-chain `fileHash` equal to the file's hash; a verifier MUST check both. Then run `chain.status`. With the record's hash the verifier can fetch its bundle (9.2) and run every other check. A verifier with no issuer configured asks which lab issued the file; in state mode it tries every licensed lab.
+**File-only mode.** Look the file's hash up with `recordHashByFile` under the issuer, on every registry the issuer's metadata lists with role `records`. If the record found is void, follow its `supersedes` to the record before it, at most 8 times, until one is not void. The record reached MUST have kind `Coa` and an on-chain `fileHash` equal to the file's hash; a verifier MUST check both, and the result is `NOT_FOUND` when either differs. Then run `chain.status`. With the record's hash the verifier can fetch its bundle (9.2) and run every other check. A verifier with no issuer configured asks which lab issued the file; in state mode it tries every licensed lab.
 
-**Intake bundles** are verified the same way with kind `Intake`, leaving out the file, supersession, and intake checks.
+**Intake bundles** are verified the same way with kind `Intake`, leaving out the file, supersession, intake, and consistency checks. For an intake, `time.issue` measures `recordedAt − receivedAt` against the late-intake threshold.
 
 **Consistency checks** (informational; each runs only when the values it needs are present): `totalDelta9Thc` equals `delta9Thc` + 0.877 × `thca`, and `totalCbd` equals `cbd` + 0.877 × `cbda`, within rounding of the reported precision; every analyte with a `limit` and a numeric value has a `status` consistent with it; a panel's `status` is `fail` if any of its analytes fails; `report.result` is `fail` if any panel fails. `totalThc` is not checked, because states define it differently (Texas reports delta-9 THC, total delta-9 THC, and total THC as three separate values).
 

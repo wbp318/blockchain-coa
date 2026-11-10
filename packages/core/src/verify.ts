@@ -1,0 +1,864 @@
+// The verification algorithm, spec section 6.7.
+//
+// verifyCore() runs the core checks and decides the verdict; verifyExtended() runs the
+// extended checks, which are reported beside the verdict and never change it. verify() runs
+// both. Chain access, the clock, and network fetches are injected (VerifyDeps).
+import { z } from "zod";
+import {
+  acceptedBatchProofs,
+  defaultTrustPolicy,
+  sameIssuer,
+  type TrustPolicy,
+  verifyBatchProof,
+} from "./batch-ref.ts";
+import { parseJsonBytes } from "./canonical-json.ts";
+import type { ChainAccess, RegistrySnapshot } from "./chain-access.ts";
+import { purposeCode, revocationReason } from "./codes.ts";
+import { checkResultsConsistency } from "./consistency.ts";
+import { recordHash as computeRecordHash, sha256Hex } from "./hash.ts";
+import { normalizeId26 } from "./id26.ts";
+import { verifyEvidenceProof } from "./merkle.ts";
+import {
+  EFFECTIVE,
+  type EffectiveCode,
+  effectiveStatus,
+  KIND,
+  type RecordView,
+  type SignerState,
+  ZERO_HASH,
+} from "./registry.ts";
+import { type Hash, timestampToSeconds } from "./scalars.ts";
+import {
+  type BatchProof,
+  CoaBundleSchema,
+  type CoaRecord,
+  CoaRecordSchema,
+  EvidenceProofSchema,
+  IntakeBundleSchema,
+  type IntakeRecord,
+  IntakeRecordSchema,
+  type IssuerMetadata,
+  IssuerMetadataSchema,
+  type IssuerRef,
+  type RevocationNotice,
+  validateDocument,
+} from "./schemas.ts";
+
+export type Outcome = "pass" | "fail" | "warn" | "skip";
+export type Verdict =
+  | "VALID"
+  | "VALID_SUPERSEDED"
+  | "REVOKED"
+  | "PENDING"
+  | "INVALID"
+  | "NOT_FOUND"
+  | "ERROR";
+
+export interface Check {
+  id: string;
+  outcome: Outcome;
+  detail?: string;
+  /** The values compared, so a user interface or a script can show its work. */
+  values?: Record<string, unknown>;
+}
+
+export interface Thresholds {
+  /** time.issue: latest acceptable recordedAt - issuedAt. Default 24 hours. */
+  lateRecordingSeconds: number;
+  /** intake.timing and intake time.issue: latest intake recordedAt - receivedAt. Default 4 hours. */
+  lateIntakeSeconds: number;
+  /** time.issue: earliest acceptable recordedAt - issuedAt is minus this. Default 5 minutes. */
+  clockSkewSeconds: number;
+  /** PENDING: report.issuedAt within this of now. Default 24 hours. */
+  pendingWindowSeconds: number;
+  /** seal.inclusion: warn when a record older than this has no seal. Default 48 hours. */
+  sealGraceSeconds: number;
+}
+
+export const DEFAULT_THRESHOLDS: Thresholds = {
+  lateRecordingSeconds: 24 * 3600,
+  lateIntakeSeconds: 4 * 3600,
+  clockSkewSeconds: 5 * 60,
+  pendingWindowSeconds: 24 * 3600,
+  sealGraceSeconds: 48 * 3600,
+};
+
+export interface TrustConfig {
+  /** The trusted issuer on the records chain. */
+  issuer: IssuerRef;
+  /** True when the issuer was resolved from a domain rather than pinned (6.5). */
+  resolvedFromDomain: boolean;
+  /** File-only mode: every records registry of the issuer. Default: just `issuer`. */
+  recordsRegistries?: IssuerRef[];
+  policy?: TrustPolicy;
+  thresholds?: Partial<Thresholds>;
+}
+
+export interface VerifyDeps {
+  chain: ChainAccess;
+  /** Current time, Unix seconds. */
+  now(): number;
+  /** Fetch a URL over HTTPS for the binding check; throws if unreachable. */
+  fetchDocument?(url: string): Promise<Uint8Array>;
+  /** Issuer metadata of a batch authority other than the record's issuer (state mode). */
+  authorityMetadata?(authority: IssuerRef): Promise<IssuerMetadata | undefined>;
+}
+
+export type VerifyInput =
+  | {
+      mode: "link";
+      /** The identifier from the link. */
+      id: string;
+      /** Everything before `/v/` in the link. */
+      baseUrl: string;
+      /** The bundle as fetched from the issuer's API. */
+      bundle: unknown;
+      file?: Uint8Array;
+      evidenceProofs?: unknown[];
+    }
+  | { mode: "bundle"; bundle: unknown; file?: Uint8Array; evidenceProofs?: unknown[] }
+  | { mode: "file"; file: Uint8Array };
+
+export type StatusName = "active" | "superseded" | "revoked" | "void";
+
+export interface RecordStatus {
+  effective: StatusName;
+  recordedAt: number;
+  /** recordHash of the successor, when superseded. */
+  successor?: Hash;
+  reasonCode?: number;
+  reason?: string;
+  /** Whether the bundle's revocation notice matches the on-chain reasonHash. */
+  notice?: "verified" | "mismatch" | "absent";
+}
+
+export interface HistoryEntry {
+  recordHash: Hash;
+  kind: number;
+  purpose: number;
+  recordedAt: number;
+  status: StatusName | "none";
+}
+
+export interface VerificationResult {
+  verdict: Verdict;
+  core: Check[];
+  extended: Check[];
+  recordHash?: Hash;
+  status?: RecordStatus;
+  history?: HistoryEntry[];
+  /** Why the verdict is ERROR. */
+  error?: string;
+}
+
+/** Thrown inside verification when the chain or a required host cannot be read. */
+class Unreadable extends Error {}
+
+const STATUS_NAMES: Record<number, StatusName> = {
+  [EFFECTIVE.Active]: "active",
+  [EFFECTIVE.Superseded]: "superseded",
+  [EFFECTIVE.Revoked]: "revoked",
+  [EFFECTIVE.Void]: "void",
+};
+
+const BundleShapes = {
+  "coa-bundle": CoaBundleSchema.extend({ record: z.unknown() }),
+  "intake-bundle": IntakeBundleSchema.extend({ record: z.unknown() }),
+};
+type BundleShape = z.infer<(typeof BundleShapes)["coa-bundle"]>;
+
+async function read<T>(what: string, fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (e) {
+    throw new Unreadable(`${what}: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
+/** Read a record and cross-check the contract's effective status against 7.3. */
+async function readRecord(
+  snap: RegistrySnapshot,
+  issuerId: number,
+  hash: Hash,
+): Promise<RecordView | undefined> {
+  const view = await read("getRecord", () => snap.getRecord(issuerId, hash));
+  if (view === undefined || view.record.kind === KIND.None) return undefined;
+  const signers = new Map<string, SignerState>();
+  for (const a of [view.record.signer, view.change.by, view.reattest.signer]) {
+    if (!signers.has(a)) signers.set(a, await read("getSigner", () => snap.getSigner(issuerId, a)));
+  }
+  const recomputed = effectiveStatus(
+    { ...view.record, change: view.change, reattest: view.reattest },
+    (a) => signers.get(a) ?? { validFrom: 0, validUntil: 0, invalidFrom: 0 },
+  );
+  if (recomputed !== view.effective) {
+    throw new Unreadable(
+      `the chain reports effective status ${view.effective} for ${hash}, but its raw fields give ${recomputed}`,
+    );
+  }
+  return view;
+}
+
+function host(url: string): string | undefined {
+  return /^https?:\/\/([^/:?#]+)/.exec(url)?.[1]?.toLowerCase();
+}
+
+type BindingResult =
+  | { state: "pass"; document: IssuerMetadata }
+  | { state: "inconsistent" | "unreachable"; detail: string };
+
+/** The 6.5 binding check. */
+async function bindingCheck(
+  issuer: IssuerRef,
+  baseUrl: string,
+  snap: RegistrySnapshot,
+  deps: VerifyDeps,
+): Promise<BindingResult> {
+  const info = await read("getIssuer", () => snap.getIssuer(issuer.issuerId));
+  if (info === undefined) return { state: "inconsistent", detail: "issuer is not registered" };
+  if (deps.fetchDocument === undefined) return { state: "unreachable", detail: "no fetcher" };
+  const url = `${baseUrl}/.well-known/coa-issuer.json`;
+  let bytes: Uint8Array;
+  try {
+    bytes = await deps.fetchDocument(url);
+  } catch (e) {
+    return {
+      state: "unreachable",
+      detail: `${url}: ${e instanceof Error ? e.message : String(e)}`,
+    };
+  }
+  let doc: unknown;
+  try {
+    doc = parseJsonBytes(bytes);
+  } catch (e) {
+    return { state: "inconsistent", detail: `document is not valid JSON: ${(e as Error).message}` };
+  }
+  const v = validateDocument(IssuerMetadataSchema, doc);
+  if (!v.ok)
+    return { state: "inconsistent", detail: `document is not issuer metadata: ${v.issues[0]}` };
+  const md = v.value;
+  if (computeRecordHash(md) !== info.metadataHash) {
+    return {
+      state: "inconsistent",
+      detail: "document hash differs from the on-chain metadataHash",
+    };
+  }
+  const listed = md.registries.some(
+    (r) =>
+      r.role === "records" &&
+      r.chainId === issuer.chainId &&
+      r.address === issuer.registry &&
+      r.issuerId === issuer.issuerId,
+  );
+  if (!listed)
+    return { state: "inconsistent", detail: "document does not list this registry and issuer" };
+  const fetchedHost = host(baseUrl);
+  const mdHost = host(md.verifyBaseUrl);
+  if (fetchedHost === undefined || mdHost !== fetchedHost) {
+    return { state: "inconsistent", detail: `verifyBaseUrl host ${mdHost} is not ${fetchedHost}` };
+  }
+  if (!(fetchedHost === md.domain || fetchedHost.endsWith(`.${md.domain}`))) {
+    return { state: "inconsistent", detail: `${fetchedHost} is not ${md.domain} or below it` };
+  }
+  return { state: "pass", document: md };
+}
+
+function bindingToCheck(b: BindingResult, core: boolean): Check {
+  if (b.state === "pass")
+    return { id: "issuer.binding", outcome: "pass", values: { domain: b.document.domain } };
+  if (core && b.state === "inconsistent")
+    return { id: "issuer.binding", outcome: "fail", detail: b.detail };
+  return { id: "issuer.binding", outcome: "warn", detail: `${b.state}: ${b.detail}` };
+}
+
+/** Internal state passed from the core checks to the extended checks. */
+interface Context {
+  kind: "coa" | "intake";
+  bundle: BundleShape;
+  record: CoaRecord | IntakeRecord;
+  recordHash: Hash;
+  view: RecordView;
+  snap: RegistrySnapshot;
+  baseUrl: string;
+  binding?: BindingResult;
+}
+
+export interface CoreResult extends VerificationResult {
+  /** Present when the extended checks can run. Internal; pass it to verifyExtended. */
+  context?: unknown;
+}
+
+export async function verifyCore(
+  input: VerifyInput,
+  trust: TrustConfig,
+  deps: VerifyDeps,
+): Promise<CoreResult> {
+  const core: Check[] = [];
+  try {
+    return input.mode === "file"
+      ? await fileOnly(input.file, trust, deps, core)
+      : await bundleCore(input, trust, deps, core);
+  } catch (e) {
+    if (e instanceof Unreadable) return { verdict: "ERROR", core, extended: [], error: e.message };
+    throw e;
+  }
+}
+
+function statusOf(view: RecordView, notice?: RevocationNotice): RecordStatus {
+  const effective = STATUS_NAMES[view.effective] as StatusName;
+  const status: RecordStatus = { effective, recordedAt: view.record.recordedAt };
+  if (effective === "superseded") status.successor = view.change.ref;
+  if (effective === "revoked") {
+    status.reasonCode = view.change.reasonCode;
+    try {
+      status.reason = revocationReason(view.change.reasonCode);
+    } catch {
+      // An unknown code is shown as its number.
+    }
+    status.notice =
+      notice === undefined
+        ? "absent"
+        : computeRecordHash(notice) === view.change.ref
+          ? "verified"
+          : "mismatch";
+  }
+  return status;
+}
+
+function verdictFromStatus(effective: EffectiveCode): Verdict {
+  if (effective === EFFECTIVE.Superseded) return "VALID_SUPERSEDED";
+  if (effective === EFFECTIVE.Revoked) return "REVOKED";
+  return "VALID";
+}
+
+async function fileOnly(
+  file: Uint8Array,
+  trust: TrustConfig,
+  deps: VerifyDeps,
+  core: Check[],
+): Promise<CoreResult> {
+  const fileHash = sha256Hex(file);
+  for (const reg of trust.recordsRegistries ?? [trust.issuer]) {
+    const snap = await read("snapshot", () => deps.chain.snapshot(reg.chainId, reg.registry));
+    let hash = await read("recordHashByFile", () => snap.recordHashByFile(reg.issuerId, fileHash));
+    let view: RecordView | undefined;
+    for (let hops = 0; hash !== undefined && hash !== ZERO_HASH; hops++) {
+      view = await readRecord(snap, reg.issuerId, hash);
+      if (view === undefined || view.effective !== EFFECTIVE.Void) break;
+      if (hops === 8 || view.record.supersedes === ZERO_HASH) {
+        view = undefined;
+        break;
+      }
+      hash = view.record.supersedes;
+    }
+    if (hash === undefined || view === undefined) continue;
+    if (view.record.kind !== KIND.Coa || view.record.fileHash !== fileHash) continue;
+    core.push({
+      id: "chain.exists",
+      outcome: "pass",
+      values: { fileHash, recordHash: hash, registry: reg },
+    });
+    const status = statusOf(view);
+    core.push({ id: "chain.status", outcome: "pass", values: { ...status } });
+    return {
+      verdict: verdictFromStatus(view.effective),
+      core,
+      extended: [],
+      recordHash: hash,
+      status,
+    };
+  }
+  core.push({
+    id: "chain.exists",
+    outcome: "fail",
+    detail: "no record that is not void has this file hash",
+    values: { fileHash },
+  });
+  return { verdict: "NOT_FOUND", core, extended: [] };
+}
+
+async function bundleCore(
+  input: Extract<VerifyInput, { mode: "link" | "bundle" }>,
+  trust: TrustConfig,
+  deps: VerifyDeps,
+  core: Check[],
+): Promise<CoreResult> {
+  const th = { ...DEFAULT_THRESHOLDS, ...trust.thresholds };
+  const invalid = (): CoreResult => ({ verdict: "INVALID", core, extended: [] });
+
+  // bundle.schema
+  const type = (input.bundle as { type?: unknown } | null)?.type;
+  const shape = type === "coa-bundle" || type === "intake-bundle" ? BundleShapes[type] : undefined;
+  const b = shape ? validateDocument(shape, input.bundle) : undefined;
+  if (b === undefined || !b.ok) {
+    core.push({
+      id: "bundle.schema",
+      outcome: "fail",
+      detail: b === undefined ? "not a coa-bundle or intake-bundle" : b.issues.join("; "),
+    });
+    return invalid();
+  }
+  core.push({ id: "bundle.schema", outcome: "pass" });
+  const bundle = b.value as BundleShape;
+  const kind = type === "coa-bundle" ? "coa" : "intake";
+
+  // record.schema
+  const r =
+    kind === "coa"
+      ? validateDocument(CoaRecordSchema, bundle.record)
+      : validateDocument(IntakeRecordSchema, bundle.record);
+  if (!r.ok) {
+    core.push({ id: "record.schema", outcome: "fail", detail: r.issues.join("; ") });
+    return invalid();
+  }
+  core.push({ id: "record.schema", outcome: "pass" });
+  const record = r.value;
+
+  // record.hash
+  const hash = computeRecordHash(record);
+  core.push({
+    id: "record.hash",
+    outcome: hash === bundle.recordHash ? "pass" : "fail",
+    values: { computed: hash, bundle: bundle.recordHash },
+  });
+
+  // record.id (link mode only)
+  if (input.mode === "link") {
+    const recordId =
+      kind === "coa" ? (record as CoaRecord).coaId : (record as IntakeRecord).intakeId;
+    const linkId = normalizeId26(input.id);
+    core.push({
+      id: "record.id",
+      outcome: linkId !== undefined && linkId === recordId ? "pass" : "fail",
+      values: { link: input.id, record: recordId },
+    });
+  }
+
+  // record.issuer
+  core.push({
+    id: "record.issuer",
+    outcome: sameIssuer(record.issuer, trust.issuer) ? "pass" : "fail",
+    values: { record: record.issuer, trusted: trust.issuer },
+  });
+
+  // file.hash
+  if (input.file !== undefined && kind === "coa") {
+    const fileHash = sha256Hex(input.file);
+    const expected = (record as CoaRecord).file.sha256;
+    core.push({
+      id: "file.hash",
+      outcome: fileHash === expected ? "pass" : "fail",
+      values: { file: fileHash, record: expected },
+    });
+  }
+
+  // chain.exists, chain.fields, chain.status
+  const { chainId, registry, issuerId } = trust.issuer;
+  const snap = await read("snapshot", () => deps.chain.snapshot(chainId, registry));
+  const view = await readRecord(snap, issuerId, hash);
+  const wantKind = kind === "coa" ? KIND.Coa : KIND.Intake;
+  let exists: Check;
+  if (view === undefined) exists = { id: "chain.exists", outcome: "fail", detail: "not found" };
+  else if (view.record.kind !== wantKind)
+    exists = { id: "chain.exists", outcome: "fail", detail: `wrong kind ${view.record.kind}` };
+  else if (view.effective === EFFECTIVE.Void)
+    exists = { id: "chain.exists", outcome: "fail", detail: "the record is void" };
+  else
+    exists = {
+      id: "chain.exists",
+      outcome: "pass",
+      values: { recordedAt: view.record.recordedAt },
+    };
+  core.push(exists);
+
+  if (view !== undefined && exists.outcome === "pass") {
+    const expected =
+      kind === "coa"
+        ? {
+            fileHash: (record as CoaRecord).file.sha256,
+            purpose: purposeCode((record as CoaRecord).report.purpose),
+            supersedes: (record as CoaRecord).report.supersedes?.recordHash ?? ZERO_HASH,
+          }
+        : {
+            fileHash: ZERO_HASH,
+            purpose: purposeCode((record as IntakeRecord).purpose),
+            supersedes: ZERO_HASH,
+          };
+    const onChain = {
+      fileHash: view.record.fileHash,
+      purpose: view.record.purpose,
+      supersedes: view.record.supersedes,
+    };
+    const same =
+      onChain.fileHash === expected.fileHash &&
+      onChain.purpose === expected.purpose &&
+      onChain.supersedes === expected.supersedes;
+    core.push({
+      id: "chain.fields",
+      outcome: same ? "pass" : "fail",
+      values: { onChain, record: expected },
+    });
+  }
+
+  const status =
+    view !== undefined && exists.outcome === "pass" ? statusOf(view, bundle.revocation) : undefined;
+  if (status !== undefined)
+    core.push({ id: "chain.status", outcome: "pass", values: { ...status } });
+
+  // issuer.binding: core only when resolved from a domain.
+  const baseUrl = input.mode === "link" ? input.baseUrl : bundle.issuerMetadata.verifyBaseUrl;
+  let binding: BindingResult | undefined;
+  if (trust.resolvedFromDomain) {
+    binding = await bindingCheck(trust.issuer, baseUrl, snap, deps);
+    if (binding.state === "unreachable") {
+      core.push({ id: "issuer.binding", outcome: "fail", detail: binding.detail });
+      return {
+        verdict: "ERROR",
+        core,
+        extended: [],
+        error: `issuer domain unreachable: ${binding.detail}`,
+      };
+    }
+    core.push(bindingToCheck(binding, true));
+  }
+
+  // Verdict. Precedence: ERROR (thrown above), then PENDING, then INVALID.
+  const failed = (id: string) => core.some((c) => c.id === id && c.outcome === "fail");
+  const offChainOk = [
+    "record.hash",
+    "record.id",
+    "record.issuer",
+    "file.hash",
+    "issuer.binding",
+  ].every((id) => !failed(id));
+  if (input.mode === "link" && bundle.anchor === undefined && view === undefined && offChainOk) {
+    const issuedAt =
+      kind === "coa" ? (record as CoaRecord).report.issuedAt : (record as IntakeRecord).receivedAt;
+    const age = deps.now() - timestampToSeconds(issuedAt);
+    if (age >= -th.clockSkewSeconds && age <= th.pendingWindowSeconds) {
+      return { verdict: "PENDING", core, extended: [], recordHash: hash };
+    }
+  }
+  if (core.some((c) => c.outcome === "fail") || view === undefined || status === undefined) {
+    return { ...invalid(), recordHash: hash };
+  }
+  const context: Context = { kind, bundle, record, recordHash: hash, view, snap, baseUrl };
+  if (binding !== undefined) context.binding = binding;
+  return {
+    verdict: verdictFromStatus(view.effective),
+    core,
+    extended: [],
+    recordHash: hash,
+    status,
+    context,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Extended checks
+
+/** Run the extended checks for a core result whose verdict is VALID, VALID_SUPERSEDED, or REVOKED. */
+export async function verifyExtended(
+  result: CoreResult,
+  input: VerifyInput,
+  trust: TrustConfig,
+  deps: VerifyDeps,
+): Promise<{ extended: Check[]; history?: HistoryEntry[] }> {
+  const ctx = result.context as Context | undefined;
+  if (ctx === undefined) return { extended: [] };
+  const th = { ...DEFAULT_THRESHOLDS, ...trust.thresholds };
+  const policy = trust.policy ?? defaultTrustPolicy;
+  const out: Check[] = [];
+  const { snap, view, record } = ctx;
+  const issuerId = trust.issuer.issuerId;
+  const recordedAt = view.record.recordedAt;
+  let history: HistoryEntry[] | undefined;
+
+  // Each extended check is isolated: a read failure becomes a warning on that check alone.
+  const run = async (id: string, fn: () => Promise<Check | Check[]>) => {
+    try {
+      const c = await fn();
+      out.push(...(Array.isArray(c) ? c : [c]));
+    } catch (e) {
+      if (!(e instanceof Unreadable)) throw e;
+      out.push({ id, outcome: "warn", detail: `could not be checked: ${e.message}` });
+    }
+  };
+
+  await run("chain.finality", async () => {
+    const finalized = await read("finalizedTimestamp", () => snap.finalizedTimestamp());
+    return {
+      id: "chain.finality",
+      outcome: recordedAt < finalized ? "pass" : "warn",
+      values: { recordedAt, finalized },
+    };
+  });
+
+  await run("time.issue", async () => {
+    const [base, late] =
+      ctx.kind === "coa"
+        ? [(record as CoaRecord).report.issuedAt, th.lateRecordingSeconds]
+        : [(record as IntakeRecord).receivedAt, th.lateIntakeSeconds];
+    const delta = recordedAt - timestampToSeconds(base);
+    const ok = delta >= -th.clockSkewSeconds && delta <= late;
+    return { id: "time.issue", outcome: ok ? "pass" : "warn", values: { recordedAt, base, delta } };
+  });
+
+  if (ctx.kind === "coa") {
+    const coa = record as CoaRecord;
+    await run("intake.exists", async () => {
+      const ref = coa.sample.intake?.recordHash;
+      if (ref === undefined) {
+        return [
+          { id: "intake.exists", outcome: "warn", detail: "the record names no intake" },
+          { id: "intake.batch", outcome: "skip" },
+          { id: "intake.timing", outcome: "skip" },
+        ];
+      }
+      const intake = await readRecord(snap, issuerId, ref);
+      if (
+        intake === undefined ||
+        intake.record.kind !== KIND.Intake ||
+        intake.effective === EFFECTIVE.Void
+      ) {
+        const why =
+          intake === undefined
+            ? "not found"
+            : intake.record.kind !== KIND.Intake
+              ? "wrong kind"
+              : "void";
+        return [
+          {
+            id: "intake.exists",
+            outcome: "fail",
+            detail: `intake ${why}`,
+            values: { intake: ref },
+          },
+          { id: "intake.batch", outcome: "skip" },
+          { id: "intake.timing", outcome: "skip" },
+        ];
+      }
+      const checks: Check[] = [
+        {
+          id: "intake.exists",
+          outcome: intake.effective === EFFECTIVE.Revoked ? "warn" : "pass",
+          ...(intake.effective === EFFECTIVE.Revoked ? { detail: "the intake is revoked" } : {}),
+          values: { intake: ref },
+        },
+        {
+          id: "intake.batch",
+          outcome: intake.record.batchRef === view.record.batchRef ? "pass" : "fail",
+          values: { intake: intake.record.batchRef, coa: view.record.batchRef },
+        },
+      ];
+      const receivedAt = coa.sample.receivedAt;
+      const before = intake.record.recordedAt < recordedAt;
+      const prompt =
+        receivedAt === undefined ||
+        intake.record.recordedAt - timestampToSeconds(receivedAt) <= th.lateIntakeSeconds;
+      checks.push({
+        id: "intake.timing",
+        outcome: before && prompt ? "pass" : "warn",
+        ...(before ? {} : { detail: "the intake was not recorded before the COA" }),
+        values: {
+          intakeRecordedAt: intake.record.recordedAt,
+          coaRecordedAt: recordedAt,
+          receivedAt,
+        },
+      });
+      return checks;
+    });
+  }
+
+  let verifiedRefs: Hash[] = [];
+  await run("batch.proof", async () => {
+    const tracking = record.sample.tracking;
+    const onChainRef = view.record.batchRef;
+    if (tracking === undefined) {
+      return onChainRef === ZERO_HASH
+        ? {
+            id: "batch.proof",
+            outcome: "skip",
+            detail: "batch history is unavailable for this record",
+          }
+        : {
+            id: "batch.proof",
+            outcome: "fail",
+            detail: "no tracking key, but a batch reference on-chain",
+          };
+    }
+    const proofs = acceptedBatchProofs(ctx.bundle.batch?.proofs ?? [], record.issuer, policy);
+    const authorities: IssuerRef[] = policy.acceptsBatchAuthority(record.issuer, record.issuer)
+      ? [record.issuer]
+      : [];
+    for (const p of proofs)
+      if (!authorities.some((a) => sameIssuer(a, p.authority))) authorities.push(p.authority);
+    const problems: string[] = [];
+    let lost = false;
+    for (const authority of authorities) {
+      const md = await metadataFor(authority, ctx, deps);
+      if (md === undefined) {
+        problems.push(`no verified issuer metadata for authority ${authority.issuerId}`);
+        continue;
+      }
+      if (md.vrfKeys.length === 0)
+        problems.push(`authority ${authority.issuerId} publishes no VRF key`);
+      for (const key of md.vrfKeys) {
+        const proof = proofs.find(
+          (p: BatchProof) => sameIssuer(p.authority, authority) && p.keyId === key.id,
+        );
+        if (key.status === "lost") lost = true;
+        if (proof === undefined) {
+          if (key.status !== "lost") problems.push(`missing proof for key ${key.id}`);
+          continue;
+        }
+        const v = verifyBatchProof(key.publicKey, tracking, proof.sigma);
+        if (v.ok) verifiedRefs.push(v.batchRef);
+        else if (key.status !== "lost") problems.push(`proof for key ${key.id}: ${v.reason}`);
+      }
+    }
+    verifiedRefs = [...new Set(verifiedRefs)];
+    if (!verifiedRefs.includes(onChainRef))
+      problems.push("no verified proof matches the on-chain batch reference");
+    if (problems.length > 0) {
+      verifiedRefs = [];
+      return {
+        id: "batch.proof",
+        outcome: "fail",
+        detail: problems.join("; "),
+        values: { onChainRef },
+      };
+    }
+    return {
+      id: "batch.proof",
+      outcome: lost ? "warn" : "pass",
+      ...(lost ? { detail: "the issuer has declared a VRF key lost; history may be split" } : {}),
+      values: { onChainRef, verifiedRefs },
+    };
+  });
+
+  await run("batch.history", async () => {
+    if (verifiedRefs.length === 0) return { id: "batch.history", outcome: "skip" };
+    const hashes = new Set<Hash>();
+    for (const ref of verifiedRefs) {
+      for (const h of await read("batchRecords", () => snap.batchRecords(issuerId, ref)))
+        hashes.add(h);
+    }
+    history = [];
+    for (const h of hashes) {
+      const v = await readRecord(snap, issuerId, h);
+      history.push({
+        recordHash: h,
+        kind: v?.record.kind ?? KIND.None,
+        purpose: v?.record.purpose ?? 0,
+        recordedAt: v?.record.recordedAt ?? 0,
+        status: v === undefined ? "none" : (STATUS_NAMES[v.effective] ?? "none"),
+      });
+    }
+    history.sort((a, b) => a.recordedAt - b.recordedAt);
+    return { id: "batch.history", outcome: "pass", values: { count: history.length } };
+  });
+
+  if (ctx.kind === "coa") {
+    await run("results.consistency", async () => {
+      const c = checkResultsConsistency(record as CoaRecord);
+      if (c.ran === 0) return { id: "results.consistency", outcome: "skip" };
+      return c.issues.length === 0
+        ? { id: "results.consistency", outcome: "pass" }
+        : { id: "results.consistency", outcome: "warn", detail: c.issues.join("; ") };
+    });
+  }
+
+  const evidenceProofs = input.mode === "file" ? undefined : input.evidenceProofs;
+  await run("evidence.inclusion", async () => {
+    if (evidenceProofs === undefined || evidenceProofs.length === 0) {
+      return { id: "evidence.inclusion", outcome: "skip" };
+    }
+    const listed = new Set(
+      ctx.kind === "coa" ? ((record as CoaRecord).evidence ?? []).map((e) => e.leaf) : [],
+    );
+    const problems: string[] = [];
+    const late: string[] = [];
+    for (const [i, raw] of evidenceProofs.entries()) {
+      const p = validateDocument(EvidenceProofSchema, raw);
+      if (!p.ok) {
+        problems.push(`proof ${i}: ${p.issues[0]}`);
+        continue;
+      }
+      if (!listed.has(p.value.leafHash))
+        problems.push(`proof ${i}: leaf is not listed in record.evidence`);
+      const v = verifyEvidenceProof(p.value);
+      if (!v.ok) problems.push(`proof ${i}: ${v.reason}`);
+      const root = await readRecord(snap, issuerId, p.value.root);
+      if (
+        root === undefined ||
+        root.record.kind !== KIND.EvidenceRoot ||
+        root.effective === EFFECTIVE.Void
+      ) {
+        problems.push(`proof ${i}: root is not recorded as an evidence root`);
+      } else if (root.record.recordedAt > recordedAt) {
+        late.push(`proof ${i}: root recorded after the COA`);
+      }
+    }
+    if (problems.length > 0)
+      return { id: "evidence.inclusion", outcome: "fail", detail: problems.join("; ") };
+    return late.length > 0
+      ? { id: "evidence.inclusion", outcome: "warn", detail: late.join("; ") }
+      : { id: "evidence.inclusion", outcome: "pass", values: { count: evidenceProofs.length } };
+  });
+
+  await run("seal.inclusion", async () => {
+    const seals = ctx.bundle.seals ?? [];
+    if (seals.length === 0) {
+      return deps.now() - recordedAt > th.sealGraceSeconds
+        ? {
+            id: "seal.inclusion",
+            outcome: "warn",
+            detail: "the record is over 48 hours old and has no seal",
+          }
+        : { id: "seal.inclusion", outcome: "skip" };
+    }
+    return { id: "seal.inclusion", outcome: "skip", detail: "seal proofs are verified from P1.11" };
+  });
+
+  if (!trust.resolvedFromDomain) {
+    await run("issuer.binding", async () => {
+      const b = await bindingCheck(trust.issuer, ctx.baseUrl, snap, deps);
+      ctx.binding = b;
+      return bindingToCheck(b, false);
+    });
+  }
+
+  return history === undefined ? { extended: out } : { extended: out, history };
+}
+
+/**
+ * The issuer metadata to use for an authority's VRF keys: for the record's own issuer, the
+ * bundle's document or the one the binding check fetched, whichever hashes to the on-chain
+ * metadataHash; for another authority, the injected lookup.
+ */
+async function metadataFor(
+  authority: IssuerRef,
+  ctx: Context,
+  deps: VerifyDeps,
+): Promise<IssuerMetadata | undefined> {
+  if (!sameIssuer(authority, ctx.record.issuer)) return deps.authorityMetadata?.(authority);
+  const info = await read("getIssuer", () => ctx.snap.getIssuer(authority.issuerId));
+  if (info === undefined) return undefined;
+  const candidates = [ctx.bundle.issuerMetadata];
+  if (ctx.binding?.state === "pass") candidates.push(ctx.binding.document);
+  return candidates.find((m) => computeRecordHash(m) === info.metadataHash);
+}
+
+/** Core checks, then extended checks when the verdict allows. */
+export async function verify(
+  input: VerifyInput,
+  trust: TrustConfig,
+  deps: VerifyDeps,
+): Promise<VerificationResult> {
+  const core = await verifyCore(input, trust, deps);
+  const { context: _context, ...result } = core;
+  if (core.context === undefined) return result;
+  const ext = await verifyExtended(core, input, trust, deps);
+  return { ...result, extended: ext.extended, ...(ext.history ? { history: ext.history } : {}) };
+}
