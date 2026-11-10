@@ -1,0 +1,215 @@
+import { describe, expect, test } from "vitest";
+import {
+  type CoaRecord,
+  getProfile,
+  JurisdictionProfileSchema,
+  PROFILES,
+  validateDraft,
+} from "../src/index.ts";
+import { coaRecord } from "./fixtures.ts";
+
+const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
+const tx = getProfile("us-tx-hemp");
+const generic = getProfile("generic");
+
+/** A draft that satisfies the Texas profile. */
+function txDraft(): CoaRecord {
+  const d = clone(coaRecord()) as CoaRecord;
+  d.parties = [
+    {
+      role: "manufacturer",
+      name: "Example Hemp Co",
+      license: "HEMP-9",
+      address: "2 Elm St, Austin, TX",
+    },
+  ];
+  d.results.summary = {
+    delta9Thc: { value: "0.21", unit: "%" },
+    thca: { value: "0.00", unit: "%" },
+    totalDelta9Thc: { value: "0.21", unit: "%" },
+    totalThc: { value: "0.21", unit: "%" },
+  };
+  for (const p of d.results.panels) {
+    p.analyzedAt = "2026-11-09T10:00:00Z";
+    p.method = { technique: "HPLC-DAD", sop: "SOP-1" };
+  }
+  return d;
+}
+
+const paths = (issues: { path: string }[]) => issues.map((i) => i.path);
+
+describe("shipped profiles", () => {
+  test("both conform to the profile schema, and every setting has a citation in us-tx-hemp", () => {
+    for (const p of Object.values(PROFILES))
+      expect(JurisdictionProfileSchema.safeParse(p).success).toBe(true);
+    expect(Object.keys(PROFILES).sort()).toEqual(["generic", "us-tx-hemp"]);
+    for (const setting of [
+      "trackingSchemes",
+      "requiredFields",
+      "qrMode",
+      "expiryRequired",
+      "supersessionAuthorization",
+      "minimumRetentionYears",
+    ]) {
+      expect(tx.citations[setting], setting).toBeDefined();
+    }
+  });
+
+  test("getProfile refuses an unknown id", () => {
+    expect(() => getProfile("us-ca-cannabis")).toThrow();
+  });
+});
+
+/** The fixture names us-tx-hemp; a generic draft names no profile. */
+function genericDraft(): CoaRecord {
+  const d = clone(coaRecord()) as CoaRecord;
+  delete d.report.profile;
+  return d;
+}
+
+describe("generic", () => {
+  test("the fixture COA has nothing to add", () => {
+    expect(validateDraft(generic, genericDraft())).toEqual({ errors: [], warnings: [] });
+  });
+
+  test("tracking is optional", () => {
+    const d = genericDraft();
+    delete d.sample.tracking;
+    expect(validateDraft(generic, d).errors).toEqual([]);
+  });
+
+  test("result corrections are offered and need no authorization", () => {
+    const d = genericDraft();
+    d.report.revision = 1;
+    d.report.supersedes = {
+      recordHash: "5".repeat(64),
+      coaId: "0ABCDEFGHJKMNPQRSTVWXYZ012",
+      reasonCode: "result-correction",
+      reason: "Recalculated.",
+    };
+    expect(validateDraft(generic, d).errors).toEqual([]);
+  });
+});
+
+describe("us-tx-hemp", () => {
+  test("a complete Texas draft passes", () => {
+    expect(validateDraft(tx, txDraft())).toEqual({ errors: [], warnings: [] });
+  });
+
+  test.each([
+    "report.expiresOn",
+    "sample.sampler",
+    "sample.batch.number",
+    "sample.collectedAt",
+    "sample.tracking",
+    "results.summary.delta9Thc",
+    "results.summary.totalDelta9Thc",
+    "results.summary.totalThc",
+  ])("missing %s is an error with a citation", (path) => {
+    const d = txDraft() as unknown as Record<string, Record<string, unknown>>;
+    const parts = path.split(".");
+    let cur: Record<string, unknown> = d;
+    for (const p of parts.slice(0, -1)) cur = cur[p] as Record<string, unknown>;
+    delete cur[parts.at(-1) as string];
+    const r = validateDraft(tx, d);
+    expect(paths(r.errors)).toContain(path);
+    expect(r.errors.find((e) => e.path === path)?.citation).toMatch(/25 TAC/);
+  });
+
+  test("a manufacturer or processor party with an address is required", () => {
+    const d = txDraft();
+    d.parties = [{ role: "client", name: "Shop" }];
+    expect(paths(validateDraft(tx, d).errors)).toContain("parties");
+    d.parties = [{ role: "processor", name: "P" }];
+    expect(paths(validateDraft(tx, d).errors)).toContain("parties");
+    d.parties = [{ role: "processor", name: "P", address: "x" }];
+    expect(paths(validateDraft(tx, d).errors)).not.toContain("parties");
+  });
+
+  test("tracking must use the lot scheme with a producer and a lot number", () => {
+    const d = txDraft();
+    d.sample.tracking = { scheme: "metrc", jurisdiction: "US-TX", id: "1A4FF03" };
+    expect(paths(validateDraft(tx, d).errors)).toContain("sample.tracking.scheme");
+    d.sample.tracking = { scheme: "lot", jurisdiction: "US-TX", id: "NOPIPE" };
+    expect(paths(validateDraft(tx, d).errors)).toContain("sample.tracking.id");
+  });
+
+  test("every tested panel needs its analysis date", () => {
+    const d = txDraft();
+    delete (d.results.panels[0] as { analyzedAt?: string }).analyzedAt;
+    expect(paths(validateDraft(tx, d).errors)).toContain("results.panels.0.analyzedAt");
+  });
+
+  test("an expiry on or before the issue date is an error (an expired COA is invalid)", () => {
+    const d = txDraft();
+    d.report.expiresOn = "2026-11-09";
+    expect(paths(validateDraft(tx, d).errors)).toContain("report.expiresOn");
+  });
+
+  test("methods, LOD or LOQ, and uncertainty are asked for when analytes are entered", () => {
+    const d = txDraft();
+    const panel = d.results.panels[0] as CoaRecord["results"]["panels"][0];
+    delete panel.method;
+    panel.analytes = [{ name: "Delta-9 THC", qualifier: "eq", value: "0.21", unit: "%" }];
+    const w = paths(validateDraft(tx, d).warnings);
+    expect(w).toEqual(
+      expect.arrayContaining([
+        "results.panels.0.method",
+        "results.panels.0.analytes.0.loq",
+        "results.panels.0.analytes.0.uncertainty",
+      ]),
+    );
+  });
+
+  test("a report that names another profile is an error", () => {
+    const d = txDraft();
+    d.report.profile = "generic";
+    expect(paths(validateDraft(tx, d).errors)).toContain("report.profile");
+  });
+
+  test("supersession: reason always; result corrections offered; no authorization required", () => {
+    const d = txDraft();
+    d.report.revision = 1;
+    d.report.supersedes = {
+      recordHash: "5".repeat(64),
+      coaId: "0ABCDEFGHJKMNPQRSTVWXYZ012",
+      reasonCode: "result-correction",
+      reason: "Recalculated.",
+    };
+    expect(validateDraft(tx, d).errors).toEqual([]);
+  });
+});
+
+describe("supersession authorization settings", () => {
+  const base = () => {
+    const d = genericDraft();
+    d.report.revision = 1;
+    d.report.supersedes = {
+      recordHash: "5".repeat(64),
+      coaId: "0ABCDEFGHJKMNPQRSTVWXYZ012",
+      reasonCode: "minor-correction",
+      reason: "Typo.",
+    };
+    return d;
+  };
+
+  test("always: authorization required for any supersession", () => {
+    const p = { ...generic, supersessionAuthorization: "always" as const };
+    expect(paths(validateDraft(p, base()).errors)).toContain("report.supersedes.authorization");
+  });
+
+  test("when-results-change: required only for result corrections", () => {
+    const p = { ...generic, supersessionAuthorization: "when-results-change" as const };
+    expect(validateDraft(p, base()).errors).toEqual([]);
+    const d = base();
+    (d.report.supersedes as { reasonCode: string }).reasonCode = "result-correction";
+    expect(paths(validateDraft(p, d).errors)).toContain("report.supersedes.authorization");
+  });
+
+  test("result corrections not offered", () => {
+    const p = { ...generic, resultCorrectionAllowed: false };
+    const d = base();
+    (d.report.supersedes as { reasonCode: string }).reasonCode = "result-correction";
+    expect(paths(validateDraft(p, d).errors)).toContain("report.supersedes.reasonCode");
+  });
+});

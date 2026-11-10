@@ -1186,16 +1186,23 @@ PostgreSQL. Every table has `org_id`, and row-level security enforces it in addi
 A profile is configuration that makes the console ask for the right things. It never changes what verifies.
 
 ```
-id, name, jurisdiction
-trackingSchemes              which schemes are offered, and the default
+id, name, jurisdiction       jurisdiction absent for a profile that applies anywhere
+trackingSchemes              which schemes are offered, the default, whether a tracking key is
+                             required, and a hint for what to enter as the id
 requiredFields               record paths the console insists on
-qrMode                       default from 6.8
-expiryRequired               whether report.expiresOn is mandatory
+requiredParty                optional: a party with one of these roles, with or without address
+analysisDateRequired         whether each tested panel needs analyzedAt
+askForMethodDetail           whether to ask for method, LOD or LOQ, and uncertainty with analytes
+qrMode                       default from 6.8, and a fallback
+expiryRequired               whether report.expiresOn is mandatory, and after the issue date
 supersessionAuthorization    "never" | "always" | "when-results-change"
 resultCorrectionAllowed      whether reasonCode "result-correction" is offered
 minimumRetentionYears
 citations                    the rules each setting comes from
+notes                        where the profile's reading of the rules is not settled
 ```
+
+A profile's checks (`validateDraft` in `core`) give errors for what it requires and warnings for what it asks for. A report whose `report.profile` names a different profile is an error.
 
 Version 1 ships two.
 

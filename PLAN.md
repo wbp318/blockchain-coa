@@ -62,7 +62,7 @@ Companion to [`SPEC.md`](./SPEC.md). The spec says what to build and why. This p
 - [x] **P1.6** Merkle trees (6.4): root, inclusion proof, proof verification. Vendor the RFC 6962 reference vectors from an established implementation and test against them.
 - [x] **P1.7** Effective status as a pure function of the raw registry fields, including void records and re-attestation (7.3). And `replay(logs)`: rebuild an issuer's whole state from its event log and block timestamps (8.5).
 - [x] **P1.8** `verify(input, deps)`: every check in 6.7, split into core and extended, in link, bundle, and file-only modes, with the chain and the issuer lookup injected as interfaces. Includes the file-only walk back through void records, the pinned-block read rule, and the verdict precedence. Returns each check's outcome with the values compared, the verdict, and the extended results.
-- [ ] **P1.9** Jurisdiction profiles `generic` and `us-tx-hemp` (9.9), and `validateDraft(profile, draft)`.
+- [x] **P1.9** Jurisdiction profiles `generic` and `us-tx-hemp` (9.9), and `validateDraft(profile, draft)`.
 - [ ] **P1.10** Code tables for purpose and revocation reason; verification link builder and parser, including the uppercase QR form.
 - [ ] **P1.11** Ethereum seal (8.5): seal document schema, leaf hashing from a log and its block timestamp, seal proof verification, seal-chain walking with conflict detection, and the `seal.inclusion` check. The format is settled here even though the job that produces seals comes in Phase 8.
 - [ ] **P1.12** `packages/core/test-vectors/`: canonical JSON cases, hashes, ids, batch references under a fixed test key, Merkle cases, seal cases, and one complete bundle for every verdict. A README says what each vector proves.
