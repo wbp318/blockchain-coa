@@ -613,7 +613,7 @@ The result object lists every check with its outcome and the values compared, so
 
 **Link.** `<verifyBaseUrl>/v/<coaId>`. The `coaId` is 128 random bits, so the link is unguessable and acts as the permission to view the COA.
 
-**QR content.** The same link in uppercase, for example `HTTPS://VERIFY.EXAMPLELAB.COM/V/3N8KQ2T7…`. Uppercase letters, digits, and `:/.` fit QR alphanumeric mode, which gives a smaller, more scannable code on packaging. The verifier host MUST accept `/V/` and `/v/` and normalize the identifier per 6.1.
+**QR content.** The same link in uppercase, for example `HTTPS://VERIFY.EXAMPLELAB.COM/V/3N8KQ2T7…`. Uppercase letters, digits, and `:/.` fit QR alphanumeric mode, which gives a smaller, more scannable code on packaging. The verifier host MUST accept `/V/` and `/v/` and normalize the identifier per 6.1. When `verifyBaseUrl` has a path, the QR form uppercases it too, so the host MUST serve that path case-insensitively; if any character of the link falls outside QR alphanumeric mode (`0`–`9`, `A`–`Z`, space, `$%*+-./:`), the QR code carries the link as is. A verifier parsing a link lowercases the scheme and host, keeps the base path, and ignores any query or fragment, which a label printer or marketing tool may add.
 
 **How the link reaches the COA and the package.** Three modes. The jurisdiction profile (9.9) sets the default and the lab can override it.
 

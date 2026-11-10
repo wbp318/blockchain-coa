@@ -1,5 +1,6 @@
 // On-chain code tables (spec 7.2).
 import { ProtocolError } from "./errors.ts";
+import { KIND } from "./registry.ts";
 import type { Purpose } from "./schemas.ts";
 
 /** Purpose codes (uint8): 0 unspecified, 1 compliance, 2 R&D, 3 retest, 4 QA, 5 regulatory, 255 other. */
@@ -35,4 +36,9 @@ export function revocationReason(code: number): string {
   const r = REVOCATION_REASONS[code];
   if (r === undefined) throw new ProtocolError("code.revocation", `unknown reason code ${code}`);
   return r;
+}
+
+/** The name of an on-chain Kind code, or undefined if it is not one. */
+export function kindName(code: number): keyof typeof KIND | undefined {
+  return (Object.keys(KIND) as (keyof typeof KIND)[]).find((k) => KIND[k] === code);
 }
