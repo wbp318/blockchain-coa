@@ -21,3 +21,8 @@ minimumReleaseAgeExclude:
   - "@vitejs/plugin-react@6.3.0"
   - rolldown@1.2.18
   - vite@8.3.7
+
+# Dependency install scripts are denied unless listed here as true.
+# esbuild's script only verifies its platform binary, which pnpm already installs.
+allowBuilds:
+  esbuild: false

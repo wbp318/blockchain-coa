@@ -1,0 +1,21 @@
+{
+  "name": "@vcoa/contracts",
+  "version": "0.0.0",
+  "private": true,
+  "description": "CoaRegistry contract, tests, deployment scripts, and ABI",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "build": "hardhat build",
+    "typecheck": "hardhat build && tsc --noEmit",
+    "test": "hardhat test"
+  },
+  "devDependencies": {
+    "@nomicfoundation/hardhat-network-helpers": "^3.0.12",
+    "@nomicfoundation/hardhat-node-test-runner": "^3.1.2",
+    "@nomicfoundation/hardhat-viem": "^3.1.0",
+    "@nomicfoundation/hardhat-viem-assertions": "^3.1.5",
+    "hardhat": "3.21.2",
+    "viem": "2.57.17"
+  }
+}

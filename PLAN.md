@@ -43,7 +43,7 @@ Companion to [`SPEC.md`](./SPEC.md). The spec says what to build and why. This p
 - [x] **P0.2** pnpm workspace through corepack. Root scripts: `build`, `test`, `lint`, `typecheck`, `dev`, `demo`.
 - [x] **P0.3** TypeScript strict, ESM only. Linter and formatter. Vitest. Try TypeScript 7; if any tool in the stack breaks, pin the newest 6.x and note it in `CLAUDE.md`.
 - [x] **P0.4** Create every package and app in spec section 12 as a skeleton with one passing smoke test.
-- [ ] **P0.5** Hardhat 3 in `packages/contracts` with a trivial contract, one Solidity test, and one TypeScript test, to prove the toolchain on Windows before real work depends on it.
+- [x] **P0.5** Hardhat 3 in `packages/contracts` with a trivial contract, one Solidity test, and one TypeScript test, to prove the toolchain on Windows before real work depends on it.
 - [ ] **P0.6** GitHub Actions: install, lint, typecheck, test, on Windows and Linux. The Linux job also starts a PostgreSQL service for later phases. **[OWNER]** create a private GitHub repository first; until one exists, write the workflow file and run the same commands locally.
 - [ ] **P0.7** `CLAUDE.md` (commands, layout, these ground rules), `README.md`, `.env.example`.
 - [ ] **P0.8** A license check that fails CI when a dependency's license is not on an allowlist. The owner intends to sell the codebase, so this starts on day one.
