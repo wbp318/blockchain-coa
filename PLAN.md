@@ -75,8 +75,8 @@ Companion to [`SPEC.md`](./SPEC.md). The spec says what to build and why. This p
 
 `packages/contracts` and `packages/chain`. Implements spec section 7.
 
-- [ ] **P2.1** `CoaRegistry.sol`, exactly as 7.2 to 7.4. Pin the compiler. Set the EVM version explicitly to one that both Base and Ethereum mainnet support, after checking Base's current documentation.
-- [ ] **P2.2** A Solidity test for every rule in 7.4 and every custom error.
+- [x] **P2.1** `CoaRegistry.sol`, exactly as 7.2 to 7.4. Pin the compiler. Set the EVM version explicitly to one that both Base and Ethereum mainnet support, after checking Base's current documentation.
+- [x] **P2.2** A Solidity test for every rule in 7.4 and every custom error.
 - [ ] **P2.3** Fuzz tests on inputs. Invariant tests for I1 to I10 (7.5), using a handler that performs random sequences of register, set signer, record, batch record, re-attest, revoke, invalidate, and time jumps. For I10, feed the emitted events through `core`'s `replay` and compare every record's effective status with the contract's.
 - [ ] **P2.4** Gas snapshot. Compare against the estimates in 7.6; if a measured value is higher, report it and update the spec's targets and budget before treating the snapshot as the regression guard.
 - [ ] **P2.5** Static analysis with Slither. Record every finding as fixed or justified.
@@ -289,7 +289,7 @@ Work that is not code and can run alongside the build.
 |---|---|
 | 0 Repository and tooling | Done; CI green on Windows and Linux |
 | 1 Protocol core | Done |
-| 2 Registry contract | Not started |
+| 2 Registry contract | In progress |
 | 3 CLI and walking skeleton | Not started |
 | 4 Service | Not started |
 | 5 Public verifier | Not started |
