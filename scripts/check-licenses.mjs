@@ -37,7 +37,9 @@ for (const [license, pkgs] of Object.entries(byLicense)) {
 if (failures.length) {
   console.error(`Licence check failed: ${failures.length} of ${count} packages are not allowed.\n`);
   for (const f of failures) console.error(`  ${f}`);
-  console.error("\nReplace the dependency, or add an exception with a reason to license-policy.json.");
+  console.error(
+    "\nReplace the dependency, or add an exception with a reason to license-policy.json.",
+  );
   process.exit(1);
 }
 console.log(`Licence check passed: ${count} packages.`);
