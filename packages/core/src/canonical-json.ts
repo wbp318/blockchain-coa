@@ -5,6 +5,7 @@
 // ^[a-z][A-Za-z0-9]*$. Nesting is at most MAX_DEPTH levels. JSON text additionally
 // has no duplicate member names and writes every number as an integer literal.
 import { ProtocolError } from "./errors.ts";
+import { utf8DecodeStrict, utf8Encode } from "./utf8.ts";
 
 export type JsonValue = boolean | number | string | JsonValue[] | { [name: string]: JsonValue };
 export type JsonObject = { [name: string]: JsonValue };
@@ -118,7 +119,7 @@ export function canonicalize(v: unknown): string {
 
 /** UTF-8 bytes of the canonical form. */
 export function canonicalBytes(v: unknown): Uint8Array<ArrayBuffer> {
-  return new TextEncoder().encode(canonicalize(v));
+  return utf8Encode(canonicalize(v));
 }
 
 // ---------------------------------------------------------------------------
@@ -140,8 +141,11 @@ const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER);
 
 class Parser {
   private i = 0;
+  private readonly s: string;
 
-  constructor(private readonly s: string) {}
+  constructor(text: string) {
+    this.s = text;
+  }
 
   parse(): JsonValue {
     this.ws();
@@ -299,7 +303,7 @@ export function parseJson(text: string): JsonValue {
 export function parseJsonBytes(bytes: Uint8Array): JsonValue {
   let text: string;
   try {
-    text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+    text = utf8DecodeStrict(bytes);
   } catch {
     throw new ProtocolError("json.utf8", "invalid UTF-8");
   }

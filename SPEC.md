@@ -294,6 +294,13 @@ issuer  { chainId: integer, registry: Address, issuerId: integer }
 
 Members not defined here are invalid, except under an optional top-level `ext` object, which verifiers MUST ignore. `ext` is covered by the hash like everything else.
 
+**Document conventions.** These apply to every document in this section and in 6.4 to 6.6, 7.2, and 8.5, so that one meaning has one encoding and therefore one hash:
+
+- Every string is non-empty. An absent value is an omitted member, never `""`.
+- An optional array, when present, has at least one element. A required array may be empty unless its definition says otherwise; `report.approvedBy`, `results.panels`, an evidence `manifest`, and issuer `registries` may not.
+- `chainId` and `issuerId` are at least 1. Sizes, counts, block numbers, and indexes are at least 0, except a COA `file.size`, which is at least 1, and a seal's `count`, which is at least 1.
+- Where two members constrain each other, the rule is stated with the member, and a verifier checks it as part of `record.schema`.
+
 #### 6.2.1 COA record
 
 `R` required, `O` optional. "Required for history" means the batch history feature needs it.
@@ -302,7 +309,7 @@ Members not defined here are invalid, except under an optional top-level `ext` o
 |---|---|---|---|
 | `coaId` | R | Id26 | Public identifier; appears in the verification link |
 | `report.number` | R | string | Report number as printed on the COA |
-| `report.revision` | R | integer | 0 for the first issue; previous + 1 for each superseding issue |
+| `report.revision` | R | integer | 0 for the first issue; previous + 1 for each superseding issue. At least 1 when `report.supersedes` is present. |
 | `report.issuedAt` | R | Timestamp | When the lab issued this document |
 | `report.purpose` | R | Purpose | See below |
 | `report.result` | R | `"pass"` `"fail"` `"none"` | The lab's overall determination; `none` when no pass/fail applies |
@@ -461,7 +468,9 @@ Evidence leaves commit to data that supports a result without publishing it: ins
 
 `leafHash = SHA-256(JCS(leaf))`.
 
-An `audit-log` leaf has a single manifest entry: `path` is `audit-log/<first sequence number>-<last sequence number>`, `size` is the number of entries covered, and `sha256` is the hash of the last entry in the range (9.7).
+**Manifest rules.** Entries are in strictly increasing order of `path`, compared by Unicode code point, which is the same as comparing UTF-8 bytes. This is not JavaScript's default string order, which compares UTF-16 code units and differs for characters outside the Basic Multilingual Plane. No two entries have the same path. A path is relative: it is split on `/` into segments, each non-empty and neither `.` nor `..`, and it contains no `\`.
+
+An `audit-log` leaf has a single manifest entry: `path` is `audit-log/<first sequence number>-<last sequence number>`, both written in decimal without leading zeros, `size` is the number of entries covered (last − first + 1), and `sha256` is the hash of the last entry in the range (9.7).
 
 **Batching.** At a fixed interval (default 10 minutes) the service takes all unbatched leaves in creation order and builds a Merkle tree exactly as in [RFC 6962 section 2.1](https://www.rfc-editor.org/rfc/rfc6962#section-2.1), with each leaf's data being its 32-byte `leafHash`:
 
@@ -471,7 +480,7 @@ An `audit-log` leaf has a single manifest entry: `path` is `audit-log/<first seq
 
 The root itself, as 32 bytes, is the `recordHash` of an on-chain record of kind `EvidenceRoot`. Each batch is an independent tree; the chain orders the roots, so no consistency proofs between batches are needed. No batch is made when there are no leaves.
 
-**Evidence proof.** `{ leaf, leafHash, root, index, size, path: Hash[] }`, where `path` is the RFC 6962 audit path. A verifier recomputes the root from the leaf and the path, then confirms the root is on-chain and reads its time.
+**Evidence proof.** `{ leaf, leafHash, root, index, size, path: Hash[] }`, where `path` is the RFC 6962 audit path. `size` is at least 1 and `index` is below it. A verifier recomputes the root from the leaf and the path, then confirms the root is on-chain and reads its time.
 
 **What it establishes.** That the listed files, with those exact contents, existed when the root was recorded. An auditor re-hashes the lab's files and compares. Raw data never leaves the lab.
 
@@ -497,6 +506,8 @@ disclosure    { batchHistory: "count-status" }
 contact       { email }
 updatedAt     Timestamp
 ```
+
+Rules on the members: `domain` is a lowercase host name. `verifyBaseUrl` is `https://`, a lowercase host, an optional port, and an optional path, with no user name, query, fragment, or trailing `/`; `http://localhost` and `http://127.0.0.1` are also accepted so that development can run without certificates, and a production verifier MUST refuse them. `lookupUrl` values are `https://`. Each `vrfKeys` id is unique; at most one key is `active`; `lostAt` is present exactly when `status` is `lost`. In each `registries` entry, `toBlock`, when present, is not before `fromBlock`.
 
 `metadataHash` on-chain is the SHA-256 of the document's canonical form (6.1), whatever whitespace it is served with. `metadataURI` says where to fetch it and is only a hint. The document is served from the verification host at `<verifyBaseUrl>/.well-known/coa-issuer.json`, with `Access-Control-Allow-Origin: *`. The API also includes it in every bundle, where a verifier checks it against `metadataHash` and need fetch nothing. In `registries`, `fromBlock` and `toBlock` give the block range on that chain during which the issuer used that registry in that role; `toBlock` is absent while it is current.
 
@@ -922,6 +933,8 @@ count      integer, number of leaves
 root       Hash
 prev       Hash, the recordHash of the previous seal document; absent on the first
 ```
+
+`toBlock` is not before `fromBlock`. In a seal proof, `index` is below `seal.count`, `log.blockNumber` is within the seal's block range, `log.topics` has one to four entries, and `log.data` is lowercase hexadecimal of whole bytes, possibly empty.
 
 A seal document is not a 6.2 record: it has no nonce, because everything in it is derived from public logs. `recordHash = SHA-256(JCS(seal))` is recorded with kind `Seal` in the registry on Ethereum mainnet. The party that records it is the **sealer**.
 

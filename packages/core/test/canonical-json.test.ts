@@ -9,6 +9,7 @@ import {
   ProtocolError,
   parseJson,
   parseJsonBytes,
+  utf8Encode,
 } from "../src/index.ts";
 
 const codeOf = (fn: () => unknown): string | undefined => {
@@ -192,7 +193,7 @@ describe("parseJson (strict text parser)", () => {
 
   test("parseJsonBytes rejects invalid UTF-8", () => {
     expect(codeOf(() => parseJsonBytes(new Uint8Array([0x22, 0xff, 0x22])))).toBe("json.utf8");
-    expect(parseJsonBytes(new TextEncoder().encode('{"a":"\u00e9"}'))).toEqual({ a: "\u00e9" });
+    expect(parseJsonBytes(utf8Encode('{"a":"\u00e9"}'))).toEqual({ a: "\u00e9" });
   });
 
   test("accepts surrogate pairs written as escapes", () => {

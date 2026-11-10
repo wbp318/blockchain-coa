@@ -7,19 +7,18 @@ import {
   recordHash,
   sha256,
   sha256Hex,
+  utf8Encode,
 } from "../src/index.ts";
-
-const utf8 = (s: string) => new TextEncoder().encode(s);
 
 describe("sha256", () => {
   test("FIPS 180-2 vectors", () => {
     expect(sha256Hex(new Uint8Array())).toBe(
       "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     );
-    expect(sha256Hex(utf8("abc"))).toBe(
+    expect(sha256Hex(utf8Encode("abc"))).toBe(
       "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
     );
-    expect(sha256(utf8("abc"))).toHaveLength(32);
+    expect(sha256(utf8Encode("abc"))).toHaveLength(32);
   });
 });
 

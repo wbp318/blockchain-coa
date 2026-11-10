@@ -57,7 +57,7 @@ Companion to [`SPEC.md`](./SPEC.md). The spec says what to build and why. This p
 - [x] **P1.1** Scalars and identifiers (6.1): Hash, Address, Decimal, Timestamp, Date, Nonce, and Id26 with generate, parse, and normalize.
 - [x] **P1.2** Canonical JSON (6.1): a profile validator that rejects floats, `null`, non-NFC strings, and bad member names; and the RFC 8785 serializer.
 - [x] **P1.3** `sha256` over bytes, and `recordHash`.
-- [ ] **P1.4** Schemas for the COA record, intake record, evidence leaf, issuer metadata, and bundles (6.2, 6.4, 6.5, 6.6). Unknown members are rejected except under `ext`. Generate JSON Schema from them.
+- [x] **P1.4** Schemas for the COA record, intake record, evidence leaf, issuer metadata, and bundles (6.2, 6.4, 6.5, 6.6). Unknown members are rejected except under `ext`. Generate JSON Schema from them.
 - [ ] **P1.5** Batch reference (6.3): tracking-key normalization, message construction, BLS sign and verify, `batchRef` derivation, rejection of identity points, subgroup checks. Proofs carry an `authority`; the default trust policy accepts only the record's own issuer, and the policy is a parameter so state mode can widen it later.
 - [ ] **P1.6** Merkle trees (6.4): root, inclusion proof, proof verification. Vendor the RFC 6962 reference vectors from an established implementation and test against them.
 - [ ] **P1.7** Effective status as a pure function of the raw registry fields, including void records and re-attestation (7.3). And `replay(logs)`: rebuild an issuer's whole state from its event log and block timestamps (8.5).

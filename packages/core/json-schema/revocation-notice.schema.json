@@ -1,0 +1,78 @@
+{
+  "$id": "https://verified-coa.example/protocol/v1/revocation-notice.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "type": {
+      "type": "string",
+      "const": "revocation"
+    },
+    "v": {
+      "type": "number",
+      "const": 1
+    },
+    "nonce": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "issuer": {
+      "type": "object",
+      "properties": {
+        "chainId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "registry": {
+          "type": "string",
+          "pattern": "^0x[0-9a-f]{40}$"
+        },
+        "issuerId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "chainId",
+        "registry",
+        "issuerId"
+      ],
+      "additionalProperties": false
+    },
+    "recordHash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "reasonCode": {
+      "type": "number",
+      "enum": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        255
+      ]
+    },
+    "reason": {
+      "type": "string",
+      "minLength": 1
+    },
+    "date": {
+      "type": "string",
+      "pattern": "^(\\d{4})-(\\d{2})-(\\d{2})$"
+    }
+  },
+  "required": [
+    "type",
+    "v",
+    "nonce",
+    "issuer",
+    "recordHash",
+    "reasonCode",
+    "reason",
+    "date"
+  ],
+  "additionalProperties": false
+}

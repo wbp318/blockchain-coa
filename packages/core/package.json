@@ -13,12 +13,14 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "json-schema"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
-    "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.scripts.json",
+    "test": "vitest run && node scripts/gen-json-schema.ts --check",
+    "gen:schemas": "node scripts/gen-json-schema.ts"
   },
   "dependencies": {
     "@noble/curves": "2.4.0",

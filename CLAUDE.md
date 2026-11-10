@@ -63,8 +63,10 @@ Package names are `@vcoa/<dir>`. The `license` field in each `package.json` foll
 ## Conventions
 
 - **TypeScript 7**, strict, ESM only. TypeScript 7 worked with every tool in the stack at Phase 0 (Vitest 5, Vite 8, Hardhat 3.21, Biome 2.6), so no fallback to 6.x was needed. Biome is used instead of ESLint partly because typescript-eslint depends on the TypeScript compiler API.
+- **Erasable TypeScript only** (`erasableSyntaxOnly`): no enums, namespaces, or constructor parameter properties, so any source file runs directly under Node 24's type stripping, e.g. `node packages/core/scripts/gen-json-schema.ts`.
 - **Relative imports use the `.ts` extension** (`import { x } from "./x.ts"`). `rewriteRelativeImportExtensions` turns them into `.js` in the build.
 - **Workspace packages export source under a `source` condition** (`exports["."].source` → `src/index.ts`). `tsconfig.base.json` sets `customConditions: ["source"]` and `vitest.shared.ts` adds it to Vite's resolve conditions, so tests, typechecks, and dev servers never need a build first. Published builds use `dist/`.
+- **Generated JSON Schema** in `packages/core/json-schema/` comes from the zod schemas. After changing a schema run `pnpm --filter @vcoa/core gen:schemas`; `pnpm test` fails if the files are stale.
 - **Tests**: Vitest in `test/` next to `src/` for TypeScript packages; Hardhat's Solidity tests (`*.t.sol`) and `node:test` TypeScript tests in `packages/contracts`; `unittest` in `tools/pyverify/tests`.
 - **Line endings**: LF everywhere (`.gitattributes`). PDFs and everything under `packages/core/test-vectors/` are binary, so no conversion can change a fixture's hash. Never edit a vector by hand in an editor that might rewrite it.
 - **Dependency install scripts** are denied unless allowed in `pnpm-workspace.yaml` under `allowBuilds`. Do not approve one without a reason.

@@ -18,8 +18,8 @@ export const NONCE_RE = /^[0-9a-f]{32}$/;
 /** ISO 3166-1 alpha-2, or ISO 3166-2 (country, hyphen, 1 to 3 alphanumerics). */
 export const JURISDICTION_RE = /^[A-Z]{2}(-[A-Z0-9]{1,3})?$/;
 
-const TIMESTAMP_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})Z$/;
-const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+export const TIMESTAMP_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})Z$/;
+export const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 /** Largest Timestamp: 9999-12-31T23:59:59Z. */
 const MAX_SECONDS = 253402300799;
@@ -90,5 +90,11 @@ export const AddressSchema = z.string().regex(ADDRESS_RE, "expected a lowercase 
 export const DecimalSchema = z.string().regex(DECIMAL_RE, "expected a Decimal");
 export const NonceSchema = z.string().regex(NONCE_RE, "expected a Nonce");
 export const JurisdictionSchema = z.string().regex(JURISDICTION_RE, "expected a Jurisdiction");
-export const TimestampSchema = z.string().refine(isTimestamp, "expected a Timestamp");
-export const DateSchema = z.string().refine(isDate, "expected a Date");
+export const TimestampSchema = z
+  .string()
+  .regex(TIMESTAMP_RE, "expected a Timestamp")
+  .refine(isTimestamp, "expected a Timestamp");
+export const DateSchema = z
+  .string()
+  .regex(DATE_RE, "expected a Date")
+  .refine(isDate, "expected a Date");

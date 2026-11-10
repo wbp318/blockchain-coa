@@ -1,0 +1,228 @@
+{
+  "$id": "https://verified-coa.example/protocol/v1/issuer-metadata.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "type": {
+      "type": "string",
+      "const": "issuer"
+    },
+    "v": {
+      "type": "number",
+      "const": 1
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "displayName": {
+      "type": "string",
+      "minLength": 1
+    },
+    "domain": {
+      "type": "string",
+      "pattern": "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$"
+    },
+    "verifyBaseUrl": {
+      "type": "string",
+      "pattern": "^(?:https:\\/\\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*|http:\\/\\/(?:localhost|127\\.0\\.0\\.1))(?::[1-9][0-9]{0,4})?(?:\\/[A-Za-z0-9._~!$&'()*+,;=:@%-]+)*$"
+    },
+    "licenses": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "jurisdiction": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}(-[A-Z0-9]{1,3})?$"
+          },
+          "authority": {
+            "type": "string",
+            "minLength": 1
+          },
+          "number": {
+            "type": "string",
+            "minLength": 1
+          },
+          "lookupUrl": {
+            "type": "string",
+            "pattern": "^https:\\/\\/[^\\s]+$"
+          }
+        },
+        "required": [
+          "jurisdiction",
+          "authority",
+          "number"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "accreditations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "standard": {
+            "type": "string",
+            "minLength": 1
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1
+          },
+          "certificate": {
+            "type": "string",
+            "minLength": 1
+          },
+          "lookupUrl": {
+            "type": "string",
+            "pattern": "^https:\\/\\/[^\\s]+$"
+          }
+        },
+        "required": [
+          "standard",
+          "body",
+          "certificate"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "registries": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "chainId": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "address": {
+            "type": "string",
+            "pattern": "^0x[0-9a-f]{40}$"
+          },
+          "issuerId": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "records",
+              "seal"
+            ]
+          },
+          "fromBlock": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "toBlock": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "chainId",
+          "address",
+          "issuerId",
+          "role",
+          "fromBlock"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "vrfKeys": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]{1,32}$"
+          },
+          "alg": {
+            "type": "string",
+            "const": "bls12381-basic-v1"
+          },
+          "publicKey": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{96}$"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "retired",
+              "lost"
+            ]
+          },
+          "validFrom": {
+            "type": "string",
+            "pattern": "^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2}):(\\d{2})Z$"
+          },
+          "lostAt": {
+            "type": "string",
+            "pattern": "^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2}):(\\d{2})Z$"
+          }
+        },
+        "required": [
+          "id",
+          "alg",
+          "publicKey",
+          "status",
+          "validFrom"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "disclosure": {
+      "type": "object",
+      "properties": {
+        "batchHistory": {
+          "type": "string",
+          "const": "count-status"
+        }
+      },
+      "required": [
+        "batchHistory"
+      ],
+      "additionalProperties": false
+    },
+    "contact": {
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"
+        }
+      },
+      "required": [
+        "email"
+      ],
+      "additionalProperties": false
+    },
+    "updatedAt": {
+      "type": "string",
+      "pattern": "^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2}):(\\d{2})Z$"
+    }
+  },
+  "required": [
+    "type",
+    "v",
+    "name",
+    "domain",
+    "verifyBaseUrl",
+    "licenses",
+    "accreditations",
+    "registries",
+    "vrfKeys",
+    "disclosure",
+    "contact",
+    "updatedAt"
+  ],
+  "additionalProperties": false
+}
