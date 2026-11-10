@@ -3,5 +3,6 @@ export const PROTOCOL_VERSION = 1;
 
 export * from "./canonical-json.ts";
 export * from "./errors.ts";
+export * from "./hash.ts";
 export * from "./id26.ts";
 export * from "./scalars.ts";
