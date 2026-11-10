@@ -1,10 +1,10 @@
 # Verified COA protocol, version 1
 
-|         |                                                                                                                          |
-| ------- | ------------------------------------------------------------------------------------------------------------------------ |
-| Status  | Stable; frozen at the first production deployment                                                                        |
-| Source  | Generated from `SPEC.md` sections 6, 7, and 8.5 by `scripts/gen-protocol-doc.ts`. Edit the specification, not this file. |
-| Licence | To be decided (system specification, open decision O2)                                                                   |
+| | |
+|---|---|
+| Status | Stable; frozen at the first production deployment |
+| Source | Generated from `SPEC.md` sections 6, 7, and 8.5 by `scripts/gen-protocol-doc.ts`. Edit the specification, not this file. |
+| Licence | To be decided (system specification, open decision O2) |
 
 This document is everything needed to implement a verifier for Verified COA records
 independently: the data formats, the hashes, the batch reference, the registry contract and its
@@ -41,16 +41,16 @@ A hash is always computed over the canonical form of the parsed value, so two te
 
 **Scalar formats.**
 
-| Name           | Format                                                                                                                                                                      |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Hash`         | `^[0-9a-f]{64}$`                                                                                                                                                            |
-| `Address`      | `^0x[0-9a-f]{40}$` (lowercase, no checksum casing)                                                                                                                          |
-| `Decimal`      | String matching `^-?(0                                                                                                                                                      | [1-9][0-9]*)(\.[0-9]+)?$`. Keeps reported significant figures: `"21.50"`and`"21.5"` are different values. |
-| `Timestamp`    | `YYYY-MM-DDTHH:MM:SSZ`, UTC, seconds precision                                                                                                                              |
-| `Date`         | `YYYY-MM-DD`                                                                                                                                                                |
-| `Id26`         | 26 characters of Crockford Base32, uppercase, encoding 128 random bits (the leading character is `0`–`7`). Parsers accept lowercase and map `I`, `L` to `1` and `O` to `0`. |
-| `Nonce`        | `^[0-9a-f]{32}$`, 128 random bits                                                                                                                                           |
-| `Jurisdiction` | ISO 3166-2 code such as `US-CA`, or ISO 3166-1 alpha-2                                                                                                                      |
+| Name | Format |
+|---|---|
+| `Hash` | `^[0-9a-f]{64}$` |
+| `Address` | `^0x[0-9a-f]{40}$` (lowercase, no checksum casing) |
+| `Decimal` | String matching `^-?(0|[1-9][0-9]*)(\.[0-9]+)?$`. Keeps reported significant figures: `"21.50"` and `"21.5"` are different values. |
+| `Timestamp` | `YYYY-MM-DDTHH:MM:SSZ`, UTC, seconds precision |
+| `Date` | `YYYY-MM-DD` |
+| `Id26` | 26 characters of Crockford Base32, uppercase, encoding 128 random bits (the leading character is `0`–`7`). Parsers accept lowercase and map `I`, `L` to `1` and `O` to `0`. |
+| `Nonce` | `^[0-9a-f]{32}$`, 128 random bits |
+| `Jurisdiction` | ISO 3166-2 code such as `US-CA`, or ISO 3166-1 alpha-2 |
 
 Random values MUST come from a cryptographically secure generator.
 
@@ -82,36 +82,36 @@ Members not defined here are invalid, except under an optional top-level `ext` o
 
 `R` required, `O` optional. "Required for history" means the batch history feature needs it.
 
-| Member                                    |                      | Type                                                                                                           | Meaning                                                                                                         |
-| ----------------------------------------- | -------------------- | -------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `coaId`                                   | R                    | Id26                                                                                                           | Public identifier; appears in the verification link                                                             |
-| `report.number`                           | R                    | string                                                                                                         | Report number as printed on the COA                                                                             |
-| `report.revision`                         | R                    | integer                                                                                                        | 0 for the first issue; previous + 1 for each superseding issue. At least 1 when `report.supersedes` is present. |
-| `report.issuedAt`                         | R                    | Timestamp                                                                                                      | When the lab issued this document                                                                               |
-| `report.purpose`                          | R                    | Purpose                                                                                                        | See below                                                                                                       |
-| `report.result`                           | R                    | `"pass"` `"fail"` `"none"`                                                                                     | The lab's overall determination; `none` when no pass/fail applies                                               |
-| `report.jurisdiction`                     | O                    | Jurisdiction                                                                                                   | Regulatory regime the report was issued under                                                                   |
-| `report.profile`                          | O                    | string                                                                                                         | Jurisdiction profile the lab applied (9.9), for example `us-tx-hemp`                                            |
-| `report.expiresOn`                        | O                    | Date                                                                                                           | COA expiration date, where a state requires one (Texas, Florida)                                                |
-| `report.approvedBy`                       | R                    | array of `{ name, title }`                                                                                     | Authorized signatories as printed                                                                               |
-| `report.supersedes`                       | O                    | object                                                                                                         | Present on a corrected reissue; see 6.2.4                                                                       |
-| `lab`                                     | R                    | `{ name, licenses: [{ jurisdiction, number }], accreditations?: [{ standard, body, certificate }], address? }` | As printed on the COA                                                                                           |
-| `parties`                                 | O                    | array of `{ role, name, license?, address? }`                                                                  | `role` is `client`, `distributor`, `cultivator`, `manufacturer`, `processor`, or `other`                        |
-| `sample.labSampleId`                      | R                    | string                                                                                                         | The lab's sample identifier                                                                                     |
-| `sample.name`                             | R                    | string                                                                                                         | Product or sample name                                                                                          |
-| `sample.matrix`                           | R                    | Matrix                                                                                                         | See below                                                                                                       |
-| `sample.strain`                           | O                    | string                                                                                                         |                                                                                                                 |
-| `sample.tracking`                         | Required for history | `{ scheme, jurisdiction, id, samplePackageId? }`                                                               | The batch's track-and-trace identifier; see 6.3                                                                 |
-| `sample.batch`                            | O                    | `{ number?, size?: Quantity }`                                                                                 | Producer batch or lot number as printed, and batch size                                                         |
-| `sample.sampleSize`                       | O                    | Quantity                                                                                                       |                                                                                                                 |
-| `sample.collectedAt`, `sample.receivedAt` | O                    | Timestamp                                                                                                      |                                                                                                                 |
-| `sample.collectedBy`                      | O                    | `"lab"` `"client"` `"third-party"`                                                                             | Who drew the sample                                                                                             |
-| `sample.sampler`                          | O                    | `{ name?, id? }`, at least one of the two                                                                      | Sampler identification, where a state requires it (Texas)                                                       |
-| `sample.intake`                           | Required for history | `{ recordHash: Hash }`                                                                                         | The intake record for this sample                                                                               |
-| `sample.photoSha256`                      | O                    | array of Hash                                                                                                  |                                                                                                                 |
-| `file`                                    | R                    | `{ name, mediaType: "application/pdf", size: integer, sha256: Hash, sourceSha256?: Hash }`                     | The distributed COA file. `sourceSha256` is the pre-stamping original when 6.8 stamping is used.                |
-| `results`                                 | R                    | Results                                                                                                        | At least the panels reported and their status; see 6.2.3                                                        |
-| `evidence`                                | O                    | array of `{ leaf: Hash, kind, label? }`                                                                        | Evidence leaves behind this report; see 6.4                                                                     |
+| Member | | Type | Meaning |
+|---|---|---|---|
+| `coaId` | R | Id26 | Public identifier; appears in the verification link |
+| `report.number` | R | string | Report number as printed on the COA |
+| `report.revision` | R | integer | 0 for the first issue; previous + 1 for each superseding issue. At least 1 when `report.supersedes` is present. |
+| `report.issuedAt` | R | Timestamp | When the lab issued this document |
+| `report.purpose` | R | Purpose | See below |
+| `report.result` | R | `"pass"` `"fail"` `"none"` | The lab's overall determination; `none` when no pass/fail applies |
+| `report.jurisdiction` | O | Jurisdiction | Regulatory regime the report was issued under |
+| `report.profile` | O | string | Jurisdiction profile the lab applied (9.9), for example `us-tx-hemp` |
+| `report.expiresOn` | O | Date | COA expiration date, where a state requires one (Texas, Florida) |
+| `report.approvedBy` | R | array of `{ name, title }` | Authorized signatories as printed |
+| `report.supersedes` | O | object | Present on a corrected reissue; see 6.2.4 |
+| `lab` | R | `{ name, licenses: [{ jurisdiction, number }], accreditations?: [{ standard, body, certificate }], address? }` | As printed on the COA |
+| `parties` | O | array of `{ role, name, license?, address? }` | `role` is `client`, `distributor`, `cultivator`, `manufacturer`, `processor`, or `other` |
+| `sample.labSampleId` | R | string | The lab's sample identifier |
+| `sample.name` | R | string | Product or sample name |
+| `sample.matrix` | R | Matrix | See below |
+| `sample.strain` | O | string | |
+| `sample.tracking` | Required for history | `{ scheme, jurisdiction, id, samplePackageId? }` | The batch's track-and-trace identifier; see 6.3 |
+| `sample.batch` | O | `{ number?, size?: Quantity }` | Producer batch or lot number as printed, and batch size |
+| `sample.sampleSize` | O | Quantity | |
+| `sample.collectedAt`, `sample.receivedAt` | O | Timestamp | |
+| `sample.collectedBy` | O | `"lab"` `"client"` `"third-party"` | Who drew the sample |
+| `sample.sampler` | O | `{ name?, id? }`, at least one of the two | Sampler identification, where a state requires it (Texas) |
+| `sample.intake` | Required for history | `{ recordHash: Hash }` | The intake record for this sample |
+| `sample.photoSha256` | O | array of Hash | |
+| `file` | R | `{ name, mediaType: "application/pdf", size: integer, sha256: Hash, sourceSha256?: Hash }` | The distributed COA file. `sourceSha256` is the pre-stamping original when 6.8 stamping is used. |
+| `results` | R | Results | At least the panels reported and their status; see 6.2.3 |
+| `evidence` | O | array of `{ leaf: Hash, kind, label? }` | Evidence leaves behind this report; see 6.4 |
 
 `Purpose` is one of `compliance`, `rnd`, `retest`, `qa`, `regulatory`, `other`. `retest` means a new sample of a batch already tested, taken under whatever authorization the jurisdiction requires. `regulatory` means ordered by a regulator.
 
@@ -121,23 +121,23 @@ Members not defined here are invalid, except under an optional top-level `ext` o
 
 #### 6.2.2 Intake record
 
-| Member                                                                          |                      | Type                                                  | Meaning                            |
-| ------------------------------------------------------------------------------- | -------------------- | ----------------------------------------------------- | ---------------------------------- |
-| `intakeId`                                                                      | R                    | Id26                                                  |                                    |
-| `receivedAt`                                                                    | R                    | Timestamp                                             | When the lab took custody          |
-| `purpose`                                                                       | R                    | Purpose                                               | Declared at intake, before results |
-| `sample.labSampleId`                                                            | R                    | string                                                |                                    |
-| `sample.matrix`                                                                 | R                    | Matrix                                                |                                    |
-| `sample.name`                                                                   | O                    | string                                                |                                    |
-| `sample.tracking`                                                               | Required for history | as in 6.2.1                                           |                                    |
-| `sample.batch`, `sample.sampleSize`, `sample.collectedAt`, `sample.collectedBy` | O                    | as in 6.2.1                                           |                                    |
-| `sample.containerCount`                                                         | O                    | integer                                               |                                    |
-| `sample.condition`                                                              | O                    | `"accepted"` `"accepted-with-deviation"` `"rejected"` |                                    |
-| `sample.conditionNotes`                                                         | O                    | string                                                |                                    |
-| `sample.photoSha256`                                                            | O                    | array of Hash                                         |                                    |
-| `sample.custodyFormSha256`                                                      | O                    | Hash                                                  | Chain-of-custody form scan         |
-| `parties`                                                                       | O                    | as in 6.2.1                                           |                                    |
-| `requestedPanels`                                                               | O                    | array of PanelCode                                    |                                    |
+| Member | | Type | Meaning |
+|---|---|---|---|
+| `intakeId` | R | Id26 | |
+| `receivedAt` | R | Timestamp | When the lab took custody |
+| `purpose` | R | Purpose | Declared at intake, before results |
+| `sample.labSampleId` | R | string | |
+| `sample.matrix` | R | Matrix | |
+| `sample.name` | O | string | |
+| `sample.tracking` | Required for history | as in 6.2.1 | |
+| `sample.batch`, `sample.sampleSize`, `sample.collectedAt`, `sample.collectedBy` | O | as in 6.2.1 | |
+| `sample.containerCount` | O | integer | |
+| `sample.condition` | O | `"accepted"` `"accepted-with-deviation"` `"rejected"` | |
+| `sample.conditionNotes` | O | string | |
+| `sample.photoSha256` | O | array of Hash | |
+| `sample.custodyFormSha256` | O | Hash | Chain-of-custody form scan |
+| `parties` | O | as in 6.2.1 | |
+| `requestedPanels` | O | array of PanelCode | |
 
 An intake record is created once and never edited. An intake entered in error is revoked on-chain with a reason; it still counts in the batch history, shown as revoked.
 
@@ -210,12 +210,12 @@ The batch reference links every record about one batch, so that anyone holding o
 
 **What each party can do.**
 
-| Party                           | Can                                                                                                                                             |
-| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| Lab                             | Compute `batchRef` for any tracking key                                                                                                         |
-| Holder of any COA for the batch | Verify the proof, then list every record the lab made for that batch from the chain alone                                                       |
-| Outsider with only a tag number | Cannot find that batch. Without `sigma` the reference cannot be computed.                                                                       |
-| Anyone reading the chain        | See that a set of records shares a reference: how many intakes and COAs some unnamed batch has had, and when. Not which batch it is, nor whose. |
+| Party | Can |
+|---|---|
+| Lab | Compute `batchRef` for any tracking key |
+| Holder of any COA for the batch | Verify the proof, then list every record the lab made for that batch from the chain alone |
+| Outsider with only a tag number | Cannot find that batch. Without `sigma` the reference cannot be computed. |
+| Anyone reading the chain | See that a set of records shares a reference: how many intakes and COAs some unnamed batch has had, and when. Not which batch it is, nor whose. |
 
 **Fixing a reference at first use.** The service stores `sigma` for each tracking key the first time it is seen and reuses it. This keeps a batch's history intact if the VRF key is later rotated.
 
@@ -235,13 +235,13 @@ Evidence leaves commit to data that supports a result without publishing it: ins
 
 **Evidence leaf.** A 6.2 record with `type: "evidence"`, so it carries the envelope, plus:
 
-| Member         |     | Type                                                                                | Meaning                         |
-| -------------- | --- | ----------------------------------------------------------------------------------- | ------------------------------- |
-| `kind`         | R   | `raw-data` `sequence` `calibration` `qc` `worksheet` `audit-log` `document` `other` |                                 |
-| `createdAt`    | R   | Timestamp                                                                           | When the leaf was made          |
-| `source`       | O   | `{ instrument?, host?, software? }`                                                 |                                 |
-| `labSampleIds` | O   | array of string                                                                     |                                 |
-| `manifest`     | R   | array of `{ path: string, size: integer, sha256: Hash }`                            | Sorted by `path`; paths use `/` |
+| Member | | Type | Meaning |
+|---|---|---|---|
+| `kind` | R | `raw-data` `sequence` `calibration` `qc` `worksheet` `audit-log` `document` `other` | |
+| `createdAt` | R | Timestamp | When the leaf was made |
+| `source` | O | `{ instrument?, host?, software? }` | |
+| `labSampleIds` | O | array of string | |
+| `manifest` | R | array of `{ path: string, size: integer, sha256: Hash }` | Sorted by `path`; paths use `/` |
 
 `leafHash = SHA-256(JCS(leaf))`.
 
@@ -332,33 +332,33 @@ Binary values other than digests (`sigma`, `publicKey`, a log's `data`) are writ
 
 Core checks:
 
-| ID               | Check                                                                                                                                                                                                  | Outcome                                                                                                                                                                                      |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `bundle.schema`  | The bundle conforms to 6.1 and 6.6, apart from its `record`                                                                                                                                            | Fail if not. Nothing else is checked.                                                                                                                                                        |
-| `record.schema`  | The record conforms to 6.1 and 6.2                                                                                                                                                                     | Fail if not                                                                                                                                                                                  |
-| `record.hash`    | `SHA-256(JCS(record))` equals the bundle's `recordHash`                                                                                                                                                | Fail on mismatch                                                                                                                                                                             |
-| `record.id`      | `record.coaId` equals the `coaId` in the link                                                                                                                                                          | Fail on mismatch. Link mode only.                                                                                                                                                            |
-| `record.issuer`  | `record.issuer` equals the trusted records-chain issuer                                                                                                                                                | Fail on mismatch                                                                                                                                                                             |
-| `file.hash`      | SHA-256 of the file equals `record.file.sha256`                                                                                                                                                        | Fail on mismatch. Only when a file is present.                                                                                                                                               |
-| `chain.exists`   | The registry has this `recordHash` under the issuer, with kind `Coa`, and it is not void                                                                                                               | Fail if not found, wrong kind, or void                                                                                                                                                       |
-| `chain.fields`   | On-chain `fileHash` equals `record.file.sha256`; on-chain `purpose` is the code for `report.purpose`; on-chain `supersedes` equals `report.supersedes.recordHash`, or is zero when the record has none | Fail on mismatch                                                                                                                                                                             |
-| `chain.status`   | Effective status (7.3)                                                                                                                                                                                 | Never fails. Yields active, superseded with the successor's `recordHash`, or revoked with the reason code.                                                                                   |
-| `issuer.binding` | The 6.5 binding check                                                                                                                                                                                  | Core only when the issuer was resolved from a domain: fail if inconsistent, `ERROR` if unreachable. When the issuer was pinned it is an extended check: warn if unreachable or inconsistent. |
+| ID | Check | Outcome |
+|---|---|---|
+| `bundle.schema` | The bundle conforms to 6.1 and 6.6, apart from its `record` | Fail if not. Nothing else is checked. |
+| `record.schema` | The record conforms to 6.1 and 6.2 | Fail if not |
+| `record.hash` | `SHA-256(JCS(record))` equals the bundle's `recordHash` | Fail on mismatch |
+| `record.id` | `record.coaId` equals the `coaId` in the link | Fail on mismatch. Link mode only. |
+| `record.issuer` | `record.issuer` equals the trusted records-chain issuer | Fail on mismatch |
+| `file.hash` | SHA-256 of the file equals `record.file.sha256` | Fail on mismatch. Only when a file is present. |
+| `chain.exists` | The registry has this `recordHash` under the issuer, with kind `Coa`, and it is not void | Fail if not found, wrong kind, or void |
+| `chain.fields` | On-chain `fileHash` equals `record.file.sha256`; on-chain `purpose` is the code for `report.purpose`; on-chain `supersedes` equals `report.supersedes.recordHash`, or is zero when the record has none | Fail on mismatch |
+| `chain.status` | Effective status (7.3) | Never fails. Yields active, superseded with the successor's `recordHash`, or revoked with the reason code. |
+| `issuer.binding` | The 6.5 binding check | Core only when the issuer was resolved from a domain: fail if inconsistent, `ERROR` if unreachable. When the issuer was pinned it is an extended check: warn if unreachable or inconsistent. |
 
 Extended checks:
 
-| ID                    | Check                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Outcome                                                                                                                                                                                                                                      |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `chain.finality`      | `recordedAt` is earlier than the timestamp of the chain's latest finalized block                                                                                                                                                                                                                                                                                                                                                                                        | Warn if not yet                                                                                                                                                                                                                              |
-| `time.issue`          | `recordedAt − issuedAt` is between −5 minutes and the late-recording threshold (default 24 hours)                                                                                                                                                                                                                                                                                                                                                                       | Warn outside the window                                                                                                                                                                                                                      |
-| `intake.exists`       | `sample.intake.recordHash` is on-chain under the issuer with kind `Intake`                                                                                                                                                                                                                                                                                                                                                                                              | Warn if the record names no intake. Fail if it names one that is not found or is void. Warn if that intake is revoked.                                                                                                                       |
-| `intake.batch`        | The intake's on-chain `batchRef` equals the COA's                                                                                                                                                                                                                                                                                                                                                                                                                       | Fail on mismatch                                                                                                                                                                                                                             |
-| `intake.timing`       | The intake's `recordedAt` is earlier than the COA's and, when `sample.receivedAt` is present, no more than the late-intake threshold (default 4 hours) after it                                                                                                                                                                                                                                                                                                         | Warn if not. An intake recorded in the same second as its COA, or later, was not committed before the result.                                                                                                                                |
-| `batch.proof`         | For every VRF key in the authority's metadata that is not `lost`, the bundle supplies a proof and it verifies (6.3); and the on-chain `batchRef` equals the reference derived from one of the verified proofs. For the record's own issuer, the metadata is the bundle's `issuerMetadata` or the document the binding check fetched, whichever hashes to the on-chain `metadataHash`. A proof under a `lost` key is used when it verifies and ignored when it does not. | Skip when the record has no tracking key; the on-chain `batchRef` must then be zero, else fail. Fail if no metadata matches the on-chain hash, if a required proof is missing or invalid, or if no proof matches. Warn if any key is `lost`. |
-| `batch.history`       | Read `batchIndex` for each verified reference and take the union                                                                                                                                                                                                                                                                                                                                                                                                        | Never fails. Yields every record with its kind, purpose, time, and effective status. Void records are included and marked.                                                                                                                   |
-| `results.consistency` | The arithmetic checks below                                                                                                                                                                                                                                                                                                                                                                                                                                             | Warn only                                                                                                                                                                                                                                    |
-| `evidence.inclusion`  | Each supplied evidence proof verifies to a root recorded under the issuer with kind `EvidenceRoot`, and its `leafHash` is listed in the record's `evidence`                                                                                                                                                                                                                                                                                                             | Fail if a supplied proof is invalid or its leaf is not listed. Warn if a root was recorded after the COA.                                                                                                                                    |
-| `seal.inclusion`      | Each supplied seal proof verifies (8.5)                                                                                                                                                                                                                                                                                                                                                                                                                                 | Fail if a supplied proof is invalid. Warn if the record is more than 48 hours old and has none.                                                                                                                                              |
+| ID | Check | Outcome |
+|---|---|---|
+| `chain.finality` | `recordedAt` is earlier than the timestamp of the chain's latest finalized block | Warn if not yet |
+| `time.issue` | `recordedAt − issuedAt` is between −5 minutes and the late-recording threshold (default 24 hours) | Warn outside the window |
+| `intake.exists` | `sample.intake.recordHash` is on-chain under the issuer with kind `Intake` | Warn if the record names no intake. Fail if it names one that is not found or is void. Warn if that intake is revoked. |
+| `intake.batch` | The intake's on-chain `batchRef` equals the COA's | Fail on mismatch |
+| `intake.timing` | The intake's `recordedAt` is earlier than the COA's and, when `sample.receivedAt` is present, no more than the late-intake threshold (default 4 hours) after it | Warn if not. An intake recorded in the same second as its COA, or later, was not committed before the result. |
+| `batch.proof` | For every VRF key in the authority's metadata that is not `lost`, the bundle supplies a proof and it verifies (6.3); and the on-chain `batchRef` equals the reference derived from one of the verified proofs. For the record's own issuer, the metadata is the bundle's `issuerMetadata` or the document the binding check fetched, whichever hashes to the on-chain `metadataHash`. A proof under a `lost` key is used when it verifies and ignored when it does not. | Skip when the record has no tracking key; the on-chain `batchRef` must then be zero, else fail. Fail if no metadata matches the on-chain hash, if a required proof is missing or invalid, or if no proof matches. Warn if any key is `lost`. |
+| `batch.history` | Read `batchIndex` for each verified reference and take the union | Never fails. Yields every record with its kind, purpose, time, and effective status. Void records are included and marked. |
+| `results.consistency` | The arithmetic checks below | Warn only |
+| `evidence.inclusion` | Each supplied evidence proof verifies to a root recorded under the issuer with kind `EvidenceRoot`, and its `leafHash` is listed in the record's `evidence` | Fail if a supplied proof is invalid or its leaf is not listed. Warn if a root was recorded after the COA. |
+| `seal.inclusion` | Each supplied seal proof verifies (8.5) | Fail if a supplied proof is invalid. Warn if the record is more than 48 hours old and has none. |
 
 **File-only mode.** Look the file's hash up with `recordHashByFile` under the issuer, on every registry the issuer's metadata lists with role `records`. If the record found is void, follow its `supersedes` to the record before it, at most 8 times, until one is not void. The record reached MUST have kind `Coa` and an on-chain `fileHash` equal to the file's hash; a verifier MUST check both, and the result is `NOT_FOUND` when either differs. Then run `chain.status`. With the record's hash the verifier can fetch its bundle (9.2) and run every other check. A verifier with no issuer configured asks which lab issued the file; in state mode it tries every licensed lab.
 
@@ -368,15 +368,15 @@ Extended checks:
 
 **Verdict.** Decided by the core checks.
 
-| Verdict            | Condition                                                                                                                                                                          | Shown as                                                                                             |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `VALID`            | Every core check passes; status active                                                                                                                                             | Authentic and current                                                                                |
-| `VALID_SUPERSEDED` | Every core check passes; status superseded                                                                                                                                         | Authentic, replaced by a newer COA, with a link to it                                                |
-| `REVOKED`          | Every core check passes; status revoked                                                                                                                                            | Withdrawn by the lab, with the reason                                                                |
-| `PENDING`          | Link mode only: the bundle came from the issuer's own API, has no anchor, its record is well-formed, `report.issuedAt` is within the last 24 hours, and the record is not on-chain | Not verified yet: the lab reports this COA is being recorded. Check again in a few minutes.          |
-| `INVALID`          | A core check fails                                                                                                                                                                 | Does not match the lab's record                                                                      |
-| `NOT_FOUND`        | File-only mode, and no record that is not void has this file hash                                                                                                                  | No record of this file. Byte-for-byte copies only: a re-saved or printed-to-PDF copy will not match. |
-| `ERROR`            | The chain cannot be read, endpoints disagree, or the issuer's domain is unreachable where that check is core                                                                       | Could not check; try again                                                                           |
+| Verdict | Condition | Shown as |
+|---|---|---|
+| `VALID` | Every core check passes; status active | Authentic and current |
+| `VALID_SUPERSEDED` | Every core check passes; status superseded | Authentic, replaced by a newer COA, with a link to it |
+| `REVOKED` | Every core check passes; status revoked | Withdrawn by the lab, with the reason |
+| `PENDING` | Link mode only: the bundle came from the issuer's own API, has no anchor, its record is well-formed, `report.issuedAt` is within the last 24 hours, and the record is not on-chain | Not verified yet: the lab reports this COA is being recorded. Check again in a few minutes. |
+| `INVALID` | A core check fails | Does not match the lab's record |
+| `NOT_FOUND` | File-only mode, and no record that is not void has this file hash | No record of this file. Byte-for-byte copies only: a re-saved or printed-to-PDF copy will not match. |
+| `ERROR` | The chain cannot be read, endpoints disagree, or the issuer's domain is unreachable where that check is core | Could not check; try again |
 
 Precedence: `ERROR`, then `PENDING`, then `INVALID`.
 
@@ -394,11 +394,11 @@ The result object lists every check with its outcome and the values compared, so
 
 **How the link reaches the COA and the package.** Three modes. The jurisdiction profile (9.9) sets the default and the lab can override it.
 
-| Mode          | How                                                                                                                                  | When                                                                                                                                                                                                                            |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| As-is         | The PDF is hashed exactly as produced. The link and QR artwork are delivered alongside it for the client's packaging.                | Always safe. Needed where the COA must be a locked or unmodified file (Florida requires a locked PDF).                                                                                                                          |
-| Reserved link | The publisher reserves a `coaId` first, and whatever produces the PDF prints its QR code on the COA.                                 | Preferred where the QR code must be on the COA itself (Texas) and the report tool can print one from a supplied link                                                                                                            |
-| Stamped       | The service adds a QR code or a verification page to the PDF, then hashes the result; `file.sourceSha256` keeps the original's hash. | Where the QR code must be on the COA and the report tool cannot print it. A stamped page is part of a regulated document (California requires a set header on every COA page), so the lab's QA must approve the stamped layout. |
+| Mode | How | When |
+|---|---|---|
+| As-is | The PDF is hashed exactly as produced. The link and QR artwork are delivered alongside it for the client's packaging. | Always safe. Needed where the COA must be a locked or unmodified file (Florida requires a locked PDF). |
+| Reserved link | The publisher reserves a `coaId` first, and whatever produces the PDF prints its QR code on the COA. | Preferred where the QR code must be on the COA itself (Texas) and the report tool can print one from a supplied link |
+| Stamped | The service adds a QR code or a verification page to the PDF, then hashes the result; `file.sourceSha256` keeps the original's hash. | Where the QR code must be on the COA and the report tool cannot print it. A stamped page is part of a regulated document (California requires a set header on every COA page), so the lab's QA must approve the stamped layout. |
 
 In every mode the file-check path works without any QR code: the exact file is on record, so any copy of it verifies.
 
@@ -468,16 +468,16 @@ struct RecordInput {
 }
 ```
 
-| Mapping         | Key → value                                                 |
-| --------------- | ----------------------------------------------------------- |
-| `issuers`       | `issuerId` → Issuer. Ids are `uint64`, assigned from 1.     |
-| `signers`       | `issuerId`, address → Signer                                |
-| `records`       | `issuerId`, `recordHash` → Record                           |
-| `statusChanges` | `issuerId`, `recordHash` → StatusChange                     |
-| `reattests`     | `issuerId`, `recordHash` → Reattest                         |
-| `fileIndex`     | `issuerId`, `fileHash` → `recordHash`                       |
-| `batchIndex`    | `issuerId`, `batchRef` → list of `recordHash`               |
-| `batchIssuers`  | `batchRef` → list of `issuerId` that have recorded under it |
+| Mapping | Key → value |
+|---|---|
+| `issuers` | `issuerId` → Issuer. Ids are `uint64`, assigned from 1. |
+| `signers` | `issuerId`, address → Signer |
+| `records` | `issuerId`, `recordHash` → Record |
+| `statusChanges` | `issuerId`, `recordHash` → StatusChange |
+| `reattests` | `issuerId`, `recordHash` → Reattest |
+| `fileIndex` | `issuerId`, `fileHash` → `recordHash` |
+| `batchIndex` | `issuerId`, `batchRef` → list of `recordHash` |
+| `batchIssuers` | `batchRef` → list of `issuerId` that have recorded under it |
 
 `Seal` is the kind for an Ethereum seal (8.5). `Statement` is a general-purpose kind for any other hash an issuer wants on record. Version 1 does not use `Statement`; section 14 does (transparency reports, brand acknowledgments, regulator lists), and including it now avoids a second deployment.
 
@@ -537,16 +537,16 @@ function issuerCount() external view returns (uint64);
 function VERSION() external pure returns (uint32);
 ```
 
-| Function                                        | Caller                                | Rules                                                                                                                                                                                                                                                   |
-| ----------------------------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `registerIssuer`                                | Anyone                                | Caller becomes admin                                                                                                                                                                                                                                    |
-| `setIssuerMetadata`                             | Admin                                 |                                                                                                                                                                                                                                                         |
-| `transferIssuerAdmin`, then `acceptIssuerAdmin` | Admin, then the new admin             | Two steps, so control cannot be sent to a wrong address. The zero address cancels a pending transfer.                                                                                                                                                   |
-| `setSigner`                                     | Admin                                 | New signer: `validFrom = 0` means now, and a nonzero value must not be in the past. Existing signer: only `validUntil` changes, and `validFrom` MUST be passed as 0. `validUntil` is 0 or later than `validFrom`. Reverts if the signer is invalidated. |
-| `invalidateSigner`                              | Admin                                 | The signer must be known. `invalidFrom` is not in the future and not before `validFrom`. If already invalidated, it may only move earlier.                                                                                                              |
-| `record`                                        | A signer that may write now           | See below                                                                                                                                                                                                                                               |
-| `recordBatch`                                   | Same                                  | Applies `record` to each input in order; all or nothing                                                                                                                                                                                                 |
-| `revoke`                                        | Admin, or a signer that may write now | The record exists, is not void, is an `Intake`, `Coa`, or `Statement`, and its effective status is `Active`. `reasonCode ≠ 0`. Repeating a revocation with the same code and hash does nothing.                                                         |
+| Function | Caller | Rules |
+|---|---|---|
+| `registerIssuer` | Anyone | Caller becomes admin |
+| `setIssuerMetadata` | Admin | |
+| `transferIssuerAdmin`, then `acceptIssuerAdmin` | Admin, then the new admin | Two steps, so control cannot be sent to a wrong address. The zero address cancels a pending transfer. |
+| `setSigner` | Admin | New signer: `validFrom = 0` means now, and a nonzero value must not be in the past. Existing signer: only `validUntil` changes, and `validFrom` MUST be passed as 0. `validUntil` is 0 or later than `validFrom`. Reverts if the signer is invalidated. |
+| `invalidateSigner` | Admin | The signer must be known. `invalidFrom` is not in the future and not before `validFrom`. If already invalidated, it may only move earlier. |
+| `record` | A signer that may write now | See below |
+| `recordBatch` | Same | Applies `record` to each input in order; all or nothing |
+| `revoke` | Admin, or a signer that may write now | The record exists, is not void, is an `Intake`, `Coa`, or `Statement`, and its effective status is `Active`. `reasonCode ≠ 0`. Repeating a revocation with the same code and hash does nothing. |
 
 **`record` rules.** Applied in this order; the first that fails decides the error.
 
@@ -596,18 +596,18 @@ The side effects of an event are implied by it, not emitted separately: a `Recor
 
 These are the properties the contract tests must establish, by fuzzing and invariant testing as well as by example.
 
-| ID  | Invariant                                                                                                                                                                            |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| I1  | Once written, a record's `kind`, `purpose`, `batchRef`, `fileHash`, `supersedes`, `recordedAt`, and `signer` never change, and no record is ever removed                             |
-| I2  | Every record was created, and every re-attestation made, by an address that could write for that issuer at that block time                                                           |
-| I3  | Once a record's effective status is `Superseded` or `Revoked` by an action that is not void, it is never `Active` again unless the acting address is later invalidated for that time |
-| I4  | Every record with a nonzero `batchRef`, void or not, appears exactly once in its `batchIndex` list                                                                                   |
-| I5  | An issuer appears in `batchIssuers[b]` exactly once if its `batchIndex` list for `b` is non-empty, and not otherwise                                                                 |
-| I6  | `fileIndex[i][f]`, when set, points at a record of issuer `i` whose `fileHash` is `f`                                                                                                |
-| I7  | Only an issuer's admin changes its admin, metadata, or signers                                                                                                                       |
-| I8  | Nothing an issuer does alters another issuer's records, signers, or indexes, other than appending itself to a `batchIssuers` list                                                    |
-| I9  | No function is payable and none sends value                                                                                                                                          |
-| I10 | The contract's `Effective` status for any record equals the value computed from the issuer's event log by the replay in 8.5                                                          |
+| ID | Invariant |
+|---|---|
+| I1 | Once written, a record's `kind`, `purpose`, `batchRef`, `fileHash`, `supersedes`, `recordedAt`, and `signer` never change, and no record is ever removed |
+| I2 | Every record was created, and every re-attestation made, by an address that could write for that issuer at that block time |
+| I3 | Once a record's effective status is `Superseded` or `Revoked` by an action that is not void, it is never `Active` again unless the acting address is later invalidated for that time |
+| I4 | Every record with a nonzero `batchRef`, void or not, appears exactly once in its `batchIndex` list |
+| I5 | An issuer appears in `batchIssuers[b]` exactly once if its `batchIndex` list for `b` is non-empty, and not otherwise |
+| I6 | `fileIndex[i][f]`, when set, points at a record of issuer `i` whose `fileHash` is `f` |
+| I7 | Only an issuer's admin changes its admin, metadata, or signers |
+| I8 | Nothing an issuer does alters another issuer's records, signers, or indexes, other than appending itself to a `batchIssuers` list |
+| I9 | No function is payable and none sends value |
+| I10 | The contract's `Effective` status for any record equals the value computed from the issuer's event log by the replay in 8.5 |
 
 ### 7.6 Build and deployment
 
@@ -692,35 +692,35 @@ verifier needs no Keccak-256 implementation: it uses these constants (6.1).
 
 The first topic of every log, `keccak256` of the event signature. Enums are `uint8` in signatures.
 
-| Event                      | Signature                                                              | Topic                                                              |
-| -------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| IssuerRegistered           | `IssuerRegistered(uint64,address,bytes32,string)`                      | `c4fb92daead11d6f97f0278882b9559549a22b51ec87fb457a442c3201eb822e` |
-| IssuerMetadataUpdated      | `IssuerMetadataUpdated(uint64,bytes32,string)`                         | `28863a212bba50880b59627e3a41cc57028fef438f77a3f70bc6ae7d6e8c6176` |
-| IssuerAdminTransferStarted | `IssuerAdminTransferStarted(uint64,address)`                           | `ff84036d4ffd5ca0dbc98956f77d9cb8fafe26845160901e476495c81b728930` |
-| IssuerAdminTransferred     | `IssuerAdminTransferred(uint64,address,address)`                       | `24fee4549a570049dcde5a4fb8ef4e833fd029d9823b65869bcde02671e546e1` |
-| SignerSet                  | `SignerSet(uint64,address,uint40,uint40)`                              | `176175f838ef29621f7b3b157eb9e4e747eca2bfe6b8c3cb5cbe74ec34bd0f47` |
-| SignerInvalidated          | `SignerInvalidated(uint64,address,uint40)`                             | `2e7f6796a7a694cc81dc07a5a1fe9c7834c25629872daf68593072de8083f4e8` |
-| Recorded                   | `Recorded(uint64,bytes32,bytes32,uint8,uint8,bytes32,bytes32,address)` | `900b79f1c853d38cfcdb72113bca33f420f977696713147d534837d557502547` |
-| Reattested                 | `Reattested(uint64,bytes32,address)`                                   | `43eb7b9356f2b8219ae5fd3a8f5b98e128983faf7d3f661e591a3143e99b14fa` |
-| Revoked                    | `Revoked(uint64,bytes32,uint8,bytes32,address)`                        | `dc86ddfd704c9f7a29f6f4cb56e6e924dc07155f8b6058dc167f434a8f7ba811` |
+| Event | Signature | Topic |
+|---|---|---|
+| IssuerRegistered | `IssuerRegistered(uint64,address,bytes32,string)` | `c4fb92daead11d6f97f0278882b9559549a22b51ec87fb457a442c3201eb822e` |
+| IssuerMetadataUpdated | `IssuerMetadataUpdated(uint64,bytes32,string)` | `28863a212bba50880b59627e3a41cc57028fef438f77a3f70bc6ae7d6e8c6176` |
+| IssuerAdminTransferStarted | `IssuerAdminTransferStarted(uint64,address)` | `ff84036d4ffd5ca0dbc98956f77d9cb8fafe26845160901e476495c81b728930` |
+| IssuerAdminTransferred | `IssuerAdminTransferred(uint64,address,address)` | `24fee4549a570049dcde5a4fb8ef4e833fd029d9823b65869bcde02671e546e1` |
+| SignerSet | `SignerSet(uint64,address,uint40,uint40)` | `176175f838ef29621f7b3b157eb9e4e747eca2bfe6b8c3cb5cbe74ec34bd0f47` |
+| SignerInvalidated | `SignerInvalidated(uint64,address,uint40)` | `2e7f6796a7a694cc81dc07a5a1fe9c7834c25629872daf68593072de8083f4e8` |
+| Recorded | `Recorded(uint64,bytes32,bytes32,uint8,uint8,bytes32,bytes32,address)` | `900b79f1c853d38cfcdb72113bca33f420f977696713147d534837d557502547` |
+| Reattested | `Reattested(uint64,bytes32,address)` | `43eb7b9356f2b8219ae5fd3a8f5b98e128983faf7d3f661e591a3143e99b14fa` |
+| Revoked | `Revoked(uint64,bytes32,uint8,bytes32,address)` | `dc86ddfd704c9f7a29f6f4cb56e6e924dc07155f8b6058dc167f434a8f7ba811` |
 
 Indexed parameters follow as topics, in order; the others are ABI-encoded in `data`. The
 parameters of each event are listed in 7.4.
 
 ### A.2 Read functions
 
-| Function                                       | Selector     |
-| ---------------------------------------------- | ------------ |
-| `VERSION()`                                    | `0xffa1ad74` |
-| `batchIssuerCount(bytes32)`                    | `0x23b8ed72` |
-| `batchIssuers(bytes32,uint256,uint256)`        | `0x5c1e6616` |
-| `batchRecordCount(uint64,bytes32)`             | `0x03486b2d` |
+| Function | Selector |
+|---|---|
+| `VERSION()` | `0xffa1ad74` |
+| `batchIssuerCount(bytes32)` | `0x23b8ed72` |
+| `batchIssuers(bytes32,uint256,uint256)` | `0x5c1e6616` |
+| `batchRecordCount(uint64,bytes32)` | `0x03486b2d` |
 | `batchRecords(uint64,bytes32,uint256,uint256)` | `0xbb3dc8ff` |
-| `getIssuer(uint64)`                            | `0x56cafdcc` |
-| `getRecord(uint64,bytes32)`                    | `0x2abb9a56` |
-| `getSigner(uint64,address)`                    | `0xe0e84c06` |
-| `issuerCount()`                                | `0xb4d7b98b` |
-| `recordHashByFile(uint64,bytes32)`             | `0x2133cbfd` |
+| `getIssuer(uint64)` | `0x56cafdcc` |
+| `getRecord(uint64,bytes32)` | `0x2abb9a56` |
+| `getSigner(uint64,address)` | `0xe0e84c06` |
+| `issuerCount()` | `0xb4d7b98b` |
+| `recordHashByFile(uint64,bytes32)` | `0x2133cbfd` |
 
 Calls are `eth_call` with the selector followed by the ABI-encoded arguments, each argument
 one 32-byte word (`uint64` and `uint256` big-endian, `bytes32` as is, `address` left-padded).
@@ -779,37 +779,37 @@ usual.
 
 ### A.4 Write functions
 
-| Function                                                              | Selector     |
-| --------------------------------------------------------------------- | ------------ |
-| `acceptIssuerAdmin(uint64)`                                           | `0x3084e159` |
-| `invalidateSigner(uint64,address,uint40)`                             | `0xc9da7f37` |
-| `record(uint64,(uint8,uint8,bytes32,bytes32,bytes32,bytes32))`        | `0xf80b069a` |
+| Function | Selector |
+|---|---|
+| `acceptIssuerAdmin(uint64)` | `0x3084e159` |
+| `invalidateSigner(uint64,address,uint40)` | `0xc9da7f37` |
+| `record(uint64,(uint8,uint8,bytes32,bytes32,bytes32,bytes32))` | `0xf80b069a` |
 | `recordBatch(uint64,(uint8,uint8,bytes32,bytes32,bytes32,bytes32)[])` | `0xfec63ccd` |
-| `registerIssuer(bytes32,string)`                                      | `0xd97f4557` |
-| `revoke(uint64,bytes32,uint8,bytes32)`                                | `0xd0edef86` |
-| `setIssuerMetadata(uint64,bytes32,string)`                            | `0x93b17427` |
-| `setSigner(uint64,address,uint40,uint40)`                             | `0xa11f4688` |
-| `transferIssuerAdmin(uint64,address)`                                 | `0x7b96827e` |
+| `registerIssuer(bytes32,string)` | `0xd97f4557` |
+| `revoke(uint64,bytes32,uint8,bytes32)` | `0xd0edef86` |
+| `setIssuerMetadata(uint64,bytes32,string)` | `0x93b17427` |
+| `setSigner(uint64,address,uint40,uint40)` | `0xa11f4688` |
+| `transferIssuerAdmin(uint64,address)` | `0x7b96827e` |
 
 ### A.5 Errors
 
-| Error               | Selector     |
-| ------------------- | ------------ |
-| AlreadyRecorded     | `0x103b4afe` |
+| Error | Selector |
+|---|---|
+| AlreadyRecorded | `0x103b4afe` |
 | FileAlreadyRecorded | `0xde685fa3` |
-| InvalidKind         | `0x2b79ed30` |
-| InvalidShape        | `0x5a9168be` |
-| InvalidSupersedes   | `0x057ebbd9` |
-| InvalidWindow       | `0x392334ed` |
-| NotAdmin            | `0x7bfa4b9f` |
+| InvalidKind | `0x2b79ed30` |
+| InvalidShape | `0x5a9168be` |
+| InvalidSupersedes | `0x057ebbd9` |
+| InvalidWindow | `0x392334ed` |
+| NotAdmin | `0x7bfa4b9f` |
 | NotAuthorizedSigner | `0x54ac7bfc` |
-| NotPendingAdmin     | `0x058d9a1b` |
-| NotRevocable        | `0x9414820d` |
+| NotPendingAdmin | `0x058d9a1b` |
+| NotRevocable | `0x9414820d` |
 | SignerIsInvalidated | `0xcfd05b52` |
-| UnknownIssuer       | `0x3264d6ca` |
-| UnknownSigner       | `0x5e4b9f75` |
-| ZeroHash            | `0xf1ae58d5` |
-| ZeroReason          | `0x08e6da2f` |
+| UnknownIssuer | `0x3264d6ca` |
+| UnknownSigner | `0x5e4b9f75` |
+| ZeroHash | `0xf1ae58d5` |
+| ZeroReason | `0x08e6da2f` |
 
 ## Appendix B. Where verifiers find bundles
 
@@ -817,15 +817,15 @@ From the system specification, section 9.2.
 
 **Public endpoints**, under `/public/v1` on the verification host, that is at `<verifyBaseUrl>/public/v1`, so anything holding a verification link can find its bundle on the same host it already trusts for the issuer document (6.5): no authentication, rate-limited, `Access-Control-Allow-Origin: *`. A bundle can contain names as printed on the COA (approvers, samplers), so responses carry `Cache-Control: private` and are reachable only by someone who holds the link, the record hash, or the file.
 
-| Method and path                       | Returns                                                                                       |
-| ------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `GET /coas/{coaId}`                   | The proof bundle. `404` if unknown, `410` if the lab has unpublished it.                      |
-| `GET /coas/{coaId}/file`              | The exact file bytes                                                                          |
-| `GET /coas/by-record/{recordHash}`    | The bundle for a record hash. This is how a verifier opens the successor of a superseded COA. |
-| `GET /coas/by-file/{sha256}`          | The bundle for a file hash, for someone who holds the file                                    |
-| `GET /issuer`                         | The issuer metadata document                                                                  |
-| `GET /seals`, `GET /seals/{sealHash}` | Seal documents, and each seal's ordered list of logs, for anyone to mirror                    |
-| `GET /config`                         | Chain, registry, `issuerId`, and suggested RPC endpoints, as hints                            |
+| Method and path | Returns |
+|---|---|
+| `GET /coas/{coaId}` | The proof bundle. `404` if unknown, `410` if the lab has unpublished it. |
+| `GET /coas/{coaId}/file` | The exact file bytes |
+| `GET /coas/by-record/{recordHash}` | The bundle for a record hash. This is how a verifier opens the successor of a superseded COA. |
+| `GET /coas/by-file/{sha256}` | The bundle for a file hash, for someone who holds the file |
+| `GET /issuer` | The issuer metadata document |
+| `GET /seals`, `GET /seals/{sealHash}` | Seal documents, and each seal's ordered list of logs, for anyone to mirror |
+| `GET /config` | Chain, registry, `issuerId`, and suggested RPC endpoints, as hints |
 
 ## Appendix C. Test vectors and schemas
 

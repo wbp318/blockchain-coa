@@ -72,6 +72,7 @@ Package names are `@vcoa/<dir>`. The `license` field in each `package.json` foll
 - **core must run in a browser.** Its tsconfig has no Node or DOM types, and `pnpm test` in core bundles it for the browser with Vite and fails on any Node import (`scripts/check-browser-bundle.ts`). Node-only test helpers live in files typechecked by `tsconfig.scripts.json`.
 - **Tests**: Vitest in `test/` next to `src/` for TypeScript packages; Hardhat's Solidity tests (`*.t.sol`) and `node:test` TypeScript tests in `packages/contracts`; `unittest` in `tools/pyverify/tests`.
 - **Line endings**: LF everywhere (`.gitattributes`). PDFs and everything under `packages/core/test-vectors/` are binary, so no conversion can change a fixture's hash. Never edit a vector by hand in an editor that might rewrite it.
+- **Markdown is not formatted by Biome.** Its table formatter treats a `|` inside a code span as a column break and corrupted a row of `docs/protocol.md` once; `biome.json` excludes `**/*.md`.
 - **Dependency install scripts** are denied unless allowed in `pnpm-workspace.yaml` under `allowBuilds`. Do not approve one without a reason.
 - **New dependencies** must pass `pnpm check:licenses`. `core` may depend only on `@noble/hashes`, `@noble/curves`, and zod.
 

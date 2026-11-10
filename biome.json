@@ -10,9 +10,9 @@
       "**",
       "!**/test-vectors",
       "!**/deployments",
-      "!*.md",
       "!**/json-schema",
-      "!**/vendor"
+      "!**/vendor",
+      "!**/*.md"
     ]
   },
   "formatter": {

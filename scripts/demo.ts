@@ -497,40 +497,50 @@ await step("7. The corrected COA, re-attested by a new signer", [b.link], "VALID
     : "the original recording time was not kept",
 );
 await step("   The original, superseded again", [a.link], "VALID_SUPERSEDED");
+await step("   The retest: made by the invalidated key, so now void", [c.link], "INVALID");
 
 // ---------------------------------------------------------------- the independent Python verifier
 
-const py = spawnSync(
-  process.platform === "win32" ? "python" : "python3",
-  [
-    "-I",
-    "-m",
-    "pyverify",
-    "bundle",
-    join(outDir, `${b.record.report.number}.bundle.json`),
-    "--file",
-    join(outDir, `${b.record.report.number}.pdf`),
-    "--rpc",
-    RPC,
-  ],
-  {
-    cwd: join(root, "tools", "pyverify"),
-    encoding: "utf8",
-  },
-);
-if (
-  py.error === undefined &&
-  py.status !== null &&
-  !/No module named pyverify|not built/i.test(py.stderr)
-) {
-  const verdict = (py.stdout.match(/^(\w+):/m) ?? [])[1];
-  const ok = verdict === "VALID";
+// The independent verifier is pinned to the same issuer and reads the same chain itself.
+function pyverify(title: string, c: Issued, expected: string) {
+  const py = spawnSync(
+    process.platform === "win32" ? "python" : "python3",
+    [
+      "-m",
+      "pyverify",
+      "bundle",
+      join(outDir, `${c.record.report.number}.bundle.json`),
+      "--file",
+      join(outDir, `${c.record.report.number}.pdf`),
+      "--rpc",
+      RPC,
+      "--chain",
+      String(chainId),
+      "--registry",
+      registry,
+      "--issuer",
+      "1",
+    ],
+    { cwd: join(root, "tools", "pyverify"), encoding: "utf8" },
+  );
+  const verdict = (py.stdout?.match(/^(\w+):/m) ?? [])[1];
+  const ok = verdict === expected && py.status === VERDICT_CODE[expected];
   if (!ok) failures++;
   say(
-    `  ${ok ? "ok  " : "FAIL"}  ${"8. The same COA, verified by the independent Python verifier".padEnd(58)} ${verdict ?? "(no verdict)"}`,
+    `  ${ok ? "ok  " : "FAIL"}  ${title.padEnd(58)} ${verdict ?? "(no verdict)"}${ok ? "" : `  (expected ${expected})`}`,
   );
-  if (!ok) say(`        | ${(py.stdout + py.stderr).trim().split("\n").join("\n        | ")}`);
+  if (!ok) {
+    const why = py.error ? String(py.error) : `${py.stdout ?? ""}${py.stderr ?? ""}`;
+    const NL = String.fromCharCode(10);
+    say(`        | ${why.trim().split(NL).join(`${NL}        | `)}`);
+  }
 }
+
+say("");
+say("The same records, checked by the independent Python verifier:");
+pyverify("8. The corrected COA (re-attested)", b, "VALID");
+pyverify("   The original (superseded)", a, "VALID_SUPERSEDED");
+pyverify("   The retest (made by the invalidated key, so void)", c, "INVALID");
 
 server.close();
 cleanup();

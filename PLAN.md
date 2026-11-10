@@ -92,7 +92,7 @@ Companion to [`SPEC.md`](./SPEC.md). The spec says what to build and why. This p
 - [x] **P3.2** `pnpm demo`: deploy locally, register an issuer, authorize a signer, record an intake and a COA for a fixture PDF, write the bundle, and verify. Then show each change of state: alter one byte of the PDF (`NOT_FOUND`), supersede (`VALID_SUPERSEDED`), revoke (`REVOKED`), invalidate the signer (`INVALID`, with the record still listed as void), re-attest with a new signer (`VALID` again, original time kept).
 - [x] **P3.3** `coa-verify issuer <domain>` with the binding check (6.5), tested against a local static server.
 - [x] **P3.4** Write `docs/protocol.md` as the publishable form of spec sections 6, 7, and 8.5. The protocol is now stable (ground rule 4).
-- [ ] **P3.5** First cut of `tools/pyverify`: verify the demo's bundle in Python, working only from `docs/protocol.md` and the test vectors. Wherever the document has to be supplemented by reading the TypeScript, fix the document. Doing this now, while a format change is cheap, is the point. Contract calls and event checks use selector and topic constants from the ABI, so no Keccak implementation is needed (Python's `hashlib.sha3_256` is not Keccak-256).
+- [x] **P3.5** First cut of `tools/pyverify`: verify the demo's bundle in Python, working only from `docs/protocol.md` and the test vectors. Wherever the document has to be supplemented by reading the TypeScript, fix the document. Doing this now, while a format change is cheap, is the point. Contract calls and event checks use selector and topic constants from the ABI, so no Keccak implementation is needed (Python's `hashlib.sha3_256` is not Keccak-256).
 
 **Done when:** `pnpm demo` runs on Windows in under a minute and prints each expected verdict, and the Python verifier agrees on the demo bundle. **Owner checkpoint 1.**
 
@@ -290,7 +290,7 @@ Work that is not code and can run alongside the build.
 | 0 Repository and tooling | Done; CI green on Windows and Linux |
 | 1 Protocol core | Done |
 | 2 Registry contract | Done |
-| 3 CLI and walking skeleton | In progress |
+| 3 CLI and walking skeleton | Done; owner checkpoint 1 |
 | 4 Service | Not started |
 | 5 Public verifier | Not started |
 | 6 Lab console | Not started |
