@@ -398,10 +398,7 @@ describe("bundles (6.6)", () => {
   test("a full COA bundle is valid", () => expect(ok(CoaBundleSchema, coaBundle())).toBe(true));
 
   test("a bundle with only record, recordHash, and metadata is valid (pending, no history)", () => {
-    const b = coaBundle() as Obj;
-    delete b["anchor"];
-    delete b["batch"];
-    delete b["seals"];
+    const { anchor: _a, batch: _b, seals: _s, ...b } = coaBundle();
     expect(ok(CoaBundleSchema, b)).toBe(true);
   });
 
