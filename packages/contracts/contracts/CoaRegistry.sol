@@ -270,13 +270,7 @@ contract CoaRegistry {
         if (h == bytes32(0)) revert ZeroHash();
 
         // 2. Shape by kind.
-        if (kind == Kind.Intake || kind == Kind.Statement) {
-            if (input.fileHash != 0 || input.supersedes != 0) revert InvalidShape();
-        } else if (kind == Kind.Coa) {
-            if (input.fileHash == 0) revert InvalidShape();
-        } else if (input.batchRef != 0 || input.fileHash != 0 || input.supersedes != 0 || input.purpose != 0) {
-            revert InvalidShape(); // EvidenceRoot, Seal
-        }
+        if (!_validShape(input)) revert InvalidShape();
 
         // 3. Existing record: identical and not void does nothing; identical and void re-attests.
         Record storage existing = _records[issuerId][h];
@@ -325,6 +319,15 @@ contract CoaRegistry {
 
         // 8.
         emit Recorded(issuerId, h, input.batchRef, kind, input.purpose, input.fileHash, input.supersedes, msg.sender);
+    }
+
+    /// @dev Rule 2. Intake and Statement: no file, no supersedes. Coa: a file. EvidenceRoot and
+    /// Seal: batchRef, fileHash, supersedes, and purpose all zero.
+    function _validShape(RecordInput calldata input) private pure returns (bool) {
+        Kind kind = input.kind;
+        if (kind == Kind.Intake || kind == Kind.Statement) return input.fileHash == 0 && input.supersedes == 0;
+        if (kind == Kind.Coa) return input.fileHash != 0;
+        return input.batchRef == 0 && input.fileHash == 0 && input.supersedes == 0 && input.purpose == 0;
     }
 
     /// @dev Rule 5: the target exists under this issuer, is a Coa, differs from the successor,
