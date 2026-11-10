@@ -43,6 +43,7 @@ import {
   type RevocationNotice,
   validateDocument,
 } from "./schemas.ts";
+import { checkSealProof } from "./seal.ts";
 
 export type Outcome = "pass" | "fail" | "warn" | "skip";
 export type Verdict =
@@ -88,6 +89,8 @@ export interface TrustConfig {
   issuer: IssuerRef;
   /** True when the issuer was resolved from a domain rather than pinned (6.5). */
   resolvedFromDomain: boolean;
+  /** Sealers whose seals are accepted (8.5). Default: the seal registries in the issuer's verified metadata. */
+  sealers?: IssuerRef[];
   /** File-only mode: every records registry of the issuer. Default: just `issuer`. */
   recordsRegistries?: IssuerRef[];
   policy?: TrustPolicy;
@@ -808,8 +811,17 @@ export async function verifyExtended(
   });
 
   await run("seal.inclusion", async () => {
-    const seals = ctx.bundle.seals ?? [];
-    if (seals.length === 0) {
+    const sealers = trust.sealers ?? (await defaultSealers(ctx, deps));
+    const accepted = (ctx.bundle.seals ?? []).filter((p) =>
+      sealers.some((s) =>
+        sameIssuer(s, {
+          chainId: p.anchor.chainId,
+          registry: p.anchor.registry,
+          issuerId: p.anchor.issuerId,
+        }),
+      ),
+    );
+    if (accepted.length === 0) {
       return deps.now() - recordedAt > th.sealGraceSeconds
         ? {
             id: "seal.inclusion",
@@ -818,7 +830,35 @@ export async function verifyExtended(
           }
         : { id: "seal.inclusion", outcome: "skip" };
     }
-    return { id: "seal.inclusion", outcome: "skip", detail: "seal proofs are verified from P1.11" };
+    const problems: string[] = [];
+    const sealedAt: number[] = [];
+    for (const [i, p] of accepted.entries()) {
+      const c = checkSealProof(p, {
+        issuer: record.issuer,
+        recordHash: ctx.recordHash,
+        onChain: view.record,
+      });
+      if (!c.ok) {
+        problems.push(`seal ${i}: ${c.reason}`);
+        continue;
+      }
+      const sealSnap = await read("snapshot", () =>
+        deps.chain.snapshot(p.anchor.chainId, p.anchor.registry),
+      );
+      const v = await readRecord(sealSnap, p.anchor.issuerId, computeRecordHash(p.seal));
+      if (v === undefined || v.record.kind !== KIND.Seal || v.effective === EFFECTIVE.Void) {
+        problems.push(`seal ${i}: the seal document is not recorded as a seal by the sealer`);
+      } else {
+        sealedAt.push(v.record.recordedAt);
+      }
+    }
+    if (problems.length > 0)
+      return { id: "seal.inclusion", outcome: "fail", detail: problems.join("; ") };
+    return {
+      id: "seal.inclusion",
+      outcome: "pass",
+      values: { recordedAt, sealedAt: Math.min(...sealedAt) },
+    };
   });
 
   if (!trust.resolvedFromDomain) {
@@ -830,6 +870,14 @@ export async function verifyExtended(
   }
 
   return history === undefined ? { extended: out } : { extended: out, history };
+}
+
+/** Sealers named by the issuer's verified metadata: its registries with role "seal". */
+async function defaultSealers(ctx: Context, deps: VerifyDeps): Promise<IssuerRef[]> {
+  const md = await metadataFor(ctx.record.issuer, ctx, deps);
+  return (md?.registries ?? [])
+    .filter((r) => r.role === "seal")
+    .map((r) => ({ chainId: r.chainId, registry: r.address, issuerId: r.issuerId }));
 }
 
 /**

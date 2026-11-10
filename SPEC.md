@@ -966,9 +966,9 @@ anchor    { chainId, registry, issuerId, txHash }     the sealer and its transac
 
 1. `seal.issuer` equals the record's issuer.
 2. Recompute `leafHash` from `log`.
-3. `log` is this record's `Recorded` event: its first topic is the event's signature constant, its second and third are the `issuerId` and the `recordHash`, and its decoded data matches the record's on-chain fields.
+3. `log` is this record's `Recorded` event: its first topic is the event's signature constant, its second and third are the `issuerId` and the `recordHash`, its fourth and its decoded data match the record's on-chain fields, and `log.blockTimestamp` equals the record's `recordedAt`.
 4. `path` leads from the leaf at `index` to `seal.root`.
-5. The hash of the seal document is recorded with kind `Seal`, and is not void, under an accepted sealer on the seal chain.
+5. The hash of the seal document is recorded with kind `Seal`, and is not void, under an accepted sealer on the seal chain. The sealer is the one `anchor` names; a proof whose sealer the trust configuration does not accept is ignored, as if not supplied. By default the accepted sealers are the registries with role `seal` in the issuer's metadata, once that metadata's hash matches the on-chain `metadataHash`.
 
 The result reports `log.blockTimestamp` as when the record was made and the seal's `recordedAt` as when it was sealed.
 
