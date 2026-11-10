@@ -1,0 +1,301 @@
+// Typed table definitions for queries. migrations/*.sql is the source of truth; a test checks
+// that every column here exists in the migrated database with the same name.
+import {
+  bigint,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uuid,
+} from "drizzle-orm/pg-core";
+
+const ts = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
+
+export const organizations = pgTable("organizations", {
+  id: uuid("id").primaryKey(),
+  slug: text("slug").notNull(),
+  name: text("name").notNull(),
+  chainId: integer("chain_id").notNull(),
+  registry: text("registry").notNull(),
+  issuerId: bigint("issuer_id", { mode: "number" }).notNull(),
+  domain: text("domain").notNull(),
+  verifyBaseUrl: text("verify_base_url").notNull(),
+  profile: text("profile").notNull(),
+  settings: jsonb("settings").$type<Record<string, unknown>>().notNull(),
+  createdAt: ts("created_at").notNull(),
+});
+
+export const users = pgTable("users", {
+  id: uuid("id").primaryKey(),
+  orgId: uuid("org_id").notNull(),
+  email: text("email").notNull(),
+  name: text("name").notNull(),
+  passwordHash: text("password_hash").notNull(),
+  totpSecret: text("totp_secret"),
+  disabledAt: ts("disabled_at"),
+  createdAt: ts("created_at").notNull(),
+});
+
+export const memberships = pgTable(
+  "memberships",
+  {
+    orgId: uuid("org_id").notNull(),
+    userId: uuid("user_id").notNull(),
+    roles: text("roles").array().notNull(),
+    createdAt: ts("created_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.userId] })],
+);
+
+export const sessions = pgTable("sessions", {
+  id: uuid("id").primaryKey(),
+  orgId: uuid("org_id").notNull(),
+  userId: uuid("user_id").notNull(),
+  tokenHash: text("token_hash").notNull(),
+  secondFactorAt: ts("second_factor_at"),
+  createdAt: ts("created_at").notNull(),
+  expiresAt: ts("expires_at").notNull(),
+  revokedAt: ts("revoked_at"),
+});
+
+export const apiKeys = pgTable("api_keys", {
+  id: uuid("id").primaryKey(),
+  orgId: uuid("org_id").notNull(),
+  name: text("name").notNull(),
+  keyHash: text("key_hash").notNull(),
+  scopes: text("scopes").array().notNull(),
+  createdBy: uuid("created_by"),
+  createdAt: ts("created_at").notNull(),
+  lastUsedAt: ts("last_used_at"),
+  revokedAt: ts("revoked_at"),
+});
+
+export const signers = pgTable("signers", {
+  id: uuid("id").primaryKey(),
+  orgId: uuid("org_id").notNull(),
+  chainId: integer("chain_id").notNull(),
+  address: text("address").notNull(),
+  keyRef: text("key_ref").notNull(),
+  validFrom: ts("valid_from"),
+  validUntil: ts("valid_until"),
+  invalidFrom: ts("invalid_from"),
+  status: text("status").notNull(),
+  createdAt: ts("created_at").notNull(),
+});
+
+export const vrfKeys = pgTable(
+  "vrf_keys",
+  {
+    orgId: uuid("org_id").notNull(),
+    keyId: text("key_id").notNull(),
+    publicKey: text("public_key").notNull(),
+    secretRef: text("secret_ref").notNull(),
+    status: text("status").notNull(),
+    validFrom: ts("valid_from").notNull(),
+    lostAt: ts("lost_at"),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.keyId] })],
+);
+
+export const batches = pgTable(
+  "batches",
+  {
+    orgId: uuid("org_id").notNull(),
+    scheme: text("scheme").notNull(),
+    jurisdiction: text("jurisdiction").notNull(),
+    normalizedId: text("normalized_id").notNull(),
+    keyId: text("key_id").notNull(),
+    sigma: text("sigma").notNull(),
+    batchRef: text("batch_ref").notNull(),
+    firstSeen: ts("first_seen").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.scheme, t.jurisdiction, t.normalizedId, t.keyId] })],
+);
+
+export const intakes = pgTable(
+  "intakes",
+  {
+    orgId: uuid("org_id").notNull(),
+    intakeId: text("intake_id").notNull(),
+    record: jsonb("record").notNull(),
+    recordHash: text("record_hash").notNull(),
+    batchRef: text("batch_ref"),
+    purpose: text("purpose").notNull(),
+    receivedAt: ts("received_at").notNull(),
+    state: text("state").notNull(),
+    createdBy: text("created_by").notNull(),
+    createdAt: ts("created_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.intakeId] })],
+);
+
+export const coas = pgTable(
+  "coas",
+  {
+    orgId: uuid("org_id").notNull(),
+    coaId: text("coa_id").notNull(),
+    state: text("state").notNull(),
+    draft: jsonb("draft"),
+    record: jsonb("record"),
+    recordHash: text("record_hash"),
+    fileSha256: text("file_sha256"),
+    fileKey: text("file_key"),
+    fileName: text("file_name"),
+    fileSize: bigint("file_size", { mode: "number" }),
+    intakeId: text("intake_id"),
+    noIntakeReason: text("no_intake_reason"),
+    supersedesCoaId: text("supersedes_coa_id"),
+    submittedBy: text("submitted_by"),
+    submittedAt: ts("submitted_at"),
+    approvedBy: text("approved_by"),
+    approvedAt: ts("approved_at"),
+    revocation: jsonb("revocation"),
+    unpublishedAt: ts("unpublished_at"),
+    createdBy: text("created_by").notNull(),
+    createdAt: ts("created_at").notNull(),
+    updatedAt: ts("updated_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.coaId] })],
+);
+
+export const chainOps = pgTable("chain_ops", {
+  id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+  orgId: uuid("org_id").notNull(),
+  op: text("op").notNull(),
+  recordHash: text("record_hash").notNull(),
+  payload: jsonb("payload").notNull(),
+  state: text("state").notNull(),
+  txHash: text("tx_hash"),
+  nonce: bigint("nonce", { mode: "number" }),
+  blockNumber: bigint("block_number", { mode: "number" }),
+  blockHash: text("block_hash"),
+  attempts: integer("attempts").notNull(),
+  nextAttemptAt: ts("next_attempt_at").notNull(),
+  error: text("error"),
+  createdAt: ts("created_at").notNull(),
+  updatedAt: ts("updated_at").notNull(),
+});
+
+export const chainRecords = pgTable(
+  "chain_records",
+  {
+    orgId: uuid("org_id").notNull(),
+    recordHash: text("record_hash").notNull(),
+    kind: integer("kind").notNull(),
+    txHash: text("tx_hash").notNull(),
+    blockNumber: bigint("block_number", { mode: "number" }).notNull(),
+    blockHash: text("block_hash").notNull(),
+    recordedAt: ts("recorded_at").notNull(),
+    finalizedAt: ts("finalized_at"),
+    effective: integer("effective"),
+    updatedAt: ts("updated_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.recordHash] })],
+);
+
+export const evidenceBatches = pgTable(
+  "evidence_batches",
+  {
+    orgId: uuid("org_id").notNull(),
+    id: bigint("id", { mode: "number" }).generatedAlwaysAsIdentity(),
+    root: text("root"),
+    size: integer("size").notNull(),
+    state: text("state").notNull(),
+    createdAt: ts("created_at").notNull(),
+    closedAt: ts("closed_at"),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.id] })],
+);
+
+export const evidenceLeaves = pgTable(
+  "evidence_leaves",
+  {
+    orgId: uuid("org_id").notNull(),
+    leafHash: text("leaf_hash").notNull(),
+    leaf: jsonb("leaf").notNull(),
+    batchId: bigint("batch_id", { mode: "number" }),
+    leafIndex: integer("leaf_index"),
+    proof: jsonb("proof"),
+    createdAt: ts("created_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.leafHash] })],
+);
+
+export const seals = pgTable(
+  "seals",
+  {
+    orgId: uuid("org_id").notNull(),
+    sealHash: text("seal_hash").notNull(),
+    document: jsonb("document").notNull(),
+    fromBlock: bigint("from_block", { mode: "number" }).notNull(),
+    toBlock: bigint("to_block", { mode: "number" }).notNull(),
+    chainId: integer("chain_id").notNull(),
+    txHash: text("tx_hash"),
+    state: text("state").notNull(),
+    createdAt: ts("created_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.sealHash] })],
+);
+
+export const sealLeaves = pgTable(
+  "seal_leaves",
+  {
+    orgId: uuid("org_id").notNull(),
+    sealHash: text("seal_hash").notNull(),
+    leafIndex: integer("leaf_index").notNull(),
+    log: jsonb("log").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.sealHash, t.leafIndex] })],
+);
+
+export const auditLog = pgTable(
+  "audit_log",
+  {
+    orgId: uuid("org_id").notNull(),
+    seq: bigint("seq", { mode: "number" }).notNull(),
+    at: text("at").notNull(),
+    actor: text("actor").notNull(),
+    action: text("action").notNull(),
+    subject: text("subject").notNull(),
+    data: jsonb("data").notNull(),
+    prevHash: text("prev_hash").notNull(),
+    hash: text("hash").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.seq] })],
+);
+
+export const idempotencyKeys = pgTable(
+  "idempotency_keys",
+  {
+    orgId: uuid("org_id").notNull(),
+    key: text("key").notNull(),
+    requestHash: text("request_hash").notNull(),
+    statusCode: integer("status_code").notNull(),
+    response: jsonb("response").notNull(),
+    createdAt: ts("created_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.key] })],
+);
+
+export const schema = {
+  organizations,
+  users,
+  memberships,
+  sessions,
+  apiKeys,
+  signers,
+  vrfKeys,
+  batches,
+  intakes,
+  coas,
+  chainOps,
+  chainRecords,
+  evidenceBatches,
+  evidenceLeaves,
+  seals,
+  sealLeaves,
+  auditLog,
+  idempotencyKeys,
+};

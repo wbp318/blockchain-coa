@@ -98,7 +98,7 @@ Companion to [`SPEC.md`](./SPEC.md). The spec says what to build and why. This p
 
 ## Phase 4 — Service: database, API, worker (L)
 
-- [ ] **P4.1** `packages/db`: every table in 9.7, migrations, row-level security, drivers for PGlite and PostgreSQL, and an `org:create` command.
+- [x] **P4.1** `packages/db`: every table in 9.7, migrations, row-level security, drivers for PGlite and PostgreSQL, and an `org:create` command.
 - [ ] **P4.2** Storage interface with filesystem and S3 implementations. Test that bytes written are the bytes read.
 - [ ] **P4.3** Authentication: users, sessions, second factor, roles, organization membership, API keys with scopes, and a step-up check for sensitive actions.
 - [ ] **P4.4** Audit log: append-only, hash-chained, with update and delete revoked. A test enumerates every mutating route and fails if one writes no entry.
@@ -291,7 +291,7 @@ Work that is not code and can run alongside the build.
 | 1 Protocol core | Done |
 | 2 Registry contract | Done |
 | 3 CLI and walking skeleton | Done; owner checkpoint 1 |
-| 4 Service | Not started |
+| 4 Service | In progress |
 | 5 Public verifier | Not started |
 | 6 Lab console | Not started |
 | 7 Batch history | Not started |

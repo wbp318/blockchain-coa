@@ -1,0 +1,237 @@
+import { spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { sql } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { createOrganization, type Database, openDatabase, schema, users } from "../src/index.ts";
+
+/** PGlite always; PostgreSQL too when DATABASE_URL is set (CI's Linux job). */
+const drivers: [string, () => Promise<Database>][] = [["pglite", () => openDatabase()]];
+if (process.env["DATABASE_URL"]) {
+  drivers.push(["postgres", () => openDatabase({ url: process.env["DATABASE_URL"] as string })]);
+}
+
+const rows = <T>(r: unknown) => (r as { rows: T[] }).rows;
+
+/** Drizzle wraps database errors; the database's own message is in `cause`. */
+async function rejectsWith(p: Promise<unknown>, re: RegExp) {
+  const e = await p.then(
+    () => undefined,
+    (err: unknown) => err as Error & { cause?: Error },
+  );
+  expect(e, "expected a rejection").toBeDefined();
+  expect(`${e?.message} ${e?.cause?.message ?? ""}`).toMatch(re);
+}
+const newOrg = (db: Database, slug = `lab-${randomUUID().slice(0, 8)}`) =>
+  createOrganization(db, {
+    slug,
+    name: `Lab ${slug}`,
+    chainId: 8453,
+    registry: `0x${"11".repeat(20)}`,
+    issuerId: 1,
+    domain: "example.com",
+    verifyBaseUrl: "https://verify.example.com/",
+  });
+
+const newUser = (orgId: string, email: string) => ({
+  id: randomUUID(),
+  orgId,
+  email,
+  name: email,
+  passwordHash: "x",
+  createdAt: new Date(),
+});
+
+describe.each(drivers)("%s", (_, open) => {
+  let db: Database;
+  beforeAll(async () => {
+    db = await open();
+  });
+  afterAll(async () => {
+    await db.close();
+  });
+
+  test("every table in spec 9.7 exists, with org_id and row-level security", async () => {
+    const tables = rows<{ relname: string; relrowsecurity: boolean }>(
+      await db.asSystem((tx) =>
+        tx.execute(
+          sql`select relname, relrowsecurity from pg_class where relkind = 'r' and relnamespace = 'public'::regnamespace`,
+        ),
+      ),
+    );
+    const byName = new Map(tables.map((t) => [t.relname, t.relrowsecurity]));
+    for (const t of [
+      "organizations",
+      "users",
+      "memberships",
+      "sessions",
+      "api_keys",
+      "signers",
+      "vrf_keys",
+      "batches",
+      "intakes",
+      "coas",
+      "chain_ops",
+      "chain_records",
+      "evidence_leaves",
+      "evidence_batches",
+      "seals",
+      "seal_leaves",
+      "audit_log",
+      "idempotency_keys",
+    ]) {
+      expect(byName.get(t), t).toBe(true);
+    }
+  });
+
+  test("every column in the typed schema exists in the database", async () => {
+    const cols = rows<{ table_name: string; column_name: string }>(
+      await db.asSystem((tx) =>
+        tx.execute(
+          sql`select table_name, column_name from information_schema.columns where table_schema = 'public'`,
+        ),
+      ),
+    );
+    const have = new Set(cols.map((c) => `${c.table_name}.${c.column_name}`));
+    for (const table of Object.values(schema)) {
+      const t = table as unknown as Record<symbol, string> & Record<string, { name?: string }>;
+      const tableName = (table as unknown as { [k: symbol]: string })[Symbol.for("drizzle:Name")];
+      for (const col of Object.values(t)) {
+        if (col && typeof col === "object" && "name" in col && typeof col.name === "string") {
+          expect(have.has(`${tableName}.${col.name}`), `${tableName}.${col.name}`).toBe(true);
+        }
+      }
+    }
+  });
+
+  test("an organization sees only its own rows, and cannot write another's", async () => {
+    const a = await newOrg(db);
+    const b = await newOrg(db);
+    await db.withOrg(a, (tx) => tx.insert(users).values(newUser(a, "a@a.example")));
+    await db.withOrg(b, (tx) => tx.insert(users).values(newUser(b, "b@b.example")));
+
+    const seenByA = await db.withOrg(a, (tx) => tx.select().from(users));
+    expect(seenByA.map((u) => u.email)).toEqual(["a@a.example"]);
+    const orgsSeenByA = rows<{ id: string }>(
+      await db.withOrg(a, (tx) => tx.execute(sql`select id from organizations`)),
+    );
+    expect(orgsSeenByA.map((o) => o.id)).toEqual([a]);
+
+    await expect(
+      db.withOrg(a, (tx) => tx.insert(users).values(newUser(b, "intruder@b.example"))),
+    ).rejects.toThrow();
+    const seenByB = await db.withOrg(b, (tx) => tx.select().from(users));
+    expect(seenByB.map((u) => u.email)).toEqual(["b@b.example"]);
+  });
+
+  test("without an organization, the app role sees nothing", async () => {
+    await newOrg(db);
+    const r = rows<{ n: number }>(
+      await db.asSystem(async (tx) => {
+        await tx.execute(sql`set local role app`);
+        return tx.execute(sql`select count(*)::int as n from users`);
+      }),
+    );
+    expect(r[0]?.n).toBe(0);
+  });
+
+  test("withOrg refuses something that is not an organization id", async () => {
+    await expect(db.withOrg("x' or 1=1 --", async () => 1)).rejects.toThrow(
+      /not an organization id/,
+    );
+  });
+
+  test("the audit log is append-only, for the app role and for the owner", async () => {
+    const a = await newOrg(db);
+    const entry = sql`insert into audit_log (org_id, seq, at, actor, action, subject, data, prev_hash, hash)
+      values (${a}, 1, '2026-11-10T00:00:00Z', 'test', 'test', 'test', '{}', ${"0".repeat(64)}, ${"1".repeat(64)})`;
+    await db.withOrg(a, (tx) => tx.execute(entry));
+    await expect(
+      db.withOrg(a, (tx) => tx.execute(sql`update audit_log set actor = 'x'`)),
+    ).rejects.toThrow();
+    await expect(db.withOrg(a, (tx) => tx.execute(sql`delete from audit_log`))).rejects.toThrow();
+    await rejectsWith(
+      db.asSystem((tx) => tx.execute(sql`update audit_log set actor = 'x' where org_id = ${a}`)),
+      /append-only/,
+    );
+    await rejectsWith(
+      db.asSystem((tx) => tx.execute(sql`delete from audit_log where org_id = ${a}`)),
+      /append-only/,
+    );
+  });
+
+  test("createOrganization validates its input", async () => {
+    await expect(newOrg(db, "Bad Slug")).rejects.toThrow(/slug/);
+    await expect(
+      createOrganization(db, {
+        slug: "ok-slug-x",
+        name: "x",
+        chainId: 1,
+        registry: "nope",
+        issuerId: 1,
+        domain: "d",
+        verifyBaseUrl: "https://d",
+      }),
+    ).rejects.toThrow(/registry/);
+    await expect(
+      createOrganization(db, {
+        slug: "ok-slug-y",
+        name: "x",
+        chainId: 1,
+        registry: `0x${"11".repeat(20)}`,
+        issuerId: 1,
+        domain: "d",
+        verifyBaseUrl: "https://d",
+        profile: "us-ca-cannabis",
+      }),
+    ).rejects.toThrow();
+  });
+});
+
+describe("migrations and the operator command", () => {
+  test("reopening a data directory applies nothing twice", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "vcoa-db-"));
+    const first = await openDatabase({ dataDir: dir });
+    const id = await newOrg(first);
+    await first.close();
+    const second = await openDatabase({ dataDir: dir });
+    const orgs = rows<{ id: string }>(
+      await second.asSystem((tx) => tx.execute(sql`select id from organizations`)),
+    );
+    expect(orgs.map((o) => o.id)).toEqual([id]);
+    await second.close();
+  });
+
+  test("org:create prints the new organization's id", () => {
+    const dir = mkdtempSync(join(tmpdir(), "vcoa-cli-"));
+    const r = spawnSync(
+      process.execPath,
+      [
+        "--conditions=source",
+        new URL("../src/cli.ts", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"),
+        "org:create",
+        "--slug",
+        "demo-lab",
+        "--name",
+        "Demo Lab",
+        "--chain",
+        "8453",
+        "--registry",
+        `0x${"AB".repeat(20)}`,
+        "--issuer",
+        "3",
+        "--domain",
+        "demolab.example",
+        "--base-url",
+        "https://verify.demolab.example",
+        "--profile",
+        "us-tx-hemp",
+      ],
+      { encoding: "utf8", env: { ...process.env, PGLITE_DIR: dir, DATABASE_URL: "" } },
+    );
+    expect(r.stderr).toBe("");
+    expect(r.stdout.trim()).toMatch(/^[0-9a-f-]{36}$/);
+  });
+});

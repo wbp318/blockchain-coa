@@ -1156,7 +1156,7 @@ An optional program for a lab workstation or instrument PC. It is the bridge to 
 
 ### 9.7 Data model
 
-PostgreSQL. Every table has `org_id`, and row-level security enforces it in addition to application scoping.
+PostgreSQL. Every table has `org_id`, and row-level security enforces it in addition to application scoping: requests run as a role `app` that sees only the organization named in its transaction, and operator tasks run as the owning role. Migrations are plain SQL in `packages/db/migrations/`, applied the same way to PGlite and PostgreSQL. Users belong to one organization; a person who works for two labs has two accounts.
 
 | Table | Holds |
 |---|---|
@@ -1339,7 +1339,7 @@ Versions are those current on npm on 2026-11-09. Use the latest stable release o
 | API | Hono 4 | Runs on Node; handlers are testable without a network |
 | Database | PostgreSQL 17 or later, Drizzle ORM | PGlite for tests and local development |
 | Web | React 19, Vite 8 | Console and verifier are both static builds |
-| Authentication | better-auth, or `@simplewebauthn/server` with a small session layer | Choose at build time. Requirement: passkey or TOTP second factor, roles, organization membership, API keys. |
+| Authentication | A small session layer in the API: passwords hashed with scrypt, TOTP second factor (RFC 6238), sessions and API keys stored only as SHA-256 hashes. Passkeys (`@simplewebauthn/server`) are added with the console in Phase 6. | Chosen at build time over better-auth, whose own tables do not fit the organization-scoped schema and row-level security of 9.7. Requirement: passkey or TOTP second factor, roles, organization membership, API keys. |
 | PDF | `@cantoo/pdf-lib` 2 for stamping, `pdfjs-dist` 6 for viewing, `qrcode` | The original `pdf-lib` has had no release since 2022; use the maintained fork |
 | Tests | Vitest 5, Playwright | |
 | Signing | A `Signer` interface with a local-key implementation for development and AWS KMS (secp256k1) for production | Other key services can be added behind the same interface |
