@@ -208,7 +208,7 @@ function host(url: string): string | undefined {
   return /^https?:\/\/([^/:?#]+)/.exec(url)?.[1]?.toLowerCase();
 }
 
-type BindingResult =
+export type BindingResult =
   | { state: "pass"; document: IssuerMetadata }
   | { state: "inconsistent" | "unreachable"; detail: string };
 
@@ -273,6 +273,28 @@ async function bindingCheck(
     return { state: "inconsistent", detail: `${fetchedHost} is not ${md.domain} or below it` };
   }
   return { state: "pass", document: md };
+}
+
+/**
+ * The 6.5 binding check on its own, for `coa-verify issuer` and similar tools: the document
+ * served at `<baseUrl>/.well-known/coa-issuer.json` matches the issuer's on-chain metadataHash,
+ * lists this registry and issuer, and is served from its own verification host and domain.
+ * A chain that cannot be read is reported as unreachable.
+ */
+export async function checkIssuerBinding(
+  trust: TrustConfig,
+  baseUrl: string,
+  deps: VerifyDeps,
+): Promise<BindingResult> {
+  try {
+    const snap = await read("snapshot", () =>
+      deps.chain.snapshot(trust.issuer.chainId, trust.issuer.registry),
+    );
+    return await bindingCheck(trust, baseUrl, snap, deps);
+  } catch (e) {
+    if (e instanceof Unreadable) return { state: "unreachable", detail: e.message };
+    throw e;
+  }
 }
 
 function bindingToCheck(b: BindingResult, core: boolean): Check {

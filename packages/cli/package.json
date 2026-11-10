@@ -24,7 +24,8 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@vcoa/chain": "workspace:*",
     "@vcoa/core": "workspace:*",
-    "@vcoa/chain": "workspace:*"
+    "viem": "2.57.17"
   }
 }

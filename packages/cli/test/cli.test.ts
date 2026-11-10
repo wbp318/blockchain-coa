@@ -1,0 +1,295 @@
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { type IssuerMetadata, KIND, recordHash, utf8Encode } from "@vcoa/core";
+import { describe, expect, test } from "vitest";
+import { revocationNotice } from "../../core/test/fixtures.ts";
+import { ISSUED, S1, World } from "../../core/test/world.ts";
+import { type CliIO, EXIT, type FetchResponse, runCli, USAGE_EXIT } from "../src/index.ts";
+
+const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
+const json = (v: unknown) => utf8Encode(JSON.stringify(v));
+
+/** An in-memory CLI environment around a core test World. */
+function env(
+  w: World,
+  opts: { files?: Record<string, Uint8Array>; urls?: Record<string, unknown> } = {},
+) {
+  const out: string[] = [];
+  const err: string[] = [];
+  const endpointsSeen: Record<number, string[]>[] = [];
+  const files: Record<string, Uint8Array> = {
+    "coa.pdf": w.file,
+    "bundle.json": json(w.bundle()),
+    ...opts.files,
+  };
+  const urls: Record<string, unknown> = opts.urls ?? {};
+  const io: CliIO = {
+    out: (t) => out.push(t),
+    err: (t) => err.push(t),
+    readFile: async (p) => {
+      const f = files[p];
+      if (f === undefined) throw new Error(`ENOENT ${p}`);
+      return f;
+    },
+    fetch: async (url): Promise<FetchResponse> => {
+      if (!(url in urls)) return { status: 404, bytes: new Uint8Array() };
+      const v = urls[url];
+      return { status: 200, bytes: v instanceof Uint8Array ? v : json(v) };
+    },
+    chain: (endpoints) => {
+      endpointsSeen.push(endpoints);
+      return w.deps().chain;
+    },
+    now: () => w.now,
+  };
+  return { io, out, err, endpointsSeen };
+}
+
+const PIN = [
+  "--chain",
+  "8453",
+  "--registry",
+  `0x${"11".repeat(20)}`,
+  "--issuer",
+  "1",
+  "--rpc",
+  "http://a",
+  "--rpc",
+  "http://b",
+];
+
+describe("basics", () => {
+  test("version, help, and usage errors", async () => {
+    const e = env(new World());
+    expect(await runCli(["--version"], e.io)).toBe(0);
+    expect(e.out[0]).toMatch(/^coa-verify .*protocol v1/);
+    expect(await runCli(["--help"], e.io)).toBe(0);
+    expect(await runCli([], e.io)).toBe(USAGE_EXIT);
+    expect(await runCli(["--nope"], e.io)).toBe(USAGE_EXIT);
+    expect(await runCli(["bundle.json", "--chain", "8453"], e.io)).toBe(USAGE_EXIT);
+    expect(await runCli(["coa.pdf"], e.io)).toBe(USAGE_EXIT); // which lab?
+    expect(await runCli(["bundle.json", ...PIN.slice(0, 6)], e.io)).toBe(USAGE_EXIT); // no RPC
+    expect(await runCli(["3N8KQ2T7VWXYZ0123456789ABC", ...PIN], e.io)).toBe(USAGE_EXIT); // coaId without base
+    expect(await runCli(["audit", "x.zip"], e.io)).toBe(USAGE_EXIT);
+  });
+
+  test("the exit codes are the spec's", () => {
+    expect(EXIT).toEqual({
+      VALID: 0,
+      VALID_SUPERSEDED: 10,
+      REVOKED: 11,
+      PENDING: 12,
+      INVALID: 20,
+      NOT_FOUND: 21,
+      ERROR: 30,
+    });
+  });
+});
+
+describe("verify a bundle, a file, a link, a coaId", () => {
+  test("a bundle, pinned issuer: VALID, with each check printed", async () => {
+    const w = new World();
+    const e = env(w);
+    expect(await runCli(["bundle.json", ...PIN], e.io)).toBe(EXIT.VALID);
+    const text = e.out.join("\n");
+    expect(text).toMatch(/^VALID: Authentic and current/);
+    expect(text).toMatch(/pass {2}record\.hash/);
+    expect(text).toMatch(/Batch history: 2 records/);
+    expect(e.endpointsSeen[0]).toEqual({ 8453: ["http://a", "http://b"] });
+  });
+
+  test("--json prints the whole result", async () => {
+    const e = env(new World());
+    await runCli(["bundle.json", ...PIN, "--json"], e.io);
+    const r = JSON.parse(e.out.join("\n"));
+    expect(r.verdict).toBe("VALID");
+    expect(r.core.length).toBeGreaterThan(5);
+  });
+
+  test("a bundle with a file that differs by one byte: INVALID", async () => {
+    const w = new World();
+    const bad = w.file.slice();
+    bad[0] = (bad[0] as number) ^ 1;
+    const e = env(w, { files: { "bad.pdf": bad } });
+    expect(await runCli(["bundle.json", "--file", "bad.pdf", ...PIN], e.io)).toBe(EXIT.INVALID);
+    expect(e.out.join("\n")).toMatch(/FAIL {2}file\.hash/);
+  });
+
+  test("a file alone: VALID; a re-saved copy: NOT_FOUND", async () => {
+    const w = new World();
+    const e = env(w, { files: { "copy.pdf": new Uint8Array([...w.file, 10]) } });
+    expect(await runCli(["coa.pdf", ...PIN], e.io)).toBe(EXIT.VALID);
+    expect(await runCli(["copy.pdf", ...PIN], e.io)).toBe(EXIT.NOT_FOUND);
+  });
+
+  test("a file with --base-url: found by hash, then every check against its bundle", async () => {
+    const w = new World();
+    const base = "https://verify.examplelab.com";
+    const e = env(w, { urls: { [`${base}/public/v1/coas/by-record/${w.coaHash}`]: w.bundle() } });
+    expect(await runCli(["coa.pdf", "--base-url", base, ...PIN], e.io)).toBe(EXIT.VALID);
+    expect(e.out.join("\n")).toMatch(/every check run against its bundle[\s\S]*pass {2}file\.hash/);
+  });
+
+  test("a link and a bare coaId fetch the bundle from <verifyBaseUrl>/public/v1", async () => {
+    const w = new World();
+    const base = "https://verify.examplelab.com";
+    const e = env(w, { urls: { [`${base}/public/v1/coas/${w.coa.coaId}`]: w.bundle() } });
+    expect(await runCli([`${base}/v/${w.coa.coaId}`, ...PIN], e.io)).toBe(EXIT.VALID);
+    expect(await runCli([`HTTPS://VERIFY.EXAMPLELAB.COM/V/${w.coa.coaId}`, ...PIN], e.io)).toBe(
+      EXIT.VALID,
+    );
+    expect(await runCli([w.coa.coaId.toLowerCase(), "--base-url", base, ...PIN], e.io)).toBe(
+      EXIT.VALID,
+    );
+  });
+
+  test("a link whose bundle the lab does not have: ERROR", async () => {
+    const e = env(new World());
+    expect(
+      await runCli([`https://verify.examplelab.com/v/3N8KQ2T7VWXYZ0123456789ABC`, ...PIN], e.io),
+    ).toBe(EXIT.ERROR);
+    expect(e.out.join("\n")).toMatch(/does not know COA/);
+  });
+
+  test("superseded and revoked give their own exit codes", async () => {
+    const w = new World();
+    const coa2 = clone(w.coa);
+    coa2.coaId = "0ABCDEFGHJKMNPQRSTVWXYZ012";
+    coa2.report.revision = 1;
+    coa2.report.supersedes = {
+      recordHash: w.coaHash,
+      coaId: w.coa.coaId,
+      reasonCode: "other",
+      reason: "x",
+    };
+    w.record(recordHash(coa2), KIND.Coa, {
+      batchRef: w.batchRef,
+      fileHash: coa2.file.sha256,
+      supersedes: w.coaHash,
+      at: ISSUED + 600,
+    });
+    let e = env(w);
+    expect(await runCli(["bundle.json", ...PIN], e.io)).toBe(EXIT.VALID_SUPERSEDED);
+    expect(e.out.join("\n")).toMatch(/replaced by record/);
+
+    const notice = { ...revocationNotice(), recordHash: recordHash(coa2) };
+    w.push(
+      {
+        name: "Revoked",
+        recordHash: recordHash(coa2),
+        reasonCode: 1,
+        reasonHash: recordHash(notice),
+        by: S1,
+      },
+      ISSUED + 900,
+    );
+    e = env(w, { files: { "b2.json": json(w.bundleFor(coa2, { revocation: notice })) } });
+    expect(await runCli(["b2.json", ...PIN], e.io)).toBe(EXIT.REVOKED);
+    expect(e.out.join("\n")).toMatch(/revocation reason 1 \(issued-in-error\); notice verified/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Against a real local HTTP server (plan P3.3).
+
+async function serve(
+  routes: () => Record<string, unknown>,
+): Promise<{ base: string; server: Server }> {
+  const server = createServer((req, res) => {
+    const body = routes()[req.url ?? ""];
+    if (body === undefined) {
+      res.writeHead(404).end();
+      return;
+    }
+    res.writeHead(200, { "content-type": "application/json", "access-control-allow-origin": "*" });
+    res.end(JSON.stringify(body));
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  return { base: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, server };
+}
+
+/** A World whose issuer metadata says it is served from the local server. */
+async function servedWorld() {
+  const w = new World();
+  let md = w.metadata;
+  const routes = () => ({
+    "/.well-known/coa-issuer.json": md,
+    [`/public/v1/coas/${w.coa.coaId}`]: w.bundle(),
+  });
+  const { base, server } = await serve(routes);
+  md = { ...clone(w.metadata), domain: "127.0.0.1", verifyBaseUrl: base } as IssuerMetadata;
+  w.registerWith(md);
+  const realFetch = async (url: string): Promise<FetchResponse> => {
+    const r = await fetch(url);
+    return { status: r.status, bytes: new Uint8Array(await r.arrayBuffer()) };
+  };
+  const e = env(w);
+  e.io.fetch = realFetch;
+  return { w, e, base, server, setDoc: (d: IssuerMetadata) => (md = d) };
+}
+
+describe("coa-verify issuer, against a local static server", () => {
+  test("binding passes and the issuer's details are printed", async () => {
+    const { e, base, server } = await servedWorld();
+    try {
+      const code = await runCli(
+        ["issuer", base, "--rpc", "http://a", "--rpc", "http://b", "--dev"],
+        e.io,
+      );
+      expect(code).toBe(0);
+      const text = e.out.join("\n");
+      expect(text).toMatch(/Binding: pass/);
+      expect(text).toMatch(/Example Lab LLC/);
+      expect(text).toMatch(/registry records: chain 8453/);
+    } finally {
+      server.close();
+    }
+  });
+
+  test("without --dev a plain-HTTP host is refused", async () => {
+    const { e, base, server } = await servedWorld();
+    try {
+      expect(await runCli(["issuer", base, "--rpc", "http://a", "--rpc", "http://b"], e.io)).toBe(
+        EXIT.INVALID,
+      );
+      expect(e.out.join("\n")).toMatch(/development only/);
+    } finally {
+      server.close();
+    }
+  });
+
+  test("a document that does not hash to the on-chain metadataHash is inconsistent", async () => {
+    const { w, e, base, server, setDoc } = await servedWorld();
+    try {
+      setDoc({ ...clone(w.metadata), name: "Someone Else" });
+      expect(
+        await runCli(["issuer", base, "--rpc", "http://a", "--rpc", "http://b", "--dev"], e.io),
+      ).toBe(EXIT.INVALID);
+      expect(e.out.join("\n")).toMatch(/metadataHash/);
+    } finally {
+      server.close();
+    }
+  });
+
+  test("a host that does not answer is ERROR", async () => {
+    const { e, base, server } = await servedWorld();
+    server.close();
+    expect(
+      await runCli(["issuer", base, "--rpc", "http://a", "--rpc", "http://b", "--dev"], e.io),
+    ).toBe(EXIT.ERROR);
+  });
+
+  test("a link resolved from its domain, with no pinning, verifies end to end", async () => {
+    const { w, e, base, server } = await servedWorld();
+    try {
+      const code = await runCli(
+        [`${base}/v/${w.coa.coaId}`, "--rpc", "http://a", "--rpc", "http://b", "--dev"],
+        e.io,
+      );
+      expect(e.out.join("\n")).toMatch(/pass {2}issuer\.binding/);
+      expect(code).toBe(EXIT.VALID);
+    } finally {
+      server.close();
+    }
+  });
+});

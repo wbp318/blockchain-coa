@@ -1055,7 +1055,7 @@ REST over HTTPS, JSON, versioned under `/api/v1`. Errors use `application/proble
 | `GET /status` | Queue depth, last confirmation, signer balance |
 | `/users`, `/api-keys`, `/settings`, `/organization` | Administration |
 
-**Public endpoints**, under `/public/v1`: no authentication, rate-limited, `Access-Control-Allow-Origin: *`. A bundle can contain names as printed on the COA (approvers, samplers), so responses carry `Cache-Control: private` and are reachable only by someone who holds the link, the record hash, or the file.
+**Public endpoints**, under `/public/v1` on the verification host, that is at `<verifyBaseUrl>/public/v1`, so anything holding a verification link can find its bundle on the same host it already trusts for the issuer document (6.5): no authentication, rate-limited, `Access-Control-Allow-Origin: *`. A bundle can contain names as printed on the COA (approvers, samplers), so responses carry `Cache-Control: private` and are reachable only by someone who holds the link, the record hash, or the file.
 
 | Method and path | Returns |
 |---|---|
@@ -1127,7 +1127,9 @@ A static single-page application. Every check in 6.7 runs in the visitor's brows
 | `coa-verify seal <domain \| issuer> [--from] [--to]` | Rebuild each seal's root from the records chain's logs and compare it with what is on mainnet |
 | `coa-verify replay <seals directory \| URL> [bundle…]` | Rebuild an issuer's state from its seals and leaf lists alone, and verify records against it with no access to the records chain (8.5) |
 
-Flags: `--rpc <url>` (repeatable), `--chain`, `--registry`, `--issuer`, `--json`. Exit codes: 0 `VALID`, 10 `VALID_SUPERSEDED`, 11 `REVOKED`, 12 `PENDING`, 20 `INVALID`, 21 `NOT_FOUND`, 30 `ERROR`.
+Flags: `--rpc <url>` (repeatable), `--chain`, `--registry`, `--issuer`, `--json`. Exit codes: 0 `VALID`, 10 `VALID_SUPERSEDED`, 11 `REVOKED`, 12 `PENDING`, 20 `INVALID`, 21 `NOT_FOUND`, 30 `ERROR`, and 2 for a usage error.
+
+With `--chain`, `--registry`, and `--issuer` the issuer is pinned; without them it is resolved from the domain of the link, or of the bundle's `verifyBaseUrl`, through the binding check (6.5). A link or bare `coaId` fetches its bundle from `<verifyBaseUrl>/public/v1/coas/<coaId>`; a bare `coaId` needs `--base-url`. A file is looked up by its hash, and with `--base-url` its bundle is then fetched by record hash and every check runs. Two development-only flags exist and a production verifier never sets them: `--single-rpc` accepts one RPC endpoint, and `--dev` accepts `http://localhost` verification hosts.
 
 **Audit package layout.**
 
