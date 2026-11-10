@@ -480,7 +480,7 @@ An `audit-log` leaf has a single manifest entry: `path` is `audit-log/<first seq
 
 The root itself, as 32 bytes, is the `recordHash` of an on-chain record of kind `EvidenceRoot`. Each batch is an independent tree; the chain orders the roots, so no consistency proofs between batches are needed. No batch is made when there are no leaves.
 
-**Evidence proof.** `{ leaf, leafHash, root, index, size, path: Hash[] }`, where `path` is the RFC 6962 audit path. `size` is at least 1 and `index` is below it. A verifier recomputes the root from the leaf and the path, then confirms the root is on-chain and reads its time.
+**Evidence proof.** `{ leaf, leafHash, root, index, size, path: Hash[] }`, where `path` is the RFC 6962 audit path. `size` is at least 1 and `index` is below it. A verifier recomputes the root from the leaf and the path, then confirms the root is on-chain and reads its time. The root does not commit to the tree size, so `size` is a hint for following the path: a proof establishes that the leaf is in the root, and a verifier MUST NOT present `size` as proven.
 
 **What it establishes.** That the listed files, with those exact contents, existed when the root was recorded. An auditor re-hashes the lab's files and compares. Raw data never leaves the lab.
 

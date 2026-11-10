@@ -6,6 +6,7 @@ export * from "./canonical-json.ts";
 export * from "./errors.ts";
 export * from "./hash.ts";
 export * from "./id26.ts";
+export * from "./merkle.ts";
 export * from "./scalars.ts";
 export * from "./schemas.ts";
 export * from "./utf8.ts";
