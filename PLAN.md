@@ -82,7 +82,7 @@ Companion to [`SPEC.md`](./SPEC.md). The spec says what to build and why. This p
 - [x] **P2.5** Static analysis with Slither. Record every finding as fixed or justified.
 - [x] **P2.6** Deployment script using CREATE2 through the standard deterministic deployer, for the local network, Base Sepolia, Ethereum Sepolia, Base, and Ethereum mainnet. Writes `deployments/<chainId>.json`. Only the local network is deployed to in this phase.
 - [x] **P2.7** `packages/chain`: typed ABI; a reader that queries several endpoints and errors unless they agree; a writer; the `Signer` interface with a local-key implementation; custom-error decoding.
-- [ ] **P2.8** TypeScript tests on the Hardhat network for the whole lifecycle, including: invalidate a signer; confirm its records are void and still listed in every index; re-attest the genuine ones with a new signer and confirm they keep their original `recordedAt`; redo a supersession made in the void window; confirm a record the lab chose not to re-attest stays visible as void. Assert that the contract's effective status always equals `core`'s (P1.7).
+- [x] **P2.8** TypeScript tests on the Hardhat network for the whole lifecycle, including: invalidate a signer; confirm its records are void and still listed in every index; re-attest the genuine ones with a new signer and confirm they keep their original `recordedAt`; redo a supersession made in the void window; confirm a record the lab chose not to re-attest stays visible as void. Assert that the contract's effective status always equals `core`'s (P1.7).
 
 **Done when:** all tests pass; invariants hold across a long run; gas is measured and the spec's figures updated; the contract is about 400 lines or fewer without comments, or the reason it is longer is written down; two fresh local networks produce the same contract address.
 
@@ -289,7 +289,7 @@ Work that is not code and can run alongside the build.
 |---|---|
 | 0 Repository and tooling | Done; CI green on Windows and Linux |
 | 1 Protocol core | Done |
-| 2 Registry contract | In progress |
+| 2 Registry contract | Done |
 | 3 CLI and walking skeleton | Not started |
 | 4 Service | Not started |
 | 5 Public verifier | Not started |
