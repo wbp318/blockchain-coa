@@ -45,3 +45,6 @@ Thumbs.db
 
 # Local-network deployment records are throwaway
 deployments/31337.json
+
+# pnpm demo output
+demo-output/

@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "lib": ["es2024", "dom"],
+    "noEmit": true,
+    "resolveJsonModule": true
+  },
+  "include": ["scripts/**/*.ts"]
+}

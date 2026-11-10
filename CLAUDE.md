@@ -35,7 +35,7 @@ Run from the repository root.
 | `pnpm build` | Build every package (`tsc` for libraries, Vite for the two web apps, Hardhat for contracts) |
 | `pnpm check:licenses` | Fail if any dependency's licence is not allowed by `license-policy.json` |
 | `pnpm dev` | Dev servers (the web apps for now) |
-| `pnpm demo` | The walking skeleton demo. Arrives in Phase 3 (P3.2). |
+| `pnpm demo` | The walking skeleton: a local chain, the registry, a fictional lab, and `coa-verify` through every change of state. Fails if any verdict is unexpected. Output in `demo-output/`. |
 
 One package: `pnpm --filter @vcoa/core test`, or run `pnpm test` inside its directory.
 

@@ -11,16 +11,19 @@
     "test": "pnpm -r --if-present run test",
     "lint": "biome check .",
     "format": "biome check --write .",
-    "typecheck": "pnpm -r --if-present run typecheck",
+    "typecheck": "pnpm -r --if-present run typecheck && tsc -p tsconfig.scripts.json",
     "dev": "pnpm -r --parallel --if-present run dev",
-    "demo": "node scripts/demo.mjs",
+    "demo": "node --conditions=source scripts/demo.ts",
     "check:licenses": "node scripts/check-licenses.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.6",
     "@types/node": "^24.19.2",
+    "@vcoa/chain": "workspace:*",
+    "@vcoa/core": "workspace:*",
     "fast-check": "^4.10.2",
     "typescript": "7.0.2",
+    "viem": "2.57.17",
     "vite": "8.3.7",
     "vitest": "5.1.0"
   }
