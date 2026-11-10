@@ -42,7 +42,8 @@ const newOrg = (db: Database, slug = `lab-${randomUUID().slice(0, 8)}`) =>
     registry: `0x${"11".repeat(20)}`,
     issuerId: 1,
     domain: "example.com",
-    verifyBaseUrl: "https://verify.example.com/",
+    // One organization per verification host (migration 0005).
+    verifyBaseUrl: `https://${slug}.verify.example.com/`,
   });
 
 const newUser = (orgId: string, email: string) => ({

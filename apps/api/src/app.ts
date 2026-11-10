@@ -18,6 +18,8 @@ import { adminRoutes } from "./routes/admin.ts";
 import { authRoutes } from "./routes/auth.ts";
 import { coaRoutes } from "./routes/coas.ts";
 import { intakeRoutes } from "./routes/intakes.ts";
+import { isPublicPath, publicRoutes } from "./routes/public.ts";
+import { settingsRoutes } from "./routes/settings.ts";
 import type { SecretStore } from "./secrets.ts";
 
 export interface AppConfig {
@@ -30,6 +32,15 @@ export interface AppConfig {
   totpIssuer: string;
   /** The largest request body a COA route accepts, file included. */
   maxUploadBytes: number;
+  /** Requests per client per window on the public endpoints (spec 9.2, threat T16). */
+  publicRateLimit: { max: number; windowSeconds: number };
+  /**
+   * Behind a reverse proxy: take the client address from X-Forwarded-For and the host from
+   * X-Forwarded-Host. Off unless a proxy in front sets them, since a client could forge them.
+   */
+  trustProxy: boolean;
+  /** Suggested RPC endpoints by chain id, served by GET /public/v1/config as hints. */
+  rpcHints: Record<number, string[]>;
 }
 
 export const DEFAULT_CONFIG: AppConfig = {
@@ -38,6 +49,9 @@ export const DEFAULT_CONFIG: AppConfig = {
   stepUpSeconds: 300,
   totpIssuer: "Verified COA",
   maxUploadBytes: 50 * 1024 * 1024,
+  publicRateLimit: { max: 120, windowSeconds: 60 },
+  trustProxy: false,
+  rpcHints: {},
 };
 
 export interface AppDeps {
@@ -97,6 +111,9 @@ export function createApp(deps: AppDeps): { app: Hono<Env>; routes: RouteInfo[];
   // Authenticate: an API key (Bearer) or a session cookie.
   app.use("*", async (c, next) => {
     c.set("requestId", randomUUID());
+    c.set("principal", undefined);
+    // Public endpoints take no credentials, so a stale or wrong one cannot break them.
+    if (isPublicPath(c.req.path)) return next();
     let principal: Principal | undefined;
     const auth = c.req.header("authorization");
     if (auth?.startsWith("Bearer ")) {
@@ -185,10 +202,10 @@ export function createApp(deps: AppDeps): { app: Hono<Env>; routes: RouteInfo[];
       }
     }
   };
+  registry.guard = guard;
   const add = registry.add.bind(registry);
   registry.add = (a, info, handler) =>
     add(a, info, async (c, body) => {
-      await guard(c, { stepUp: false, tags: [], ...info } as RouteInfo);
       if (!info.mutating) return handler(c, body);
       // A route that changes state must do it through ctx.mutate, which writes the audit entry.
       const store = { entries: 0 };
@@ -205,6 +222,8 @@ export function createApp(deps: AppDeps): { app: Hono<Env>; routes: RouteInfo[];
   adminRoutes(ctx);
   intakeRoutes(ctx);
   coaRoutes(ctx);
+  settingsRoutes(ctx);
+  publicRoutes(ctx);
 
   return { app, routes: registry.routes, ctx };
 }

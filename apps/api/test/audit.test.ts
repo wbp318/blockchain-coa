@@ -25,6 +25,16 @@ import {
   signedIn,
 } from "./helpers.ts";
 
+const labDetails = {
+  name: "Demo Lab LLC",
+  licenses: [],
+  accreditations: [],
+  registries: [
+    { chainId: 31337, address: `0x${"11".repeat(20)}`, issuerId: 1, role: "records", fromBlock: 0 },
+  ],
+  contact: { email: "qa@demolab.example" },
+};
+
 const routeKey = (r: Pick<RouteInfo, "method" | "path">) => `${r.method.toUpperCase()} ${r.path}`;
 
 const newUser = (env: Env, email: string) =>
@@ -210,6 +220,19 @@ describe("every state change writes an audit entry", () => {
     "POST /api/v1/coas/:coaId/revoke": async (env) => {
       const { ap, coaId } = await coaFlow(env, "approved", "revoke");
       return () => ap.post(`/api/v1/coas/${coaId}/revoke`, { reasonCode: 1, reason: "test" });
+    },
+    "POST /api/v1/coas/:coaId/unpublish": async (env) => {
+      const { ap, coaId } = await coaFlow(env, "approved", "unpublish");
+      return () => ap.post(`/api/v1/coas/${coaId}/unpublish`, { reason: "test" });
+    },
+    "PUT /api/v1/settings/issuer-metadata": async (env) => {
+      const admin = await signedIn(env, "admin-meta@lab.example", ["admin"]);
+      return () => admin.req("PUT", "/api/v1/settings/issuer-metadata", labDetails);
+    },
+    "POST /api/v1/settings/issuer-metadata/activate": async (env) => {
+      const admin = await signedIn(env, "admin-activate@lab.example", ["admin"]);
+      await admin.req("PUT", "/api/v1/settings/issuer-metadata", labDetails);
+      return () => admin.post("/api/v1/settings/issuer-metadata/activate");
     },
   };
 

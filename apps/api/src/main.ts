@@ -24,7 +24,10 @@ const { app } = createApp({
   db,
   storage,
   secrets,
-  config: { secureCookies: env["INSECURE_COOKIES"] !== "1" },
+  config: {
+    secureCookies: env["INSECURE_COOKIES"] !== "1",
+    trustProxy: env["TRUST_PROXY"] === "1",
+  },
 });
 const port = Number(env["PORT"] ?? 8787);
 serve({ fetch: app.fetch, port });

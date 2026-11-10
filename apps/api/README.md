@@ -84,6 +84,7 @@ States: `reserved → draft → submitted → approved → recorded`, then perha
 | `POST /coas/{coaId}/approve` | approver, fresh second factor; an API key only with automatic publishing | Builds the final record with a fresh nonce, resolves its batch reference, hashes it, and queues it, in one transaction. A COA with no intake needs `noIntakeReason` (`legacy`, `intake-not-recorded`, `other`). |
 | `POST /coas/{coaId}/supersede` | approver, fresh second factor | A new draft pre-filled from the record, with `{reasonCode, reason, authorization?}`. One open successor at a time. On approval it carries `revision` + 1 and `supersedes`, and the old COA becomes `superseded`. |
 | `POST /coas/{coaId}/revoke` | approver, fresh second factor | A revocation notice and a queued `revoke`. A superseded COA cannot be revoked (the registry refuses it); revoke its successor. |
+| `POST /coas/{coaId}/unpublish` | approver, fresh second factor | `{reason}`. The file and bundle stop being served and the public endpoints answer `410`; the on-chain record remains (9.8). |
 | `GET /coas`, `GET /coas/{coaId}` | read | List (filters `state`, `intakeId`, `labSampleId`) and read; a draft carries its findings |
 | `GET /coas/{coaId}/file`, `qr.svg`, `qr.png`, `bundle` | read | The exact file; QR artwork (the link in uppercase, QR alphanumeric mode); the proof bundle (6.6) once approved |
 
@@ -99,8 +100,39 @@ submitted:
   file already on another issued COA (error: the registry refuses it, 7.4);
 - `consistency`: arithmetic checks on the results (6.7), for information.
 
-The bundle needs the organization's published issuer metadata document (6.5); until P4.7 adds the
-endpoint that publishes it, the bundle call answers `409`.
+The bundle needs the organization's active issuer metadata document (6.5); until there is one, the
+bundle call answers `409`.
+
+## Issuer metadata
+
+`PUT /api/v1/settings/issuer-metadata` (admin, fresh second factor) takes the lab's details (`name`,
+`displayName`, `licenses`, `accreditations`, `registries`, `contact`) and builds the document around
+them: `domain` and `verifyBaseUrl` from the organization, every VRF key, the disclosure policy, and
+the time. `registries` must list the organization's own registry. The answer is the document, its
+`metadataHash`, its `metadataURI`, and the `setIssuerMetadata` call for the issuer admin to send from
+their own wallet; the service never holds that key. After sending it, the admin calls `POST
+/api/v1/settings/issuer-metadata/activate`, and from then on that document is the one served and put
+in bundles. `GET /api/v1/settings/issuer-metadata` shows the active and prepared documents with their
+hashes.
+
+## Public endpoints
+
+Under `/public/v1` on the verification host (spec 9.2), found by the request's host: one organization
+per host, enforced by a unique index; a proxy in front strips any base path of `verifyBaseUrl`. No
+authentication (any credentials sent are ignored), `Access-Control-Allow-Origin: *`,
+`X-Robots-Tag: noindex`, and a per-client limit (`publicRateLimit`, default 120 a minute; `429` with
+`Retry-After`). Set `TRUST_PROXY=1` only behind a proxy that sets `X-Forwarded-For` and
+`X-Forwarded-Host`.
+
+| Path | Returns |
+|---|---|
+| `GET /coas/{coaId}` | The proof bundle, `Cache-Control: private`. Without `anchor` until recorded, so the verifier shows `PENDING`. `404` if unknown or not issued, `410` if unpublished. |
+| `GET /coas/{coaId}/file` | The exact file bytes |
+| `GET /coas/by-record/{recordHash}`, `GET /coas/by-file/{sha256}` | The bundle for a record hash or a file hash (the newest issued COA with that file) |
+| `GET /issuer`, and `/.well-known/coa-issuer.json` | The active issuer metadata document |
+| `GET /config` | Chain, registry, `issuerId`, and suggested RPC endpoints (`rpcHints`), as hints |
+
+Seal documents (`/seals`) come with the seal job in Phase 8.
 
 ## Audit log
 

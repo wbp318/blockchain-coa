@@ -156,6 +156,7 @@ async function view(tx: Tx, org: OrgContext, row: CoaRow) {
     submittedAt: row.submittedAt,
     approvedBy: row.approvedBy,
     approvedAt: row.approvedAt,
+    unpublishedAt: row.unpublishedAt,
     createdBy: row.createdBy,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -840,6 +841,49 @@ export function coaRoutes(ctx: Ctx): void {
             data: { reasonCode: body.reasonCode, reason: body.reason, reasonHash },
           });
           return view(tx, org, updated);
+        },
+        actorOf(p),
+      );
+      return c.json(result);
+    },
+  );
+
+  registry.add(
+    app,
+    {
+      method: "post",
+      path: "/api/v1/coas/:coaId/unpublish",
+      summary:
+        "Stop serving an issued COA's file and bundle (the public endpoint answers 410); the on-chain record remains",
+      access: "coa:publish",
+      stepUp: true,
+      mutating: true,
+      tags: ["coas"],
+      body: z.strictObject({ reason: z.string().min(1) }),
+    },
+    async (c, body) => {
+      const p = ctx.principal(c);
+      const coaId = coaIdParam(c);
+      const at = now();
+      const result = await ctx.mutate(
+        p.orgId,
+        async (tx, audit) => {
+          const row = await findCoa(tx, coaId, true);
+          if (row.unpublishedAt !== null) throw new Problem(409, "Conflict", "already unpublished");
+          if (![...ISSUED, "revoked"].includes(row.state)) {
+            throw new Problem(409, "Conflict", `this COA is ${row.state}, so nothing is published`);
+          }
+          const [updated] = (await tx
+            .update(coas)
+            .set({ unpublishedAt: at, updatedAt: at })
+            .where(eq(coas.coaId, coaId))
+            .returning()) as [CoaRow];
+          await audit({
+            action: "coa.unpublish",
+            subject: `coa:${coaId}`,
+            data: { reason: body.reason },
+          });
+          return view(tx, await orgContext(tx, p.orgId), updated);
         },
         actorOf(p),
       );

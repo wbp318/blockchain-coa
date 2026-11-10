@@ -181,6 +181,13 @@ describe("roles, step-up, API keys", () => {
     expect((await lims.get("/api/v1/auth/me")).status).toBe(401);
   });
 
+  test("access is checked before the body is read", async () => {
+    const env = await makeEnv();
+    const rx = await signedIn(env, "rx@lab.example", ["receiver"]);
+    expect((await new Client(env).post("/api/v1/users", { nonsense: true })).status).toBe(401);
+    expect((await rx.post("/api/v1/users", { nonsense: true })).status).toBe(403);
+  });
+
   test("bad request bodies are problem details listing the issues", async () => {
     const env = await makeEnv();
     const admin = await signedIn(env, "admin@lab.example", ["admin"]);

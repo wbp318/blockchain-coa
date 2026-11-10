@@ -1,0 +1,210 @@
+// Public endpoints (spec 9.2) at <verifyBaseUrl>/public/v1 on the verification host: no
+// authentication, rate-limited, Access-Control-Allow-Origin: *. A bundle can carry names as
+// printed on the COA, so COA responses are Cache-Control: private and reachable only by whoever
+// holds the link, the record hash, or the file; and none of it is for search engines (T16).
+import { getConnInfo } from "@hono/node-server/conninfo";
+import { HASH_RE, normalizeId26 } from "@vcoa/core";
+import { coas, organizations, type Tx } from "@vcoa/db";
+import { and, desc, eq, inArray, type SQL, sql } from "drizzle-orm";
+import type { Context } from "hono";
+import { cors } from "hono/cors";
+import type { Ctx } from "../app.ts";
+import { coaBundle } from "../coas/bundle.ts";
+import { type Env, Problem, problemResponse } from "../http.ts";
+import { publishedIssuerMetadata } from "../issuer.ts";
+import { RateLimiter } from "../rate-limit.ts";
+
+export const isPublicPath = (path: string): boolean =>
+  path.startsWith("/public/") || path.startsWith("/.well-known/");
+
+/** States whose bundle is served: issued, including superseded and revoked (6.6). */
+const SERVED = ["approved", "recorded", "superseded", "revoked"];
+
+const PRIVATE = { "cache-control": "private" };
+const SHARED = { "cache-control": "public, max-age=300" };
+
+type Org = typeof organizations.$inferSelect;
+
+export function publicRoutes(ctx: Ctx): void {
+  const { app, registry, db, config, now, storage } = ctx;
+  const limiter = new RateLimiter(
+    config.publicRateLimit.max,
+    config.publicRateLimit.windowSeconds,
+    now,
+  );
+
+  const first = (v: string | undefined) => v?.split(",")[0]?.trim() || undefined;
+
+  const clientKey = (c: Context<Env>): string => {
+    const forwarded = config.trustProxy ? first(c.req.header("x-forwarded-for")) : undefined;
+    if (forwarded) return forwarded;
+    try {
+      return getConnInfo(c).remote.address ?? "unknown";
+    } catch {
+      return "unknown"; // not behind the Node server, as in tests
+    }
+  };
+
+  for (const path of ["/public/*", "/.well-known/*"]) {
+    app.use(path, cors({ origin: "*", allowMethods: ["GET", "HEAD", "OPTIONS"], maxAge: 86400 }));
+    app.use(path, async (c, next) => {
+      if (c.req.method !== "OPTIONS") {
+        const wait = limiter.hit(clientKey(c));
+        if (wait !== undefined) {
+          const res = problemResponse(
+            c,
+            new Problem(429, "Too many requests", `try again in ${wait} s`),
+          );
+          res.headers.set("retry-after", String(wait));
+          res.headers.set("x-robots-tag", "noindex");
+          return res;
+        }
+      }
+      await next();
+      c.res.headers.set("x-robots-tag", "noindex");
+    });
+  }
+
+  /** The organization this verification host serves (one per host in version 1). */
+  const orgFor = async (c: Context<Env>): Promise<Org> => {
+    const host = (
+      (config.trustProxy ? first(c.req.header("x-forwarded-host")) : undefined) ??
+      c.req.header("host") ??
+      new URL(c.req.url).host
+    ).toLowerCase();
+    const [org] = await db.asSystem((tx) =>
+      tx
+        .select()
+        .from(organizations)
+        .where(sql`verify_host(${organizations.verifyBaseUrl}) = ${host}`),
+    );
+    if (org === undefined)
+      throw new Problem(404, "Not found", "no issuer is served from this host");
+    return org;
+  };
+
+  /** The newest served COA matching `where`; 404 if none, 410 if the lab unpublished it. */
+  const servedCoa = async (tx: Tx, where: SQL) => {
+    const [row] = await tx
+      .select()
+      .from(coas)
+      .where(and(where, inArray(coas.state, SERVED)))
+      .orderBy(desc(coas.approvedAt))
+      .limit(1);
+    if (row === undefined) throw new Problem(404, "Not found", "no such COA");
+    if (row.unpublishedAt !== null) {
+      throw new Problem(410, "Gone", "the lab has unpublished this COA");
+    }
+    return row;
+  };
+
+  const coaIdWhere = (c: Context<Env>) => {
+    const id = normalizeId26(c.req.param("coaId") ?? "");
+    if (id === undefined) throw new Problem(404, "Not found", "no such COA");
+    return eq(coas.coaId, id);
+  };
+
+  const hashParam = (c: Context<Env>, name: string) => {
+    const h = (c.req.param(name) ?? "").toLowerCase();
+    if (!HASH_RE.test(h)) throw new Problem(400, "Bad request", `${name} is 64 hex digits`);
+    return h;
+  };
+
+  const bundleBy = (summary: string, path: string, where: (c: Context<Env>) => SQL) =>
+    registry.add(
+      app,
+      { method: "get", path, summary, access: "public", mutating: false, tags: ["public"] },
+      async (c) => {
+        const org = await orgFor(c);
+        const bundle = await db.withOrg(org.id, async (tx) =>
+          coaBundle(tx, ctx.secrets, org.id, await servedCoa(tx, where(c))),
+        );
+        return c.json(bundle, 200, PRIVATE);
+      },
+    );
+
+  bundleBy("The proof bundle for a verification link", "/public/v1/coas/:coaId", coaIdWhere);
+  bundleBy(
+    "The bundle for a record hash; how a verifier opens the successor of a superseded COA",
+    "/public/v1/coas/by-record/:recordHash",
+    (c) => eq(coas.recordHash, hashParam(c, "recordHash")),
+  );
+  bundleBy(
+    "The bundle for a file's SHA-256, for someone who holds the file",
+    "/public/v1/coas/by-file/:sha256",
+    (c) => eq(coas.fileSha256, hashParam(c, "sha256")),
+  );
+
+  registry.add(
+    app,
+    {
+      method: "get",
+      path: "/public/v1/coas/:coaId/file",
+      summary: "The exact file bytes of a COA",
+      access: "public",
+      mutating: false,
+      tags: ["public"],
+    },
+    async (c) => {
+      const org = await orgFor(c);
+      const row = await db.withOrg(org.id, (tx) => servedCoa(tx, coaIdWhere(c)));
+      const bytes = row.fileKey === null ? undefined : await storage.get(row.fileKey);
+      if (bytes === undefined) throw new Error(`stored file for COA ${row.coaId} is missing`);
+      return c.body(bytes as Uint8Array<ArrayBuffer>, 200, {
+        ...PRIVATE,
+        "content-type": "application/pdf",
+      });
+    },
+  );
+
+  for (const path of ["/public/v1/issuer", "/.well-known/coa-issuer.json"]) {
+    registry.add(
+      app,
+      {
+        method: "get",
+        path,
+        summary: "The issuer metadata document (spec 6.5)",
+        access: "public",
+        mutating: false,
+        tags: ["public"],
+      },
+      async (c) => {
+        const org = await orgFor(c);
+        let doc: unknown;
+        try {
+          doc = publishedIssuerMetadata(org.settings);
+        } catch (e) {
+          if (e instanceof Problem)
+            throw new Problem(404, "Not found", "no issuer metadata is published");
+          throw e;
+        }
+        return c.json(doc, 200, SHARED);
+      },
+    );
+  }
+
+  registry.add(
+    app,
+    {
+      method: "get",
+      path: "/public/v1/config",
+      summary: "Chain, registry, issuerId, and suggested RPC endpoints, as hints",
+      access: "public",
+      mutating: false,
+      tags: ["public"],
+    },
+    async (c) => {
+      const org = await orgFor(c);
+      return c.json(
+        {
+          chainId: org.chainId,
+          registry: org.registry,
+          issuerId: org.issuerId,
+          rpc: config.rpcHints[org.chainId] ?? [],
+        },
+        200,
+        SHARED,
+      );
+    },
+  );
+}

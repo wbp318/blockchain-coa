@@ -10,7 +10,7 @@ export type Perm = "intake:write" | "coa:write" | "coa:publish" | "admin" | "rea
 export type Access = "public" | "pending-session" | Perm;
 
 export interface RouteInfo {
-  method: "get" | "post" | "patch" | "delete";
+  method: "get" | "post" | "put" | "patch" | "delete";
   path: string;
   summary: string;
   access: Access;
@@ -56,6 +56,9 @@ export function problemResponse(c: Context, p: Problem): Response {
 
 export class Registry {
   readonly routes: RouteInfo[] = [];
+  /** Authentication and authorization; runs before the body is read, so a caller without
+   * access learns nothing from validation errors. */
+  guard: (c: Context<Env>, info: RouteInfo) => Promise<void> = async () => {};
 
   add<B>(
     app: Hono<Env>,
@@ -69,6 +72,7 @@ export class Registry {
     const full: RouteInfo = { stepUp: false, tags: [], ...info } as RouteInfo;
     this.routes.push(full);
     app.on(info.method.toUpperCase(), info.path, async (c) => {
+      await this.guard(c as Context<Env>, full);
       let body = undefined as B;
       if (info.body !== undefined) {
         let raw: unknown;
