@@ -287,7 +287,7 @@ Work that is not code and can run alongside the build.
 
 | Phase | State |
 |---|---|
-| 0 Repository and tooling | Not started |
+| 0 Repository and tooling | Done locally; CI not yet run on GitHub (needs the private repository, P0.6) |
 | 1 Protocol core | Not started |
 | 2 Registry contract | Not started |
 | 3 CLI and walking skeleton | Not started |
