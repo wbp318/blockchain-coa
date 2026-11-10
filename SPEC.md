@@ -252,8 +252,11 @@ This section defines the data formats and the verification algorithm. It is writ
 - No floating-point numbers and no `null`. An absent value is an omitted member.
 - Strings are Unicode in NFC with no unpaired surrogates.
 - Member names match `^[a-z][A-Za-z0-9]*$`.
+- Arrays and objects nest at most 64 levels deep; a top-level array or object is level 1.
 
-A producer MUST reject input outside the profile rather than coerce it, and MUST NOT emit duplicate member names. With this profile, canonical form is: members sorted by name, no insignificant whitespace, strings escaped per RFC 8785 section 3.2.2.2, UTF-8 encoded.
+A producer MUST reject input outside the profile rather than coerce it, and MUST NOT emit duplicate member names.
+
+**Reading JSON text.** A verifier parsing a record, bundle, or metadata document from text MUST reject, in addition to anything outside the profile: invalid UTF-8; a byte order mark; duplicate member names in any object; and any number written with a fraction or an exponent, such as `1.0` or `1e2`, even when its value is an integer. Common JSON parsers keep the last of duplicate members and differ on whether `1.0` is an integer, so without these rules two conforming verifiers could disagree about the same bytes. The test vectors include a case for each. With this profile, canonical form is: members sorted by name, no insignificant whitespace, strings escaped per RFC 8785 section 3.2.2.2, UTF-8 encoded.
 
 A hash is always computed over the canonical form of the parsed value, so two texts that parse to the same value have the same hash. A verifier MUST check the profile on the parsed value, including that every number is an integer in range and every string is in NFC, and MUST reject a record that fails.
 

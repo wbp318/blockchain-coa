@@ -76,8 +76,8 @@ describe("Id26", () => {
     ["hyphen", "3N8KQ2T7-WXYZ0123456789ABC"],
     ["space", " 3N8KQ2T7VWXYZ0123456789AB"],
     ["empty", ""],
-    ["dotless i (uppercases to I)", "3N8KQ2T7VWXYZ0ı23456789ABC"],
-    ["long s (uppercases to S)", "3N8KQ2T7VWXYZ0123456789ABſ"],
+    ["dotless i (uppercases to I)", "3N8KQ2T7VWXYZ0\u013123456789ABC"],
+    ["long s (uppercases to S)", "3N8KQ2T7VWXYZ0123456789AB\u017f"],
   ])("normalize rejects %s", (_, v) => {
     expect(normalizeId26(v)).toBeUndefined();
     expect(() => parseId26(v)).toThrow(ProtocolError);
