@@ -1,6 +1,14 @@
-import { PROTOCOL_VERSION } from "@vcoa/core";
-
-/** Health response body. Replaced by the Hono app in Phase 4. */
-export function health(): { ok: true; protocol: number } {
-  return { ok: true, protocol: PROTOCOL_VERSION };
-}
+export {
+  type AppConfig,
+  type AppDeps,
+  CSRF_HEADER,
+  type Ctx,
+  createApp,
+  DEFAULT_CONFIG,
+} from "./app.ts";
+export { type AuditEntry, appendAudit, entryHash, GENESIS, verifyAuditChain } from "./audit.ts";
+export { hashPassword, verifyPassword } from "./auth/password.ts";
+export { type Principal, ROLE_PERMS, SESSION_COOKIE } from "./auth/principal.ts";
+export { base32Decode, base32Encode, hotp, totpAt, verifyTotp } from "./auth/totp.ts";
+export { Problem, type RouteInfo } from "./http.ts";
+export { createUser } from "./users.ts";

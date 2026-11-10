@@ -1,0 +1,245 @@
+// The audit log (plan P4.4): hash-chained, append-only, and written by every state change.
+import { auditLog, users } from "@vcoa/db";
+import { asc } from "drizzle-orm";
+import { describe, expect, test, vi } from "vitest";
+import {
+  type AuditEntry,
+  appendAudit,
+  base32Decode,
+  createUser,
+  entryHash,
+  GENESIS,
+  type RouteInfo,
+  totpAt,
+  verifyAuditChain,
+} from "../src/index.ts";
+import { Client, type Env, makeEnv, PASSWORD, type Res, signedIn } from "./helpers.ts";
+
+const routeKey = (r: Pick<RouteInfo, "method" | "path">) => `${r.method.toUpperCase()} ${r.path}`;
+
+const newUser = (env: Env, email: string) =>
+  createUser(
+    env.db,
+    env.orgId,
+    { email, name: email, password: PASSWORD, roles: ["auditor"] },
+    "operator",
+    env.clock.now(),
+  );
+
+/** A user who has given their password but no second factor yet. */
+async function passwordOnly(env: Env, email: string): Promise<Client> {
+  await newUser(env, email);
+  const c = new Client(env);
+  await c.post("/api/v1/auth/login", { organization: env.slug, email, password: PASSWORD });
+  return c;
+}
+
+const entries = async (env: Awaited<ReturnType<typeof makeEnv>>): Promise<AuditEntry[]> =>
+  (
+    await env.db.withOrg(env.orgId, (tx) => tx.select().from(auditLog).orderBy(asc(auditLog.seq)))
+  ).map(({ orgId: _o, ...e }) => e as AuditEntry);
+
+describe("the hash chain", () => {
+  test("each entry's hash is SHA-256 of its canonical form, linked to the one before", async () => {
+    const env = await makeEnv();
+    await signedIn(env, "a@lab.example", ["admin"]);
+    const log = await entries(env);
+    expect(log.map((e) => e.action)).toEqual([
+      "user.create",
+      "auth.login",
+      "auth.totp.enrol",
+      "auth.second-factor",
+    ]);
+    expect(log[0]?.prevHash).toBe(GENESIS);
+    expect(log.map((e) => e.seq)).toEqual([1, 2, 3, 4]);
+    for (const e of log) expect(e.hash).toBe(entryHash(e));
+    expect(verifyAuditChain(log)).toEqual({ ok: true });
+  });
+
+  test("changing, removing, or reordering an entry is detected", async () => {
+    const env = await makeEnv();
+    await signedIn(env, "a@lab.example", ["admin"]);
+    const log = await entries(env);
+    const edited = log.map((e, i) => (i === 1 ? { ...e, actor: "user:someone-else" } : e));
+    expect(verifyAuditChain(edited)).toMatchObject({ ok: false, seq: 2 });
+    expect(verifyAuditChain([log[0], log[2], log[3]] as AuditEntry[])).toMatchObject({ ok: false });
+    const rehashed = edited.map((e, i) => (i === 1 ? { ...e, hash: entryHash(e) } : e));
+    expect(verifyAuditChain(rehashed)).toMatchObject({
+      ok: false,
+      seq: 3,
+      reason: "previous hash does not match",
+    });
+  });
+
+  test("concurrent appends never fork the chain", async () => {
+    const env = await makeEnv();
+    await Promise.all(
+      Array.from({ length: 20 }, (_, i) =>
+        env.db.withOrg(env.orgId, (tx) =>
+          appendAudit(
+            tx,
+            env.orgId,
+            { actor: "test", action: "test", subject: `n:${i}` },
+            env.clock.now(),
+          ),
+        ),
+      ),
+    );
+    const log = await entries(env);
+    expect(log.map((e) => e.seq)).toEqual(Array.from({ length: 20 }, (_, i) => i + 1));
+    expect(verifyAuditChain(log)).toEqual({ ok: true });
+  });
+
+  test("the API serves the log with its chain check", async () => {
+    const env = await makeEnv();
+    const a = await signedIn(env, "a@lab.example", ["admin", "auditor"]);
+    const r = await a.get("/api/v1/audit");
+    expect(r.json.chain).toEqual({ ok: true });
+    expect(r.json.entries.length).toBeGreaterThanOrEqual(4);
+  });
+});
+
+describe("every state change writes an audit entry", () => {
+  test("every non-GET route is registered as mutating, and every mutating route as non-GET", async () => {
+    const env = await makeEnv();
+    const registered = new Map(env.routes.map((r) => [routeKey(r), r]));
+    const honoRoutes = env.app.routes.filter((r) => r.method !== "ALL");
+    for (const r of honoRoutes) {
+      const info = registered.get(`${r.method} ${r.path}`);
+      expect(info, `${r.method} ${r.path} is not in the registry`).toBeDefined();
+      expect(info?.mutating, `${r.method} ${r.path}`).toBe(r.method !== "GET");
+    }
+  });
+
+  // One successful call per mutating route. A new mutating route fails this test until it has
+  // an example here, and the example fails if the call adds nothing to the audit log.
+  const EXAMPLES: Record<string, (env: Env) => Promise<() => Promise<Res>>> = {
+    "POST /api/v1/auth/login": async (env) => {
+      await newUser(env, "login@lab.example");
+      const c = new Client(env);
+      return () =>
+        c.post("/api/v1/auth/login", {
+          organization: env.slug,
+          email: "login@lab.example",
+          password: PASSWORD,
+        });
+    },
+    "POST /api/v1/auth/totp/enrol": async (env) => {
+      const c = await passwordOnly(env, "enrol@lab.example");
+      return () => c.post("/api/v1/auth/totp/enrol");
+    },
+    "POST /api/v1/auth/second-factor": async (env) => {
+      const c = await passwordOnly(env, "second@lab.example");
+      const { secret } = (await c.post("/api/v1/auth/totp/enrol")).json;
+      env.clock.advance(30);
+      return () =>
+        c.post("/api/v1/auth/second-factor", {
+          code: totpAt(base32Decode(secret), env.clock.now().getTime() / 1000),
+        });
+    },
+    "POST /api/v1/auth/logout": async (env) => {
+      const c = await signedIn(env, "logout@lab.example", ["auditor"]);
+      return () => c.post("/api/v1/auth/logout");
+    },
+    "POST /api/v1/users": async (env) => {
+      const admin = await signedIn(env, "admin-users@lab.example", ["admin"]);
+      return () =>
+        admin.post("/api/v1/users", {
+          email: "made@lab.example",
+          name: "Made",
+          password: PASSWORD,
+          roles: ["receiver"],
+        });
+    },
+    "POST /api/v1/api-keys": async (env) => {
+      const admin = await signedIn(env, "admin-keys@lab.example", ["admin"]);
+      return () => admin.post("/api/v1/api-keys", { name: "LIMS", scopes: ["read"] });
+    },
+    "DELETE /api/v1/api-keys/:id": async (env) => {
+      const admin = await signedIn(env, "admin-revoke@lab.example", ["admin"]);
+      const { id } = (await admin.post("/api/v1/api-keys", { name: "LIMS", scopes: ["read"] }))
+        .json;
+      return () => admin.del(`/api/v1/api-keys/${id}`);
+    },
+  };
+
+  test("every mutating route, called successfully, appends to the audit log", async () => {
+    const env = await makeEnv();
+    const mutating = env.routes.filter((r) => r.mutating).map(routeKey);
+    expect(
+      mutating.filter((k) => !(k in EXAMPLES)),
+      "mutating routes with no example",
+    ).toEqual([]);
+    expect(
+      Object.keys(EXAMPLES).filter((k) => !mutating.includes(k)),
+      "examples with no route",
+    ).toEqual([]);
+    for (const key of mutating) {
+      const call = await (EXAMPLES[key] as (env: Env) => Promise<() => Promise<Res>>)(env);
+      const before = (await entries(env)).length;
+      const res = await call();
+      expect(res.status, `${key}: ${JSON.stringify(res.json)}`).toBeLessThan(300);
+      expect((await entries(env)).length, key).toBeGreaterThan(before);
+    }
+    expect(verifyAuditChain(await entries(env))).toEqual({ ok: true });
+  });
+
+  test("a mutating route that changes state without an audit entry is a 500", async () => {
+    const env = await makeEnv();
+    // Registered before the first request, while Hono still accepts routes.
+    env.ctx.registry.add(
+      env.app,
+      {
+        method: "post",
+        path: "/api/v1/test/unaudited",
+        summary: "test",
+        access: "admin",
+        mutating: true,
+      },
+      async (c) => {
+        await env.db.withOrg(env.orgId, (tx) => tx.update(users).set({ name: "changed" }));
+        return c.json({ ok: true });
+      },
+    );
+    const admin = await signedIn(env, "a@lab.example", ["admin"]);
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const r = await admin.post("/api/v1/test/unaudited");
+    expect(r.status).toBe(500);
+    expect(String(logged.mock.calls[0]?.[0])).toMatch(/succeeded without an audit entry/);
+    logged.mockRestore();
+  });
+
+  test("a state change that writes no audit entry fails and rolls back", async () => {
+    const env = await makeEnv();
+    await expect(
+      env.ctx.mutate(env.orgId, async (tx) => {
+        await tx.insert(auditLog).values({
+          orgId: env.orgId,
+          seq: 99,
+          at: "x",
+          actor: "x",
+          action: "x",
+          subject: "x",
+          data: {},
+          prevHash: GENESIS,
+          hash: GENESIS,
+        });
+      }),
+    ).rejects.toThrow(/wrote no audit entry/);
+    expect((await entries(env)).length).toBe(0);
+  });
+
+  test("a failed sign-in is recorded", async () => {
+    const env = await makeEnv();
+    await signedIn(env, "a@lab.example", ["admin"]);
+    await new Client(env).post("/api/v1/auth/login", {
+      organization: env.slug,
+      email: "a@lab.example",
+      password: `${PASSWORD}x`,
+    });
+    expect((await entries(env)).at(-1)).toMatchObject({
+      action: "auth.login.failed",
+      subject: "email:a@lab.example",
+    });
+  });
+});

@@ -34,6 +34,8 @@ export const users = pgTable("users", {
   name: text("name").notNull(),
   passwordHash: text("password_hash").notNull(),
   totpSecret: text("totp_secret"),
+  totpConfirmedAt: ts("totp_confirmed_at"),
+  totpLastStep: bigint("totp_last_step", { mode: "number" }),
   disabledAt: ts("disabled_at"),
   createdAt: ts("created_at").notNull(),
 });
