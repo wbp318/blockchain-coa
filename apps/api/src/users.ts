@@ -1,7 +1,6 @@
 // Creating a user outside a request: the operator's first admin for an organization.
 import { randomUUID } from "node:crypto";
-import { type Database, memberships, users } from "@vcoa/db";
-import { appendAudit } from "./audit.ts";
+import { appendAudit, type Database, memberships, users } from "@vcoa/db";
 import { hashPassword } from "./auth/password.ts";
 import type { Role } from "./auth/principal.ts";
 

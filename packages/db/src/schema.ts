@@ -2,6 +2,7 @@
 // that every column here exists in the migrated database with the same name.
 import {
   bigint,
+  boolean,
   integer,
   jsonb,
   pgTable,
@@ -112,6 +113,7 @@ export const batches = pgTable(
     sigma: text("sigma").notNull(),
     batchRef: text("batch_ref").notNull(),
     firstSeen: ts("first_seen").notNull(),
+    onChain: boolean("on_chain").notNull(),
   },
   (t) => [primaryKey({ columns: [t.orgId, t.scheme, t.jurisdiction, t.normalizedId, t.keyId] })],
 );
@@ -127,6 +129,7 @@ export const intakes = pgTable(
     purpose: text("purpose").notNull(),
     receivedAt: ts("received_at").notNull(),
     state: text("state").notNull(),
+    revocation: jsonb("revocation"),
     createdBy: text("created_by").notNull(),
     createdAt: ts("created_at").notNull(),
   },

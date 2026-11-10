@@ -136,6 +136,52 @@ function get(v: unknown, path: string): unknown {
   return cur;
 }
 
+type Report = (path: string, message: string, setting: string) => void;
+
+/** The profile's tracking rules: whether a key is required, which schemes, and a valid id. */
+function checkTracking(
+  profile: JurisdictionProfile,
+  draft: unknown,
+  missingReported: boolean,
+  error: Report,
+): void {
+  const tracking = get(draft, "sample.tracking") as { scheme?: string; id?: string } | undefined;
+  if (tracking === undefined) {
+    if (profile.trackingSchemes.required && !missingReported) {
+      error("sample.tracking", "a tracking key is required", "trackingSchemes");
+    }
+    return;
+  }
+  const scheme = tracking.scheme as (typeof TRACKING_SCHEMES)[number];
+  if (!profile.trackingSchemes.offered.includes(scheme)) {
+    error(
+      "sample.tracking.scheme",
+      `use ${profile.trackingSchemes.offered.join(" or ")}`,
+      "trackingSchemes",
+    );
+    return;
+  }
+  try {
+    normalizeTrackingId(scheme, tracking.id ?? "");
+  } catch (e) {
+    if (!(e instanceof ProtocolError)) throw e;
+    error("sample.tracking.id", e.message, "trackingSchemes");
+  }
+}
+
+/**
+ * Check an intake draft against a profile. Only the tracking rules apply: the profile's other
+ * settings describe what a COA must say. This does not replace the 6.2 schema check.
+ */
+export function validateIntakeDraft(profile: JurisdictionProfile, draft: unknown): DraftValidation {
+  const errors: DraftIssue[] = [];
+  const c = profile.citations["trackingSchemes"];
+  checkTracking(profile, draft, false, (path, message) =>
+    errors.push({ path, message, severity: "error", ...(c === undefined ? {} : { citation: c }) }),
+  );
+  return { errors, warnings: [] };
+}
+
 /**
  * Check a COA draft against a profile. Errors are what the profile requires; warnings are what
  * it asks for. The draft may be incomplete; this does not replace the 6.2 schema check.
@@ -166,28 +212,7 @@ export function validateDraft(profile: JurisdictionProfile, draft: unknown): Dra
       error(path, "required by the jurisdiction profile", "requiredFields");
   }
 
-  const tracking = get(draft, "sample.tracking") as { scheme?: string; id?: string } | undefined;
-  if (tracking === undefined) {
-    if (profile.trackingSchemes.required && !profile.requiredFields.includes("sample.tracking")) {
-      error("sample.tracking", "a tracking key is required", "trackingSchemes");
-    }
-  } else {
-    const scheme = tracking.scheme as (typeof TRACKING_SCHEMES)[number];
-    if (!profile.trackingSchemes.offered.includes(scheme)) {
-      error(
-        "sample.tracking.scheme",
-        `use ${profile.trackingSchemes.offered.join(" or ")}`,
-        "trackingSchemes",
-      );
-    } else {
-      try {
-        normalizeTrackingId(scheme, tracking.id ?? "");
-      } catch (e) {
-        if (!(e instanceof ProtocolError)) throw e;
-        error("sample.tracking.id", e.message, "trackingSchemes");
-      }
-    }
-  }
+  checkTracking(profile, draft, profile.requiredFields.includes("sample.tracking"), error);
 
   if (profile.requiredParty !== undefined) {
     const { roles, withAddress } = profile.requiredParty;

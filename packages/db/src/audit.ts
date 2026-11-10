@@ -3,8 +3,9 @@
 // The first entry's prevHash is 64 zeros. Appends are serialized per organization with a
 // transaction-scoped advisory lock, so concurrent requests cannot fork the chain.
 import { type JsonObject, recordHash, timestampFromSeconds } from "@vcoa/core";
-import { auditLog, type Tx } from "@vcoa/db";
-import { desc, sql } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
+import type { Tx } from "./database.ts";
+import { auditLog } from "./schema.ts";
 
 export const GENESIS = "0".repeat(64);
 
@@ -49,6 +50,9 @@ export async function appendAudit(
   const [head] = await tx
     .select({ seq: auditLog.seq, hash: auditLog.hash })
     .from(auditLog)
+    // Explicit, not left to row-level security: an operator task runs as the owner, which RLS
+    // does not filter.
+    .where(eq(auditLog.orgId, orgId))
     .orderBy(desc(auditLog.seq))
     .limit(1);
   const base = {

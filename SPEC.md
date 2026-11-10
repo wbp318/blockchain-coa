@@ -1204,7 +1204,7 @@ citations                    the rules each setting comes from
 notes                        where the profile's reading of the rules is not settled
 ```
 
-A profile's checks (`validateDraft` in `core`) give errors for what it requires and warnings for what it asks for. A report whose `report.profile` names a different profile is an error.
+A profile's checks (`validateDraft` in `core`) give errors for what it requires and warnings for what it asks for. A report whose `report.profile` names a different profile is an error. An intake is checked against the tracking settings only (`validateIntakeDraft`), since the others describe what a COA must say; the API refuses an intake that fails them.
 
 Version 1 ships two.
 

@@ -5,8 +5,9 @@ import {
   JurisdictionProfileSchema,
   PROFILES,
   validateDraft,
+  validateIntakeDraft,
 } from "../src/index.ts";
-import { coaRecord } from "./fixtures.ts";
+import { coaRecord, intakeRecord } from "./fixtures.ts";
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 const tx = getProfile("us-tx-hemp");
@@ -74,7 +75,7 @@ describe("generic", () => {
 
   test("tracking is optional", () => {
     const d = genericDraft();
-    delete d.sample.tracking;
+    delete d.sample["tracking"];
     expect(validateDraft(generic, d).errors).toEqual([]);
   });
 
@@ -211,5 +212,46 @@ describe("supersession authorization settings", () => {
     const d = base();
     (d.report.supersedes as { reasonCode: string }).reasonCode = "result-correction";
     expect(paths(validateDraft(p, d).errors)).toContain("report.supersedes.reasonCode");
+  });
+});
+
+describe("intakes: only the tracking rules apply", () => {
+  type Intake = Record<string, unknown> & { sample: Record<string, unknown> };
+  const intake = (): Intake => clone(intakeRecord()) as Intake;
+
+  test("the fixture intake satisfies both profiles", () => {
+    expect(validateIntakeDraft(tx, intakeRecord())).toEqual({ errors: [], warnings: [] });
+    expect(validateIntakeDraft(generic, intakeRecord())).toEqual({ errors: [], warnings: [] });
+  });
+
+  test("COA-only requirements (expiry, parties, results) are not asked of an intake", () => {
+    const d = intake();
+    delete d["parties"];
+    expect(validateIntakeDraft(tx, d).errors).toEqual([]);
+  });
+
+  test("generic: tracking is optional", () => {
+    const d = intake();
+    delete d.sample["tracking"];
+    expect(validateIntakeDraft(generic, d).errors).toEqual([]);
+  });
+
+  test("us-tx-hemp: a lot tracking key is required and must name a producer and a lot", () => {
+    const missing = intake();
+    delete missing.sample["tracking"];
+    expect(validateIntakeDraft(tx, missing).errors).toEqual([
+      expect.objectContaining({
+        path: "sample.tracking",
+        citation: expect.stringContaining("300.301"),
+      }),
+    ]);
+
+    const metrc = intake();
+    metrc.sample["tracking"] = { scheme: "metrc", jurisdiction: "US-TX", id: "1A4000000000" };
+    expect(paths(validateIntakeDraft(tx, metrc).errors)).toEqual(["sample.tracking.scheme"]);
+
+    const noLot = intake();
+    noLot.sample["tracking"] = { scheme: "lot", jurisdiction: "US-TX", id: "HEMP-9" };
+    expect(paths(validateIntakeDraft(tx, noLot).errors)).toEqual(["sample.tracking.id"]);
   });
 });

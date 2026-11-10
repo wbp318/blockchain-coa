@@ -3,9 +3,19 @@ import { randomUUID } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { sql } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { createOrganization, type Database, openDatabase, schema, users } from "../src/index.ts";
+import {
+  type AuditEntry,
+  appendAudit,
+  auditLog,
+  createOrganization,
+  type Database,
+  openDatabase,
+  schema,
+  users,
+  verifyAuditChain,
+} from "../src/index.ts";
 
 /** PGlite always; PostgreSQL too when DATABASE_URL is set (CI's Linux job). */
 const drivers: [string, () => Promise<Database>][] = [["pglite", () => openDatabase()]];
@@ -143,11 +153,32 @@ describe.each(drivers)("%s", (_, open) => {
     );
   });
 
+  test("creating an organization starts its audit chain; operator appends chain per organization", async () => {
+    const a = await newOrg(db);
+    const b = await newOrg(db);
+    // As the owner, row-level security filters nothing, so the head must be found by org_id.
+    await db.asSystem((tx) =>
+      // a is the older organization: the newest entry overall is b's, not a's.
+      appendAudit(tx, a, { actor: "operator", action: "test", subject: "x" }, new Date()),
+    );
+    for (const org of [a, b]) {
+      const log = (await db.asSystem((tx) =>
+        tx.select().from(auditLog).where(eq(auditLog.orgId, org)).orderBy(asc(auditLog.seq)),
+      )) as (AuditEntry & { orgId: string })[];
+      expect(log[0]).toMatchObject({
+        action: "org.create",
+        actor: "operator",
+        subject: `org:${org}`,
+      });
+      expect(verifyAuditChain(log)).toEqual({ ok: true });
+    }
+  });
+
   test("the audit log is append-only, for the app role and for the owner", async () => {
     const a = await newOrg(db);
-    const entry = sql`insert into audit_log (org_id, seq, at, actor, action, subject, data, prev_hash, hash)
-      values (${a}, 1, '2026-11-10T00:00:00Z', 'test', 'test', 'test', '{}', ${"0".repeat(64)}, ${"1".repeat(64)})`;
-    await db.withOrg(a, (tx) => tx.execute(entry));
+    await db.withOrg(a, (tx) =>
+      appendAudit(tx, a, { actor: "test", action: "test", subject: "test" }, new Date()),
+    );
     await expect(
       db.withOrg(a, (tx) => tx.execute(sql`update audit_log set actor = 'x'`)),
     ).rejects.toThrow();

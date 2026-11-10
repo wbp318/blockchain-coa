@@ -4,7 +4,15 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createOrganization, type Database, FileStorage, openDatabase } from "@vcoa/db";
-import { base32Decode, CSRF_HEADER, createApp, createUser, totpAt } from "../src/index.ts";
+import {
+  base32Decode,
+  CSRF_HEADER,
+  createApp,
+  createUser,
+  createVrfKey,
+  MemorySecretStore,
+  totpAt,
+} from "../src/index.ts";
 
 export const PASSWORD = "correct horse battery staple";
 
@@ -76,30 +84,44 @@ export interface Env {
   slug: string;
   clock: Clock;
   storageRoot: string;
+  secrets: MemorySecretStore;
 }
 
-export async function makeEnv(): Promise<Env> {
+export interface EnvOptions {
+  profile?: string;
+  /** Create an active VRF key (default true). */
+  vrfKey?: boolean;
+}
+
+export async function makeEnv(opts: EnvOptions = {}): Promise<Env> {
   const db = await openDatabase();
-  const slug = "demo-lab";
-  const orgId = await createOrganization(db, {
-    slug,
-    name: "Demo Lab",
-    chainId: 31337,
-    registry: `0x${"11".repeat(20)}`,
-    issuerId: 1,
-    domain: "verify.demolab.example",
-    verifyBaseUrl: "https://verify.demolab.example",
-    profile: "generic",
-  });
   const clock = new Clock();
+  const slug = "demo-lab";
+  const orgId = await createOrganization(
+    db,
+    {
+      slug,
+      name: "Demo Lab",
+      chainId: 31337,
+      registry: `0x${"11".repeat(20)}`,
+      issuerId: 1,
+      domain: "verify.demolab.example",
+      verifyBaseUrl: "https://verify.demolab.example",
+      profile: opts.profile ?? "generic",
+    },
+    clock.now(),
+  );
+  const secrets = new MemorySecretStore();
+  if (opts.vrfKey ?? true) await createVrfKey(db, secrets, orgId, "k1", clock.now());
   const storageRoot = mkdtempSync(join(tmpdir(), "vcoa-api-"));
   const { app, routes, ctx } = createApp({
     db,
     storage: new FileStorage(storageRoot),
+    secrets,
     config: { secureCookies: false },
     now: clock.now,
   });
-  return { db, app, routes, ctx, orgId, slug, clock, storageRoot };
+  return { db, app, routes, ctx, orgId, slug, clock, storageRoot, secrets };
 }
 
 /** Create a user and sign them in fully: password, TOTP enrolment, second factor. */
@@ -107,17 +129,18 @@ export async function signedIn(
   env: Env,
   email: string,
   roles: string[],
+  org: { orgId: string; slug: string } = env,
 ): Promise<Client & { secret: string }> {
   await createUser(
     env.db,
-    env.orgId,
+    org.orgId,
     { email, name: email, password: PASSWORD, roles: roles as never },
     "operator",
     env.clock.now(),
   );
   const c = new Client(env) as Client & { secret: string };
   const login = await c.post("/api/v1/auth/login", {
-    organization: env.slug,
+    organization: org.slug,
     email,
     password: PASSWORD,
   });
@@ -134,4 +157,24 @@ export async function secondFactor(env: Env, c: Client & { secret: string }) {
   const code = totpAt(base32Decode(c.secret), env.clock.now().getTime() / 1000);
   const r = await c.post("/api/v1/auth/second-factor", { code });
   if (r.status !== 200) throw new Error(`second factor failed: ${JSON.stringify(r.json)}`);
+}
+
+/** An intake request body: the fixture sample, with overrides. */
+export function intakeBody(
+  over: Record<string, unknown> = {},
+  sample: Record<string, unknown> = {},
+) {
+  return {
+    receivedAt: "2026-11-10T14:00:00Z",
+    purpose: "compliance",
+    sample: {
+      labSampleId: "S-0001",
+      matrix: "edible",
+      name: "Hemp Gummies 25mg",
+      tracking: { scheme: "lot", jurisdiction: "US-TX", id: "HEMP-9|LOT-42" },
+      batch: { number: "LOT-42" },
+      ...sample,
+    },
+    ...over,
+  };
 }

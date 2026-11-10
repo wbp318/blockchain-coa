@@ -1,10 +1,9 @@
 // Administration (spec 9.1, 9.2): users and API keys. Every change needs a fresh second factor.
 import { randomUUID } from "node:crypto";
-import { apiKeys, auditLog, memberships, users } from "@vcoa/db";
+import { apiKeys, auditLog, memberships, users, verifyAuditChain } from "@vcoa/db";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import type { Ctx } from "../app.ts";
-import { verifyAuditChain } from "../audit.ts";
 import { hashPassword, MIN_PASSWORD_LENGTH } from "../auth/password.ts";
 import { actorOf } from "../auth/principal.ts";
 import { newApiKey, tokenHash } from "../auth/tokens.ts";

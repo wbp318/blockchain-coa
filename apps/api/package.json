@@ -20,6 +20,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "user:create": "node --conditions=source src/cli.ts user:create",
+    "vrf-key:create": "node --conditions=source src/cli.ts vrf-key:create",
     "start": "node --conditions=source src/main.ts"
   },
   "dependencies": {

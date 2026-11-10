@@ -16,6 +16,8 @@ export interface RouteInfo {
   access: Access;
   /** Approval, supersession, revocation, settings: a fresh second factor (spec 9.1). */
   stepUp: boolean;
+  /** A step-up route an API key may call when the organization enables automatic publishing. */
+  autoPublish?: boolean;
   /** Changes state: runs in one transaction that must append to the audit log. */
   mutating: boolean;
   body?: z.ZodType;

@@ -1,3 +1,17 @@
+export {
+  type AuditEntry,
+  type AuditInput,
+  appendAudit,
+  entryHash,
+  GENESIS,
+  verifyAuditChain,
+} from "./audit.ts";
+export {
+  type ChainOp,
+  enqueueChainOp,
+  type RecordPayload,
+  type RevokePayload,
+} from "./chain-ops.ts";
 export { type Database, type OpenOptions, openDatabase, type Tx } from "./database.ts";
 export { createOrganization, type NewOrganization } from "./organizations.ts";
 export * from "./schema.ts";

@@ -2,10 +2,9 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import type { JsonObject } from "@vcoa/core";
-import type { Database, Storage, Tx } from "@vcoa/db";
+import { type AuditInput, appendAudit, type Database, type Storage, type Tx } from "@vcoa/db";
 import { type Context, Hono } from "hono";
 import { getCookie } from "hono/cookie";
-import { type AuditInput, appendAudit } from "./audit.ts";
 import {
   actorOf,
   apiKeyPrincipal,
@@ -17,6 +16,8 @@ import {
 import { type Env, Problem, problemResponse, Registry, type RouteInfo } from "./http.ts";
 import { adminRoutes } from "./routes/admin.ts";
 import { authRoutes } from "./routes/auth.ts";
+import { intakeRoutes } from "./routes/intakes.ts";
+import type { SecretStore } from "./secrets.ts";
 
 export interface AppConfig {
   /** Secure cookies (HTTPS). Off only for local development and tests. */
@@ -38,6 +39,7 @@ export const DEFAULT_CONFIG: AppConfig = {
 export interface AppDeps {
   db: Database;
   storage: Storage;
+  secrets: SecretStore;
   config?: Partial<AppConfig>;
   /** The current time; injectable for tests. */
   now?: () => Date;
@@ -47,6 +49,7 @@ export interface AppDeps {
 export interface Ctx {
   db: Database;
   storage: Storage;
+  secrets: SecretStore;
   config: AppConfig;
   now: () => Date;
   registry: Registry;
@@ -113,6 +116,7 @@ export function createApp(deps: AppDeps): { app: Hono<Env>; routes: RouteInfo[];
   const ctx: Ctx = {
     db: deps.db,
     storage: deps.storage,
+    secrets: deps.secrets,
     config,
     now,
     registry,
@@ -171,12 +175,9 @@ export function createApp(deps: AppDeps): { app: Hono<Env>; routes: RouteInfo[];
             stepUp: true,
           });
         }
-      } else if (!(info.access === "coa:publish" && (await autoPublishEnabled(deps.db, p.orgId)))) {
-        throw new Problem(
-          403,
-          "Forbidden",
-          "an API key cannot do this unless the organization enables it",
-        );
+      } else if (!(info.autoPublish && (await autoPublishEnabled(deps.db, p.orgId)))) {
+        // Only approval may be done by a key, and only with automatic publishing on (spec 9.1).
+        throw new Problem(403, "Forbidden", "this needs a person with a fresh second factor");
       }
     }
   };
@@ -198,6 +199,7 @@ export function createApp(deps: AppDeps): { app: Hono<Env>; routes: RouteInfo[];
 
   authRoutes(ctx);
   adminRoutes(ctx);
+  intakeRoutes(ctx);
 
   return { app, routes: registry.routes, ctx };
 }

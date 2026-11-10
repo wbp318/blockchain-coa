@@ -1,19 +1,17 @@
 // The audit log (plan P4.4): hash-chained, append-only, and written by every state change.
-import { auditLog, users } from "@vcoa/db";
-import { asc } from "drizzle-orm";
-import { describe, expect, test, vi } from "vitest";
 import {
   type AuditEntry,
   appendAudit,
-  base32Decode,
-  createUser,
+  auditLog,
   entryHash,
   GENESIS,
-  type RouteInfo,
-  totpAt,
+  users,
   verifyAuditChain,
-} from "../src/index.ts";
-import { Client, type Env, makeEnv, PASSWORD, type Res, signedIn } from "./helpers.ts";
+} from "@vcoa/db";
+import { asc } from "drizzle-orm";
+import { describe, expect, test, vi } from "vitest";
+import { base32Decode, createUser, type RouteInfo, totpAt } from "../src/index.ts";
+import { Client, type Env, intakeBody, makeEnv, PASSWORD, type Res, signedIn } from "./helpers.ts";
 
 const routeKey = (r: Pick<RouteInfo, "method" | "path">) => `${r.method.toUpperCase()} ${r.path}`;
 
@@ -41,17 +39,18 @@ const entries = async (env: Awaited<ReturnType<typeof makeEnv>>): Promise<AuditE
 
 describe("the hash chain", () => {
   test("each entry's hash is SHA-256 of its canonical form, linked to the one before", async () => {
-    const env = await makeEnv();
+    const env = await makeEnv({ vrfKey: false });
     await signedIn(env, "a@lab.example", ["admin"]);
     const log = await entries(env);
     expect(log.map((e) => e.action)).toEqual([
+      "org.create",
       "user.create",
       "auth.login",
       "auth.totp.enrol",
       "auth.second-factor",
     ]);
     expect(log[0]?.prevHash).toBe(GENESIS);
-    expect(log.map((e) => e.seq)).toEqual([1, 2, 3, 4]);
+    expect(log.map((e) => e.seq)).toEqual([1, 2, 3, 4, 5]);
     for (const e of log) expect(e.hash).toBe(entryHash(e));
     expect(verifyAuditChain(log)).toEqual({ ok: true });
   });
@@ -72,7 +71,7 @@ describe("the hash chain", () => {
   });
 
   test("concurrent appends never fork the chain", async () => {
-    const env = await makeEnv();
+    const env = await makeEnv({ vrfKey: false });
     await Promise.all(
       Array.from({ length: 20 }, (_, i) =>
         env.db.withOrg(env.orgId, (tx) =>
@@ -86,7 +85,8 @@ describe("the hash chain", () => {
       ),
     );
     const log = await entries(env);
-    expect(log.map((e) => e.seq)).toEqual(Array.from({ length: 20 }, (_, i) => i + 1));
+    // Twenty appends after org.create.
+    expect(log.map((e) => e.seq)).toEqual(Array.from({ length: 21 }, (_, i) => i + 1));
     expect(verifyAuditChain(log)).toEqual({ ok: true });
   });
 
@@ -161,6 +161,15 @@ describe("every state change writes an audit entry", () => {
         .json;
       return () => admin.del(`/api/v1/api-keys/${id}`);
     },
+    "POST /api/v1/intakes": async (env) => {
+      const rx = await signedIn(env, "rx-create@lab.example", ["receiver"]);
+      return () => rx.post("/api/v1/intakes", intakeBody());
+    },
+    "POST /api/v1/intakes/:intakeId/revoke": async (env) => {
+      const rx = await signedIn(env, "rx-revoke@lab.example", ["receiver", "approver"]);
+      const { intakeId } = (await rx.post("/api/v1/intakes", intakeBody())).json;
+      return () => rx.post(`/api/v1/intakes/${intakeId}/revoke`, { reasonCode: 1, reason: "test" });
+    },
   };
 
   test("every mutating route, called successfully, appends to the audit log", async () => {
@@ -210,7 +219,7 @@ describe("every state change writes an audit entry", () => {
   });
 
   test("a state change that writes no audit entry fails and rolls back", async () => {
-    const env = await makeEnv();
+    const env = await makeEnv({ vrfKey: false });
     await expect(
       env.ctx.mutate(env.orgId, async (tx) => {
         await tx.insert(auditLog).values({
@@ -226,7 +235,7 @@ describe("every state change writes an audit entry", () => {
         });
       }),
     ).rejects.toThrow(/wrote no audit entry/);
-    expect((await entries(env)).length).toBe(0);
+    expect((await entries(env)).map((e) => e.action)).toEqual(["org.create"]);
   });
 
   test("a failed sign-in is recorded", async () => {

@@ -1,6 +1,7 @@
 // Creating an organization: an operator task (spec 5.1). Version 1 has no UI for it.
 import { randomUUID } from "node:crypto";
 import { getProfile, isAddress } from "@vcoa/core";
+import { appendAudit } from "./audit.ts";
 import type { Database } from "./database.ts";
 import { organizations } from "./schema.ts";
 
@@ -15,7 +16,11 @@ export interface NewOrganization {
   profile?: string;
 }
 
-export async function createOrganization(db: Database, o: NewOrganization): Promise<string> {
+export async function createOrganization(
+  db: Database,
+  o: NewOrganization,
+  now: Date = new Date(),
+): Promise<string> {
   if (!/^[a-z0-9][a-z0-9-]{1,62}$/.test(o.slug))
     throw new Error("slug: lowercase letters, digits, hyphens");
   const registry = o.registry.toLowerCase();
@@ -25,8 +30,8 @@ export async function createOrganization(db: Database, o: NewOrganization): Prom
   const profile = o.profile ?? "generic";
   getProfile(profile); // throws for an unknown profile
   const id = randomUUID();
-  await db.asSystem((tx) =>
-    tx.insert(organizations).values({
+  await db.asSystem(async (tx) => {
+    await tx.insert(organizations).values({
       id,
       slug: o.slug,
       name: o.name,
@@ -37,8 +42,19 @@ export async function createOrganization(db: Database, o: NewOrganization): Prom
       verifyBaseUrl: o.verifyBaseUrl.replace(/\/+$/, ""),
       profile,
       settings: {},
-      createdAt: new Date(),
-    }),
-  );
+      createdAt: now,
+    });
+    await appendAudit(
+      tx,
+      id,
+      {
+        actor: "operator",
+        action: "org.create",
+        subject: `org:${id}`,
+        data: { slug: o.slug, chainId: o.chainId, registry, issuerId: o.issuerId, profile },
+      },
+      now,
+    );
+  });
   return id;
 }
