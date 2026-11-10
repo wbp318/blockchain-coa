@@ -54,7 +54,7 @@ Companion to [`SPEC.md`](./SPEC.md). The spec says what to build and why. This p
 
 `packages/core`. Implements spec section 6. No dependencies beyond `@noble/hashes`, `@noble/curves`, and zod. No Node-only APIs, because it must run in a browser.
 
-- [ ] **P1.1** Scalars and identifiers (6.1): Hash, Address, Decimal, Timestamp, Date, Nonce, and Id26 with generate, parse, and normalize.
+- [x] **P1.1** Scalars and identifiers (6.1): Hash, Address, Decimal, Timestamp, Date, Nonce, and Id26 with generate, parse, and normalize.
 - [ ] **P1.2** Canonical JSON (6.1): a profile validator that rejects floats, `null`, non-NFC strings, and bad member names; and the RFC 8785 serializer.
 - [ ] **P1.3** `sha256` over bytes, and `recordHash`.
 - [ ] **P1.4** Schemas for the COA record, intake record, evidence leaf, issuer metadata, and bundles (6.2, 6.4, 6.5, 6.6). Unknown members are rejected except under `ext`. Generate JSON Schema from them.
@@ -287,8 +287,8 @@ Work that is not code and can run alongside the build.
 
 | Phase | State |
 |---|---|
-| 0 Repository and tooling | Done locally; CI not yet run on GitHub (needs the private repository, P0.6) |
-| 1 Protocol core | Not started |
+| 0 Repository and tooling | Done; CI green on Windows and Linux |
+| 1 Protocol core | In progress |
 | 2 Registry contract | Not started |
 | 3 CLI and walking skeleton | Not started |
 | 4 Service | Not started |
