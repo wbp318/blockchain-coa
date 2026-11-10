@@ -1,0 +1,13 @@
+{
+  "registerIssuer": 182230,
+  "setSigner: new signer": 51809,
+  "record: first intake of a batch": 167312,
+  "record: second intake of a batch": 105743,
+  "record: COA on an existing batch": 150795,
+  "record: COA that supersedes another": 224864,
+  "record: COA with no batch reference": 100820,
+  "record: evidence root": 56077,
+  "revoke": 85275,
+  "recordBatch: 10 COAs": 1419880,
+  "invalidateSigner": 34346
+}

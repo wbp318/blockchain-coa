@@ -835,7 +835,7 @@ These are the properties the contract tests must establish, by fuzzing and invar
 ### 7.6 Build and deployment
 
 - Solidity compiler pinned to an exact version; optimizer settings and EVM version set explicitly to what the chosen chain supports.
-- Gas targets for a single `record` call, storage cold: under 185,000 for the first intake of a batch (it opens two index lists); under 165,000 for a COA on an existing batch; under 225,000 for a COA that supersedes another. These are estimates from counting storage writes; the gas snapshot test replaces them with measured values and then guards against regressions.
+- Gas for a single `record` call, whole transaction, storage cold, measured on 2026-11-10 (`packages/contracts/gas-snapshot.json`): 167,312 for the first intake of a batch (it opens two index lists), against a target of 185,000; 150,795 for a COA on an existing batch (target 165,000); 224,864 for a COA that supersedes another (target 225,000, which it meets with 136 to spare). Also measured: a second intake of a batch 105,743; a COA with no batch reference 100,820; an evidence root 56,077; a revocation 85,275; `recordBatch` of 10 COAs 141,988 a record. The snapshot test fails on any change, and on any of the three targets being exceeded.
 - Deployed with CREATE2 through the standard deterministic deployer, so the address can be the same on any chain it is later deployed to.
 - Source verified on the chain's block explorer and on Sourcify. The deployment transaction, address, block, compiler settings, and bytecode hash are committed to the repository under `deployments/`.
 - Static analysis (Slither) with every finding fixed or justified in writing. An independent review before mainnet is recommended; the contract holds no funds, so what is at risk is the integrity of the record, which is the product.
@@ -879,7 +879,7 @@ Facts as read on 2026-11-09. Stage, control, value secured, and activity for the
 | If the operator refuses a transaction | Force it through Ethereum within 12 hours | Same | No operator | No operator |
 | Recent change | Left the Optimism ecosystem in March 2026 for its own stack; three protocol upgrades since May 2026; a chain stall on 25 June 2026 and three further major incidents since | Its council moved tokens out of an exploiter's address on 31 October 2026 through a temporary upgrade | Fees at multi-year lows | Fees cut about 96% during 2025 |
 
-Per-record costs assume this contract's gas use (about 110,000 to 190,000 for an ordinary record; see 7.6) at ETH $2,130. Fee levels are base fees sampled from public RPC endpoints over November 2025 to November 2026 by a research pass on 2026-11-09, which can miss short spikes, cross-checked against the Etherscan gas tracker the same day (0.048 gwei). All cost figures are estimates until the soak test in the plan measures them.
+Per-record costs assume this contract's gas use (about 100,000 to 225,000 for an ordinary record, measured; see 7.6) at ETH $2,130. Fee levels are base fees sampled from public RPC endpoints over November 2025 to November 2026 by a research pass on 2026-11-09, which can miss short spikes, cross-checked against the Etherscan gas tracker the same day (0.048 gwei). All cost figures are estimates until the soak test in the plan measures them.
 
 **Ruled out.**
 
