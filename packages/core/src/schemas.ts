@@ -176,7 +176,7 @@ export const ResultsSchema = z.strictObject({
 // ---------------------------------------------------------------------------
 // COA record (6.2.1)
 
-const SupersedesSchema = z.strictObject({
+export const SupersedesSchema = z.strictObject({
   recordHash: HashSchema,
   coaId: Id26Schema,
   reasonCode: z.enum(SUPERSESSION_REASONS),

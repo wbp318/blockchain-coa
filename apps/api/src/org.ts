@@ -6,6 +6,7 @@ import { eq } from "drizzle-orm";
 export interface OrgContext {
   issuer: IssuerRef;
   profile: JurisdictionProfile;
+  verifyBaseUrl: string;
   settings: Record<string, unknown>;
 }
 
@@ -15,6 +16,7 @@ export async function orgContext(tx: Tx, orgId: string): Promise<OrgContext> {
   return {
     issuer: { chainId: org.chainId, registry: org.registry, issuerId: org.issuerId },
     profile: getProfile(org.profile),
+    verifyBaseUrl: org.verifyBaseUrl,
     settings: org.settings,
   };
 }

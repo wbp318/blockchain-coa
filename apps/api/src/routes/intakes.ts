@@ -27,6 +27,7 @@ import { actorOf } from "../auth/principal.ts";
 import { resolveBatchRef } from "../batches.ts";
 import { type Env, Problem } from "../http.ts";
 import { orgContext } from "../org.ts";
+import { decodeCursor, LimitSchema, page, parseQuery } from "../paging.ts";
 
 const STATES = ["queued", "recorded", "finalized", "revoked", "failed"] as const;
 
@@ -44,23 +45,9 @@ const ListQuery = z.strictObject({
   purpose: z.enum(PURPOSES).optional(),
   labSampleId: z.string().min(1).optional(),
   batchRef: HashSchema.optional(),
-  limit: z.coerce.number().int().min(1).max(200).default(50),
+  limit: LimitSchema,
   cursor: z.string().optional(),
 });
-
-const Cursor = z.tuple([z.iso.datetime(), z.string()]);
-
-const encodeCursor = (createdAt: Date, intakeId: string) =>
-  Buffer.from(JSON.stringify([createdAt.toISOString(), intakeId])).toString("base64url");
-
-function decodeCursor(s: string): [Date, string] {
-  try {
-    const [at, id] = Cursor.parse(JSON.parse(Buffer.from(s, "base64url").toString("utf8")));
-    return [new Date(at), id];
-  } catch {
-    throw new Problem(400, "Bad request", "invalid cursor");
-  }
-}
 
 function intakeIdParam(c: Context<Env>): string {
   const id = normalizeId26(c.req.param("intakeId") ?? "");
@@ -185,13 +172,10 @@ export function intakeRoutes(ctx: Ctx): void {
     },
     async (c) => {
       const p = ctx.principal(c);
-      const q = ListQuery.safeParse(c.req.query());
-      if (!q.success) {
-        throw new Problem(400, "Bad request", "invalid query", {
-          issues: q.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })),
-        });
-      }
-      const { state, purpose, labSampleId, batchRef, limit, cursor } = q.data;
+      const { state, purpose, labSampleId, batchRef, limit, cursor } = parseQuery(
+        ListQuery,
+        c.req.query(),
+      );
       const where: SQL[] = [];
       if (state) where.push(eq(intakes.state, state));
       if (purpose) where.push(eq(intakes.purpose, purpose));
@@ -219,14 +203,7 @@ export function intakeRoutes(ctx: Ctx): void {
           .orderBy(desc(intakes.createdAt), desc(intakes.intakeId))
           .limit(limit + 1),
       );
-      const items = rows.slice(0, limit);
-      const last = items.at(-1);
-      return c.json({
-        items,
-        ...(rows.length > limit && last
-          ? { next: encodeCursor(last.createdAt, last.intakeId) }
-          : {}),
-      });
+      return c.json(page(rows, limit, (r) => [r.createdAt, r.intakeId]));
     },
   );
 

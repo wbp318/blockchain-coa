@@ -103,7 +103,7 @@ Companion to [`SPEC.md`](./SPEC.md). The spec says what to build and why. This p
 - [x] **P4.3** Authentication: users, sessions, second factor, roles, organization membership, API keys with scopes, and a step-up check for sensitive actions.
 - [x] **P4.4** Audit log: append-only, hash-chained, with update and delete revoked. A test enumerates every mutating route and fails if one writes no entry.
 - [x] **P4.5** Intake endpoints. Building the record, computing the batch reference through the `batches` table, and inserting the outbox row all happen in one transaction.
-- [ ] **P4.6** COA endpoints (9.2): reserve, upload with hash check, edit, profile validation, submit, approve (freeze, hash, outbox), supersede, revoke, QR artwork, bundle.
+- [x] **P4.6** COA endpoints (9.2): reserve, upload with hash check, edit, profile validation, submit, approve (freeze, hash, outbox), supersede, revoke, QR artwork, bundle.
 - [ ] **P4.7** Public endpoints with rate limits, CORS, and `Cache-Control: private`: bundle by `coaId`, by record hash, and by file hash; the file; issuer metadata; `404` and `410`; bundles without an anchor while pending.
 - [ ] **P4.8** Worker (9.3): batching, pre-check, one transaction in flight per signer, fee cap with queueing, error isolation, confirmation and finality, re-queue when a block hash changes, balance watch, and alerts on registry events the service did not request.
 - [ ] **P4.9** Idempotency keys, problem-details errors, and an OpenAPI document generated from the route schemas.

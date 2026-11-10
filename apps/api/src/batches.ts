@@ -11,7 +11,7 @@ import {
   vrfPublicKey,
 } from "@vcoa/core";
 import { appendAudit, batches, type Database, type Tx, vrfKeys } from "@vcoa/db";
-import { and, asc, eq, ne } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { Problem } from "./http.ts";
 import type { SecretStore } from "./secrets.ts";
 
@@ -23,9 +23,15 @@ const trackingKey = (orgId: string, scheme: string, jurisdiction: string, normal
     eq(batches.normalizedId, normalizedId),
   );
 
+interface Signed {
+  keyId: string;
+  sigma: string;
+  batchRef: string;
+}
+
 /**
- * Sign the tracking key under every VRF key that is not lost and has no stored proof for it.
- * When nothing is stored yet, the active key's row becomes the on-chain reference.
+ * Sigma for the tracking key under every VRF key that is not lost and has no stored proof.
+ * Throws when nothing is stored and there is no active key, since a new tracking key needs one.
  */
 async function signMissing(
   tx: Tx,
@@ -33,52 +39,40 @@ async function signMissing(
   orgId: string,
   tracking: Tracking,
   normalizedId: string,
-  now: Date,
-): Promise<void> {
-  const where = trackingKey(orgId, tracking.scheme, tracking.jurisdiction, normalizedId);
-  const stored = await tx.select().from(batches).where(where);
+): Promise<{ signed: Signed[]; hasOnChain: boolean; activeKeyId: string | undefined }> {
+  const stored = await tx
+    .select()
+    .from(batches)
+    .where(trackingKey(orgId, tracking.scheme, tracking.jurisdiction, normalizedId));
   const keys = await tx
     .select()
     .from(vrfKeys)
     .where(and(eq(vrfKeys.orgId, orgId), ne(vrfKeys.status, "lost")));
   const hasOnChain = stored.some((b) => b.onChain);
-  const active = keys.find((k) => k.status === "active");
-  if (!hasOnChain && active === undefined) {
+  const activeKeyId = keys.find((k) => k.status === "active")?.keyId;
+  if (!hasOnChain && activeKeyId === undefined) {
     throw new Problem(
       409,
       "No active VRF key",
       "the organization needs an active VRF key before it can record a tracking key",
     );
   }
+  const signed: Signed[] = [];
   for (const k of keys) {
     if (stored.some((b) => b.keyId === k.keyId)) continue;
     const secret = await secrets.get(k.secretRef);
     if (vrfPublicKey(secret) !== k.publicKey) {
       throw new Error(`the secret for VRF key ${k.keyId} does not match its public key`);
     }
-    const { sigma, batchRef } = signBatchRef(secret, tracking);
-    // A concurrent first use computes the same sigma (BLS signatures are unique), so a conflict
-    // here is the same row arriving twice.
-    await tx
-      .insert(batches)
-      .values({
-        orgId,
-        scheme: tracking.scheme,
-        jurisdiction: tracking.jurisdiction,
-        normalizedId,
-        keyId: k.keyId,
-        sigma,
-        batchRef,
-        firstSeen: now,
-        onChain: !hasOnChain && k.keyId === active?.keyId,
-      })
-      .onConflictDoNothing();
+    signed.push({ keyId: k.keyId, ...signBatchRef(secret, tracking) });
   }
+  return { signed, hasOnChain, activeKeyId };
 }
 
 /**
- * The on-chain batch reference for a tracking key, creating the stored proofs on first use.
- * Call inside the transaction that records the intake or COA (spec 9.3).
+ * The on-chain batch reference for a tracking key. The first time it is seen it is signed under
+ * every VRF key that is not lost, each sigma is stored, and the active key's reference becomes
+ * the on-chain one for good. Call inside the transaction that records the intake or COA (9.3).
  */
 export async function resolveBatchRef(
   tx: Tx,
@@ -88,7 +82,31 @@ export async function resolveBatchRef(
   now: Date,
 ): Promise<string> {
   const normalizedId = normalizeTrackingId(tracking.scheme, tracking.id);
-  await signMissing(tx, secrets, orgId, tracking, normalizedId, now);
+  const { signed, hasOnChain, activeKeyId } = await signMissing(
+    tx,
+    secrets,
+    orgId,
+    tracking,
+    normalizedId,
+  );
+  for (const s of signed) {
+    // A concurrent first use computes the same sigma (BLS signatures are unique), so a conflict
+    // here is the same row arriving twice.
+    await tx
+      .insert(batches)
+      .values({
+        orgId,
+        scheme: tracking.scheme,
+        jurisdiction: tracking.jurisdiction,
+        normalizedId,
+        keyId: s.keyId,
+        sigma: s.sigma,
+        batchRef: s.batchRef,
+        firstSeen: now,
+        onChain: !hasOnChain && s.keyId === activeKeyId,
+      })
+      .onConflictDoNothing();
+  }
   const [row] = await tx
     .select({ batchRef: batches.batchRef })
     .from(batches)
@@ -103,9 +121,10 @@ export async function resolveBatchRef(
 }
 
 /**
- * The proofs a bundle carries for a record with this on-chain reference: one under every key
- * that is not lost, signing any that a rotation added since (spec 6.3, "VRF key rotation"), and
- * a lost key's stored proof, which keeps a batch first seen before the loss linked.
+ * The proofs a bundle carries for a record with this on-chain reference (spec 6.3, "VRF key
+ * rotation"): every stored proof, including a lost key's, which keeps a batch first seen before
+ * the loss linked; and a proof under any key that is not lost and was added since the tracking
+ * key was first seen, computed here and not stored, so reading a bundle changes nothing.
  */
 export async function batchProofs(
   tx: Tx,
@@ -113,7 +132,6 @@ export async function batchProofs(
   orgId: string,
   authority: IssuerRef,
   onChainRef: string,
-  now: Date,
 ): Promise<BatchProof[]> {
   const [primary] = await tx
     .select()
@@ -128,13 +146,14 @@ export async function batchProofs(
     jurisdiction: primary.jurisdiction,
     id: primary.normalizedId,
   } as Tracking;
-  await signMissing(tx, secrets, orgId, tracking, primary.normalizedId, now);
-  const rows = await tx
+  const stored = await tx
     .select({ keyId: batches.keyId, sigma: batches.sigma })
     .from(batches)
-    .where(trackingKey(orgId, primary.scheme, primary.jurisdiction, primary.normalizedId))
-    .orderBy(asc(batches.keyId));
-  return rows.map((r) => ({ authority, keyId: r.keyId, sigma: r.sigma }));
+    .where(trackingKey(orgId, primary.scheme, primary.jurisdiction, primary.normalizedId));
+  const { signed } = await signMissing(tx, secrets, orgId, tracking, primary.normalizedId);
+  return [...stored, ...signed]
+    .sort((a, b) => (a.keyId < b.keyId ? -1 : a.keyId > b.keyId ? 1 : 0))
+    .map((r) => ({ authority, keyId: r.keyId, sigma: r.sigma }));
 }
 
 /**

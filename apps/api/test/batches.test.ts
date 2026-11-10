@@ -19,9 +19,7 @@ const resolve = (env: Env, t: Tracking) =>
 const issuer = { chainId: 31337, registry: `0x${"11".repeat(20)}`, issuerId: 1 };
 
 async function proofsFor(env: Env, ref: string) {
-  return env.db.withOrg(env.orgId, (tx) =>
-    batchProofs(tx, env.secrets, env.orgId, issuer, ref, env.clock.now()),
-  );
+  return env.db.withOrg(env.orgId, (tx) => batchProofs(tx, env.secrets, env.orgId, issuer, ref));
 }
 
 async function publicKeys(env: Env): Promise<Record<string, string>> {
@@ -108,6 +106,15 @@ describe("batch references across VRF key rotation", () => {
     expect(new Set(refs).size).toBe(1);
     const stored = await env.db.withOrg(env.orgId, (tx) => tx.select().from(batches));
     expect(stored).toHaveLength(1);
+  });
+
+  test("reading proofs after a rotation signs the new key but stores nothing", async () => {
+    const env = await makeEnv();
+    const ref1 = await resolve(env, T1);
+    await rotate(env, "k2");
+    expect((await proofsFor(env, ref1)).map((p) => p.keyId)).toEqual(["k1", "k2"]);
+    const stored = await env.db.withOrg(env.orgId, (tx) => tx.select().from(batches));
+    expect(stored.map((b) => b.keyId)).toEqual(["k1"]);
   });
 
   test("an unknown reference has no proofs", async () => {

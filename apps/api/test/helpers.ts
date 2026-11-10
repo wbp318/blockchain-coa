@@ -1,10 +1,20 @@
 // A whole API on an in-memory database, with a clock tests can move, and an HTTP client with a
 // cookie jar.
+import { createHash } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createOrganization, type Database, FileStorage, openDatabase } from "@vcoa/db";
 import {
+  createOrganization,
+  type Database,
+  FileStorage,
+  openDatabase,
+  organizations,
+  vrfKeys,
+} from "@vcoa/db";
+import { eq } from "drizzle-orm";
+import {
+  type AppConfig,
   base32Decode,
   CSRF_HEADER,
   createApp,
@@ -45,15 +55,16 @@ export class Client {
     body?: unknown,
     headers: Record<string, string> = {},
   ): Promise<Res> {
+    const form = body instanceof FormData;
     const h: Record<string, string> = { ...headers };
     if (this.cookie) h["cookie"] = this.cookie;
     if (this.bearer) h["authorization"] = `Bearer ${this.bearer}`;
     if (method !== "GET" && this.cookie && !("x-vcoa-csrf" in h)) h[CSRF_HEADER] = "1";
-    if (body !== undefined) h["content-type"] = "application/json";
+    if (body !== undefined && !form) h["content-type"] = "application/json";
     const r = await this.env.app.request(path, {
       method,
       headers: h,
-      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+      ...(body !== undefined ? { body: form ? body : JSON.stringify(body) } : {}),
     });
     const set = r.headers.get("set-cookie");
     if (set) {
@@ -72,6 +83,13 @@ export class Client {
   get = (p: string) => this.req("GET", p);
   post = (p: string, b?: unknown, h?: Record<string, string>) => this.req("POST", p, b, h);
   patch = (p: string, b?: unknown) => this.req("PATCH", p, b);
+  /** The raw response, for binary bodies. */
+  raw = async (p: string): Promise<Response> => {
+    const h: Record<string, string> = {};
+    if (this.cookie) h["cookie"] = this.cookie;
+    if (this.bearer) h["authorization"] = `Bearer ${this.bearer}`;
+    return this.env.app.request(p, { headers: h });
+  };
   del = (p: string) => this.req("DELETE", p);
 }
 
@@ -89,6 +107,7 @@ export interface Env {
 
 export interface EnvOptions {
   profile?: string;
+  config?: Partial<AppConfig>;
   /** Create an active VRF key (default true). */
   vrfKey?: boolean;
 }
@@ -118,7 +137,7 @@ export async function makeEnv(opts: EnvOptions = {}): Promise<Env> {
     db,
     storage: new FileStorage(storageRoot),
     secrets,
-    config: { secureCookies: false },
+    config: { secureCookies: false, ...opts.config },
     now: clock.now,
   });
   return { db, app, routes, ctx, orgId, slug, clock, storageRoot, secrets };
@@ -177,4 +196,126 @@ export function intakeBody(
     },
     ...over,
   };
+}
+
+/** A small but real-looking PDF; `tag` makes each one's hash different. */
+export function pdf(tag = "1"): Uint8Array {
+  return new TextEncoder().encode(`%PDF-1.7
+% COA ${tag}
+1 0 obj << >> endobj
+%%EOF
+`);
+}
+
+export const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+
+/** The multipart body of POST /coas or a PATCH that replaces the file. */
+export function coaForm(parts: {
+  draft?: unknown;
+  file?: Uint8Array;
+  sha256?: string;
+  intakeId?: string;
+  coaId?: string;
+  name?: string;
+}): FormData {
+  const f = new FormData();
+  if (parts.draft !== undefined) f.set("draft", JSON.stringify(parts.draft));
+  if (parts.file !== undefined) {
+    f.set(
+      "file",
+      new File([parts.file as Uint8Array<ArrayBuffer>], parts.name ?? "TX-2026-00123.pdf", {
+        type: "application/pdf",
+      }),
+    );
+    f.set("sha256", parts.sha256 ?? sha256(parts.file));
+  }
+  if (parts.intakeId !== undefined) f.set("intakeId", parts.intakeId);
+  if (parts.coaId !== undefined) f.set("coaId", parts.coaId);
+  return f;
+}
+
+/** A complete draft under the generic profile, for the sample in intakeBody(). */
+export function coaDraft(over: Record<string, unknown> = {}) {
+  return {
+    report: {
+      number: "R-2026-001",
+      issuedAt: "2026-11-10T15:00:00Z",
+      purpose: "compliance",
+      result: "pass",
+      approvedBy: [{ name: "Dana Ruiz", title: "Laboratory Director" }],
+    },
+    lab: { name: "Demo Lab", licenses: [{ jurisdiction: "US-TX", number: "DSHS-123" }] },
+    sample: {
+      labSampleId: "S-0001",
+      name: "Hemp Gummies 25mg",
+      matrix: "edible",
+      tracking: { scheme: "lot", jurisdiction: "US-TX", id: "HEMP-9|LOT-42" },
+    },
+    results: { panels: [{ code: "cannabinoids", status: "tested" }] },
+    ...over,
+  };
+}
+
+/** Publish an issuer metadata document for the organization, as P4.7's endpoint will. */
+export async function publishIssuerMetadata(env: Env) {
+  const keys = await env.db.withOrg(env.orgId, (tx) => tx.select().from(vrfKeys));
+  const doc = {
+    type: "issuer",
+    v: 1,
+    name: "Demo Lab LLC",
+    domain: "verify.demolab.example",
+    verifyBaseUrl: "https://verify.demolab.example",
+    licenses: [{ jurisdiction: "US-TX", authority: "Texas DSHS", number: "DSHS-123" }],
+    accreditations: [],
+    registries: [
+      {
+        chainId: 31337,
+        address: `0x${"11".repeat(20)}`,
+        issuerId: 1,
+        role: "records",
+        fromBlock: 0,
+      },
+    ],
+    vrfKeys: keys.map((k) => ({
+      id: k.keyId,
+      alg: "bls12381-basic-v1",
+      publicKey: k.publicKey,
+      status: k.status,
+      validFrom: `${k.validFrom.toISOString().slice(0, 19)}Z`,
+    })),
+    disclosure: { batchHistory: "count-status" },
+    contact: { email: "qa@demolab.example" },
+    updatedAt: "2026-11-10T00:00:00Z",
+  };
+  await env.db.asSystem((tx) =>
+    tx
+      .update(organizations)
+      .set({ settings: { issuerMetadata: doc } })
+      .where(eq(organizations.id, env.orgId)),
+  );
+  return doc;
+}
+
+/** Receiver, publisher, and approver, signed in; an intake; and a COA taken as far as `until`. */
+export async function coaFlow(env: Env, until: "draft" | "submitted" | "approved", tag = "1") {
+  const rx = await signedIn(env, `rx${tag}@lab.example`, ["receiver"]);
+  const pub = await signedIn(env, `pub${tag}@lab.example`, ["publisher"]);
+  const ap = await signedIn(env, `ap${tag}@lab.example`, ["approver"]);
+  const intake = (await rx.post("/api/v1/intakes", intakeBody())).json;
+  const file = pdf(tag);
+  const created = await pub.post(
+    "/api/v1/coas",
+    coaForm({ draft: coaDraft(), file, intakeId: intake.intakeId }),
+  );
+  if (created.status !== 201) throw new Error(`create: ${JSON.stringify(created.json)}`);
+  const coaId: string = created.json.coaId;
+  if (until !== "draft") {
+    const r = await pub.post(`/api/v1/coas/${coaId}/submit`);
+    if (r.status !== 200) throw new Error(`submit: ${JSON.stringify(r.json)}`);
+  }
+  if (until === "approved") {
+    const r = await ap.post(`/api/v1/coas/${coaId}/approve`);
+    if (r.status !== 200) throw new Error(`approve: ${JSON.stringify(r.json)}`);
+  }
+  return { rx, pub, ap, intake, coaId, file };
 }

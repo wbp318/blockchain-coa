@@ -11,7 +11,19 @@ import {
 import { asc } from "drizzle-orm";
 import { describe, expect, test, vi } from "vitest";
 import { base32Decode, createUser, type RouteInfo, totpAt } from "../src/index.ts";
-import { Client, type Env, intakeBody, makeEnv, PASSWORD, type Res, signedIn } from "./helpers.ts";
+import {
+  Client,
+  coaDraft,
+  coaFlow,
+  coaForm,
+  type Env,
+  intakeBody,
+  makeEnv,
+  PASSWORD,
+  pdf,
+  type Res,
+  signedIn,
+} from "./helpers.ts";
 
 const routeKey = (r: Pick<RouteInfo, "method" | "path">) => `${r.method.toUpperCase()} ${r.path}`;
 
@@ -169,6 +181,35 @@ describe("every state change writes an audit entry", () => {
       const rx = await signedIn(env, "rx-revoke@lab.example", ["receiver", "approver"]);
       const { intakeId } = (await rx.post("/api/v1/intakes", intakeBody())).json;
       return () => rx.post(`/api/v1/intakes/${intakeId}/revoke`, { reasonCode: 1, reason: "test" });
+    },
+    "POST /api/v1/coas/reserve": async (env) => {
+      const pub = await signedIn(env, "pub-reserve@lab.example", ["publisher"]);
+      return () => pub.post("/api/v1/coas/reserve");
+    },
+    "POST /api/v1/coas": async (env) => {
+      const pub = await signedIn(env, "pub-create@lab.example", ["publisher"]);
+      return () => pub.post("/api/v1/coas", coaForm({ draft: coaDraft(), file: pdf("create") }));
+    },
+    "PATCH /api/v1/coas/:coaId": async (env) => {
+      const { pub, coaId } = await coaFlow(env, "draft", "patch");
+      return () => pub.patch(`/api/v1/coas/${coaId}`, { draft: coaDraft() });
+    },
+    "POST /api/v1/coas/:coaId/submit": async (env) => {
+      const { pub, coaId } = await coaFlow(env, "draft", "submit");
+      return () => pub.post(`/api/v1/coas/${coaId}/submit`);
+    },
+    "POST /api/v1/coas/:coaId/approve": async (env) => {
+      const { ap, coaId } = await coaFlow(env, "submitted", "approve");
+      return () => ap.post(`/api/v1/coas/${coaId}/approve`);
+    },
+    "POST /api/v1/coas/:coaId/supersede": async (env) => {
+      const { ap, coaId } = await coaFlow(env, "approved", "supersede");
+      return () =>
+        ap.post(`/api/v1/coas/${coaId}/supersede`, { reasonCode: "other", reason: "test" });
+    },
+    "POST /api/v1/coas/:coaId/revoke": async (env) => {
+      const { ap, coaId } = await coaFlow(env, "approved", "revoke");
+      return () => ap.post(`/api/v1/coas/${coaId}/revoke`, { reasonCode: 1, reason: "test" });
     },
   };
 

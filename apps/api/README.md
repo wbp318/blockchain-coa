@@ -70,6 +70,38 @@ Any failure rolls back all of it. An intake is never edited. `POST /api/v1/intak
 lists newest first with a cursor and filters (`state`, `purpose`, `labSampleId`, `batchRef`); `GET
 /api/v1/intakes/{intakeId}` adds the chain operations and the COAs that name the intake.
 
+## COAs
+
+States: `reserved → draft → submitted → approved → recorded`, then perhaps `superseded` or `revoked`;
+`failed` if recording cannot succeed (spec 9.2).
+
+| Call | Who | What |
+|---|---|---|
+| `POST /coas/reserve` | publisher | A `coaId`, its link, and QR artwork, for a report tool that prints the QR code (6.8) |
+| `POST /coas` | publisher | Multipart: `file` (the PDF), `sha256` (its hash, computed before upload), `draft` (JSON), and optionally `intakeId` and a reserved `coaId`. The server hashes the file again and refuses a mismatch (`422`), a file that is not a PDF (`415`), or a body over `maxUploadBytes` (`413`). |
+| `PATCH /coas/{coaId}` | publisher | JSON `{draft?, intakeId?, supersession?}`, or multipart to replace the file as well. `draft` replaces the whole draft. Editing a submitted COA returns it to draft. |
+| `POST /coas/{coaId}/submit` | publisher | Refused (`422`) while any finding is an error |
+| `POST /coas/{coaId}/approve` | approver, fresh second factor; an API key only with automatic publishing | Builds the final record with a fresh nonce, resolves its batch reference, hashes it, and queues it, in one transaction. A COA with no intake needs `noIntakeReason` (`legacy`, `intake-not-recorded`, `other`). |
+| `POST /coas/{coaId}/supersede` | approver, fresh second factor | A new draft pre-filled from the record, with `{reasonCode, reason, authorization?}`. One open successor at a time. On approval it carries `revision` + 1 and `supersedes`, and the old COA becomes `superseded`. |
+| `POST /coas/{coaId}/revoke` | approver, fresh second factor | A revocation notice and a queued `revoke`. A superseded COA cannot be revoked (the registry refuses it); revoke its successor. |
+| `GET /coas`, `GET /coas/{coaId}` | read | List (filters `state`, `intakeId`, `labSampleId`) and read; a draft carries its findings |
+| `GET /coas/{coaId}/file`, `qr.svg`, `qr.png`, `bundle` | read | The exact file; QR artwork (the link in uppercase, QR alphanumeric mode); the proof bundle (6.6) once approved |
+
+A draft is the lab's part of the record. The service sets the envelope (`type`, `v`, `nonce`, `issuer`),
+`coaId`, `file`, `sample.intake`, `report.revision`, and `report.supersedes`, and refuses a draft that
+sets any of them. Every response for a draft carries its findings, and `ready` says whether it can be
+submitted:
+
+- `schema`: what the record still lacks (6.2.1);
+- `profile`: the jurisdiction profile's errors and warnings, with the rule each comes from (9.9);
+- `links`: no intake linked (warning), an intake never recorded (error) or revoked (warning), a
+  tracking key different from the intake's (error: they would not share a batch reference), and a
+  file already on another issued COA (error: the registry refuses it, 7.4);
+- `consistency`: arithmetic checks on the results (6.7), for information.
+
+The bundle needs the organization's published issuer metadata document (6.5); until P4.7 adds the
+endpoint that publishes it, the bundle call answers `409`.
+
 ## Audit log
 
 Append-only and hash-chained per organization, kept by `@vcoa/db` so the worker and operator commands

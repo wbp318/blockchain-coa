@@ -73,7 +73,9 @@ export class Registry {
       if (info.body !== undefined) {
         let raw: unknown;
         try {
-          raw = await c.req.json();
+          // An empty body is an empty object, for routes whose members are all optional.
+          const text = await c.req.text();
+          raw = text.trim() === "" ? {} : JSON.parse(text);
         } catch {
           throw new Problem(400, "Bad request", "the body is not JSON");
         }

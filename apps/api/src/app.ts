@@ -16,6 +16,7 @@ import {
 import { type Env, Problem, problemResponse, Registry, type RouteInfo } from "./http.ts";
 import { adminRoutes } from "./routes/admin.ts";
 import { authRoutes } from "./routes/auth.ts";
+import { coaRoutes } from "./routes/coas.ts";
 import { intakeRoutes } from "./routes/intakes.ts";
 import type { SecretStore } from "./secrets.ts";
 
@@ -27,6 +28,8 @@ export interface AppConfig {
   stepUpSeconds: number;
   /** Issuer name shown in authenticator apps. */
   totpIssuer: string;
+  /** The largest request body a COA route accepts, file included. */
+  maxUploadBytes: number;
 }
 
 export const DEFAULT_CONFIG: AppConfig = {
@@ -34,6 +37,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   sessionHours: 12,
   stepUpSeconds: 300,
   totpIssuer: "Verified COA",
+  maxUploadBytes: 50 * 1024 * 1024,
 };
 
 export interface AppDeps {
@@ -200,6 +204,7 @@ export function createApp(deps: AppDeps): { app: Hono<Env>; routes: RouteInfo[];
   authRoutes(ctx);
   adminRoutes(ctx);
   intakeRoutes(ctx);
+  coaRoutes(ctx);
 
   return { app, routes: registry.routes, ctx };
 }

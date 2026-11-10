@@ -157,6 +157,8 @@ export const coas = pgTable(
     approvedBy: text("approved_by"),
     approvedAt: ts("approved_at"),
     revocation: jsonb("revocation"),
+    supersession: jsonb("supersession"),
+    batchRef: text("batch_ref"),
     unpublishedAt: ts("unpublished_at"),
     createdBy: text("created_by").notNull(),
     createdAt: ts("created_at").notNull(),
