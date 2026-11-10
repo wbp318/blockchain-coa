@@ -1,0 +1,148 @@
+{
+  "valid": [
+    {
+      "name": "members sorted, whitespace removed",
+      "inputHex": "7b20226222203a2031202c20226122203a205b2074727565202c2066616c7365205d207d",
+      "canonicalHex": "7b2261223a5b747275652c66616c73655d2c2262223a317d",
+      "canonical": "{\"a\":[true,false],\"b\":1}",
+      "sha256": "ce99140bf2ed2c7d61a8431bc204693e40ce19e1c52b312617d6eb3a2aeef3ad"
+    },
+    {
+      "name": "nested objects sorted at every level",
+      "inputHex": "7b227a223a7b2279223a312c2278223a7b2277223a322c2276223a337d7d2c2261223a307d",
+      "canonicalHex": "7b2261223a302c227a223a7b2278223a7b2276223a332c2277223a327d2c2279223a317d7d",
+      "canonical": "{\"a\":0,\"z\":{\"x\":{\"v\":3,\"w\":2},\"y\":1}}",
+      "sha256": "fdc7887f77eb4962ab069fe04883314e7289bb7d5ff5071b5b72a8393686fdba"
+    },
+    {
+      "name": "sort by UTF-16 code units: uppercase before lowercase",
+      "inputHex": "7b226162223a312c226142223a322c2261223a332c226130223a347d",
+      "canonicalHex": "7b2261223a332c226130223a342c226142223a322c226162223a317d",
+      "canonical": "{\"a\":3,\"a0\":4,\"aB\":2,\"ab\":1}",
+      "sha256": "f7d7a0786472da5ee80e553f232aea19a625cd37cf8598fdfb03cf9e735b3f6b"
+    },
+    {
+      "name": "escaped non-ASCII is written raw",
+      "inputHex": "7b2261223a226361665c7530306539227d",
+      "canonicalHex": "7b2261223a22636166c3a9227d",
+      "canonical": "{\"a\":\"café\"}",
+      "sha256": "e3c598cda7afb08d1ddede0a770feb8db4312dece093d15449a1856192c34a2f"
+    },
+    {
+      "name": "surrogate pair escape becomes the raw character",
+      "inputHex": "7b2261223a225c75643833635c7564663366227d",
+      "canonicalHex": "7b2261223a22f09f8cbf227d",
+      "canonical": "{\"a\":\"🌿\"}",
+      "sha256": "15ebcca003e9ddfe5d83c50e7ef0d19215a44710bc0e43c61df573d9751eceec"
+    },
+    {
+      "name": "control characters escaped as RFC 8785 requires",
+      "inputHex": "7b2261223a225c625c665c6e5c725c745c75303030305c75303031665c7530303766227d",
+      "canonicalHex": "7b2261223a225c625c665c6e5c725c745c75303030305c75303031667f227d",
+      "canonical": "{\"a\":\"\\b\\f\\n\\r\\t\\u0000\\u001f\"}",
+      "sha256": "f7a081fe488f0d4af9877205b6e7e68db108d8e1b91f55465b3490e0a293bce1"
+    },
+    {
+      "name": "slash and U+2028 are not escaped",
+      "inputHex": "7b2261223a225c2f5c7532303238227d",
+      "canonicalHex": "7b2261223a222fe280a8227d",
+      "canonical": "{\"a\":\"/ \"}",
+      "sha256": "1feafccbbb9c35d85472c0500ba59edb4ae46e7218c8302fbea365a361290b60"
+    },
+    {
+      "name": "-0 is 0",
+      "inputHex": "7b2261223a2d307d",
+      "canonicalHex": "7b2261223a307d",
+      "canonical": "{\"a\":0}",
+      "sha256": "45b619e97b5d9b029af4522e9ffb02fa99ff2bf226c82ee22a7cc10269a557e8"
+    },
+    {
+      "name": "safe integer limits",
+      "inputHex": "5b393030373139393235343734303939312c2d393030373139393235343734303939315d",
+      "canonicalHex": "5b393030373139393235343734303939312c2d393030373139393235343734303939315d",
+      "canonical": "[9007199254740991,-9007199254740991]",
+      "sha256": "84bad60c1793654a7cdca854230af90af531ecc8f7656e2c7b2bd91890017b37"
+    },
+    {
+      "name": "empty object and array",
+      "inputHex": "7b2261223a7b7d2c2262223a5b5d7d",
+      "canonicalHex": "7b2261223a7b7d2c2262223a5b5d7d",
+      "canonical": "{\"a\":{},\"b\":[]}",
+      "sha256": "aeeba1e56a144077f89e26c930dad7cf933e9383cfb8e33ddff618233b29be76"
+    },
+    {
+      "name": "a bare string",
+      "inputHex": "227822",
+      "canonicalHex": "227822",
+      "canonical": "\"x\"",
+      "sha256": "ba2df4903a2c14e86dc3bcca58911b44ac1d2514b7227bf6eb08cfb978f55a1b"
+    }
+  ],
+  "invalid": [
+    {
+      "name": "fraction",
+      "inputHex": "7b2261223a312e307d",
+      "error": "json.number"
+    },
+    {
+      "name": "exponent",
+      "inputHex": "7b2261223a3165327d",
+      "error": "json.number"
+    },
+    {
+      "name": "integer above 2^53 - 1",
+      "inputHex": "7b2261223a393030373139393235343734303939327d",
+      "error": "json.number"
+    },
+    {
+      "name": "duplicate member",
+      "inputHex": "7b2261223a312c2261223a327d",
+      "error": "json.duplicate"
+    },
+    {
+      "name": "null",
+      "inputHex": "7b2261223a6e756c6c7d",
+      "error": "json.null"
+    },
+    {
+      "name": "string not in NFC (e + combining acute)",
+      "inputHex": "7b2261223a22655c7530333031227d",
+      "error": "json.nfc"
+    },
+    {
+      "name": "lone surrogate",
+      "inputHex": "7b2261223a225c7564383030227d",
+      "error": "json.surrogate"
+    },
+    {
+      "name": "member name with underscore",
+      "inputHex": "7b22615f62223a317d",
+      "error": "json.name"
+    },
+    {
+      "name": "member name starting uppercase",
+      "inputHex": "7b2241223a317d",
+      "error": "json.name"
+    },
+    {
+      "name": "nesting 65 deep",
+      "inputHex": "5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d",
+      "error": "json.depth"
+    },
+    {
+      "name": "byte order mark",
+      "inputHex": "efbbbf7b2261223a317d",
+      "error": "json.syntax"
+    },
+    {
+      "name": "invalid UTF-8",
+      "inputHex": "22ff22",
+      "error": "json.utf8"
+    },
+    {
+      "name": "trailing comma",
+      "inputHex": "7b2261223a312c7d",
+      "error": "json.syntax"
+    }
+  ]
+}

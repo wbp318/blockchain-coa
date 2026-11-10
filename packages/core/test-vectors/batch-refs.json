@@ -1,0 +1,140 @@
+{
+  "ciphersuite": "BLS_SIG_BLS12381G2_XMD:SHA-256_SSWU_RO_NUL_",
+  "secretKeyHex": "263dbd792f5b1be47ed85f8938c0f29586af0d3ac7b977f21c278fe1462040e3",
+  "publicKey": "a491d1b0ecd9bb917989f0e74f0dea0422eac4a873e5e2644f368dffb9a6e20fd6e10c1b77654d067c0618f6e5a7f79a",
+  "cases": [
+    {
+      "tracking": {
+        "scheme": "lot",
+        "jurisdiction": "US-TX",
+        "idHex": "48454d502d397c4c4f542d3432"
+      },
+      "normalizedId": "HEMP9|LOT42",
+      "messageHex": "636f612d62617463687265662d7631006c6f740055532d54580048454d50397c4c4f543432",
+      "sigma": "a9c8d9b5527bace2871b2977496776f5e2f81519195adbfb7546cfd2cb1ababdaf084b3c52a0c1010e949a40476c572704063aa776fa6c58e79808a493d61f3d340c085e03af71808631abbaec01c60146b13d224359c0e894459e59f538e7d8",
+      "batchRef": "f7113139c262e7d1fa2a40e6889d37a4fa06ebd7091acced47fc3aa1decf7fb5"
+    },
+    {
+      "tracking": {
+        "scheme": "lot",
+        "jurisdiction": "US-TX",
+        "idHex": "68656d702039207c206c6f74203432"
+      },
+      "normalizedId": "HEMP9|LOT42",
+      "messageHex": "636f612d62617463687265662d7631006c6f740055532d54580048454d50397c4c4f543432",
+      "sigma": "a9c8d9b5527bace2871b2977496776f5e2f81519195adbfb7546cfd2cb1ababdaf084b3c52a0c1010e949a40476c572704063aa776fa6c58e79808a493d61f3d340c085e03af71808631abbaec01c60146b13d224359c0e894459e59f538e7d8",
+      "batchRef": "f7113139c262e7d1fa2a40e6889d37a4fa06ebd7091acced47fc3aa1decf7fb5"
+    },
+    {
+      "tracking": {
+        "scheme": "metrc",
+        "jurisdiction": "US-CA",
+        "idHex": "316134666630333030303030303239303030303030313233"
+      },
+      "normalizedId": "1A4FF0300000029000000123",
+      "messageHex": "636f612d62617463687265662d7631006d657472630055532d434100314134464630333030303030303239303030303030313233",
+      "sigma": "b780bc1dedf79a46adde7cdeb930657a53e8205901a1c97f78196f2746404dd4392eef74f77c34a456f052eec7c37de610298d72cb9c1b0fde93cf3ecd9988b77c96c8be582d9b37bd57d9883ecbe4a08c61e0bf8d863f3c24ae18316c830ee5",
+      "batchRef": "5d4da45b3f0d71498d677ad8c0f3372b82f9fe03748636147c149342f1ca3e93"
+    },
+    {
+      "tracking": {
+        "scheme": "biotrack",
+        "jurisdiction": "US-FL",
+        "idHex": "61625f31322f3334"
+      },
+      "normalizedId": "AB1234",
+      "messageHex": "636f612d62617463687265662d76310062696f747261636b0055532d464c00414231323334",
+      "sigma": "b3b3437ee832630210cc8eb5577db689e512b6675a4d75152d10eeec0d7d56391c83b03a07e662caefb9b14fab995c270cb37ecd10049dc18759d4034550bb4190f24d9e5dd806e7408cbf330171d9ff18ef3d3644575b56b6f80044b6fa5f6d",
+      "batchRef": "0c7d9e5b870c028a270924ce1b3ca9cbaf3c79f736ab070262ef2d51fd0ae3ac"
+    },
+    {
+      "tracking": {
+        "scheme": "lot",
+        "jurisdiction": "US-TX",
+        "idHex": "efbca8efbca539efbd9c4c31"
+      },
+      "normalizedId": "HE9|L1",
+      "messageHex": "636f612d62617463687265662d7631006c6f740055532d5458004845397c4c31",
+      "sigma": "836e70251842cce4db2e8a3dac304486c4dd9ba8c99144a580dcd977108367ce7666291925d9880fea767cbe69488f810c41996b591b3d2dd466f29706cf6238caede1332141f62b6406e36628c5e351cb87522ea64b8b622c64d18fe690ab5d",
+      "batchRef": "9cb54bb1adcbc8970a96f626555f04297840977f4c7e0663c3bdda79fcee064f"
+    }
+  ],
+  "invalidTrackingIds": [
+    {
+      "scheme": "metrc",
+      "idHex": "31413446c3a9"
+    },
+    {
+      "scheme": "metrc",
+      "idHex": "41427c3132"
+    },
+    {
+      "scheme": "metrc",
+      "idHex": "202d202e20"
+    },
+    {
+      "scheme": "lot",
+      "idHex": "48454d50394c4f543432"
+    },
+    {
+      "scheme": "lot",
+      "idHex": "417c427c43"
+    },
+    {
+      "scheme": "lot",
+      "idHex": "7c4c4f543432"
+    }
+  ],
+  "rejectedProofs": [
+    {
+      "name": "identity public key",
+      "publicKey": "c00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "tracking": {
+        "scheme": "lot",
+        "jurisdiction": "US-TX",
+        "id": "HEMP-9|LOT-42"
+      },
+      "sigma": "a9c8d9b5527bace2871b2977496776f5e2f81519195adbfb7546cfd2cb1ababdaf084b3c52a0c1010e949a40476c572704063aa776fa6c58e79808a493d61f3d340c085e03af71808631abbaec01c60146b13d224359c0e894459e59f538e7d8"
+    },
+    {
+      "name": "identity signature",
+      "publicKey": "a491d1b0ecd9bb917989f0e74f0dea0422eac4a873e5e2644f368dffb9a6e20fd6e10c1b77654d067c0618f6e5a7f79a",
+      "tracking": {
+        "scheme": "lot",
+        "jurisdiction": "US-TX",
+        "id": "HEMP-9|LOT-42"
+      },
+      "sigma": "c00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "name": "non-canonical signature (c0 + p)",
+      "publicKey": "a491d1b0ecd9bb917989f0e74f0dea0422eac4a873e5e2644f368dffb9a6e20fd6e10c1b77654d067c0618f6e5a7f79a",
+      "tracking": {
+        "scheme": "lot",
+        "jurisdiction": "US-TX",
+        "id": "HEMP-9|LOT-42"
+      },
+      "sigma": "a9c8d9b5527bace2871b2977496776f5e2f81519195adbfb7546cfd2cb1ababdaf084b3c52a0c1010e949a40476c57271e074c91b07a52f332b3b05ad721cc14988353e2f734843fed627e5be2b2bc25655d3d20f4adc0e84e449e59f5389283"
+    },
+    {
+      "name": "another key",
+      "publicKey": "b928f3beb93519eecf0145da903b40a4c97dca00b21f12ac0df3be9116ef2ef27b2ae6bcd4c5bc2d54ef5a70627efcb7",
+      "tracking": {
+        "scheme": "lot",
+        "jurisdiction": "US-TX",
+        "id": "HEMP-9|LOT-42"
+      },
+      "sigma": "a9c8d9b5527bace2871b2977496776f5e2f81519195adbfb7546cfd2cb1ababdaf084b3c52a0c1010e949a40476c572704063aa776fa6c58e79808a493d61f3d340c085e03af71808631abbaec01c60146b13d224359c0e894459e59f538e7d8"
+    },
+    {
+      "name": "signature for another tracking key",
+      "publicKey": "a491d1b0ecd9bb917989f0e74f0dea0422eac4a873e5e2644f368dffb9a6e20fd6e10c1b77654d067c0618f6e5a7f79a",
+      "tracking": {
+        "scheme": "lot",
+        "jurisdiction": "US-TX",
+        "id": "HEMP-9|LOT-42"
+      },
+      "sigma": "b780bc1dedf79a46adde7cdeb930657a53e8205901a1c97f78196f2746404dd4392eef74f77c34a456f052eec7c37de610298d72cb9c1b0fde93cf3ecd9988b77c96c8be582d9b37bd57d9883ecbe4a08c61e0bf8d863f3c24ae18316c830ee5"
+    }
+  ]
+}

@@ -95,6 +95,8 @@ export interface TrustConfig {
   recordsRegistries?: IssuerRef[];
   policy?: TrustPolicy;
   thresholds?: Partial<Thresholds>;
+  /** Accept http://localhost and http://127.0.0.1 verification hosts. Development only (6.5). */
+  allowDevelopmentHosts?: boolean;
 }
 
 export interface VerifyDeps {
@@ -212,11 +214,18 @@ type BindingResult =
 
 /** The 6.5 binding check. */
 async function bindingCheck(
-  issuer: IssuerRef,
+  trust: TrustConfig,
   baseUrl: string,
   snap: RegistrySnapshot,
   deps: VerifyDeps,
 ): Promise<BindingResult> {
+  const issuer = trust.issuer;
+  if (!baseUrl.startsWith("https://") && trust.allowDevelopmentHosts !== true) {
+    return {
+      state: "inconsistent",
+      detail: "a plain-HTTP verification host is for development only",
+    };
+  }
   const info = await read("getIssuer", () => snap.getIssuer(issuer.issuerId));
   if (info === undefined) return { state: "inconsistent", detail: "issuer is not registered" };
   if (deps.fetchDocument === undefined) return { state: "unreachable", detail: "no fetcher" };
@@ -512,7 +521,7 @@ async function bundleCore(
   const baseUrl = input.mode === "link" ? input.baseUrl : bundle.issuerMetadata.verifyBaseUrl;
   let binding: BindingResult | undefined;
   if (trust.resolvedFromDomain) {
-    binding = await bindingCheck(trust.issuer, baseUrl, snap, deps);
+    binding = await bindingCheck(trust, baseUrl, snap, deps);
     if (binding.state === "unreachable") {
       core.push({ id: "issuer.binding", outcome: "fail", detail: binding.detail });
       return {
@@ -863,7 +872,7 @@ export async function verifyExtended(
 
   if (!trust.resolvedFromDomain) {
     await run("issuer.binding", async () => {
-      const b = await bindingCheck(trust.issuer, ctx.baseUrl, snap, deps);
+      const b = await bindingCheck(trust, ctx.baseUrl, snap, deps);
       ctx.binding = b;
       return bindingToCheck(b, false);
     });

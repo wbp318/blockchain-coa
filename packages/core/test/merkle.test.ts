@@ -156,7 +156,7 @@ describe("property: every leaf of every tree of 1 to 257 leaves", () => {
         }
       }
     }
-  });
+  }, 60_000); // about 33,000 proofs; seconds alone, longer when every package tests at once
 });
 
 describe("rootFromInclusionProof", () => {

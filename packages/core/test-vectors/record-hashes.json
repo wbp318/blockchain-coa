@@ -1,0 +1,345 @@
+{
+  "cases": [
+    {
+      "name": "coa record",
+      "document": {
+        "type": "coa",
+        "v": 1,
+        "nonce": "0123456789abcdef0123456789abcdef",
+        "issuer": {
+          "chainId": 8453,
+          "registry": "0x1111111111111111111111111111111111111111",
+          "issuerId": 1
+        },
+        "coaId": "3N8KQ2T7VWXYZ0123456789ABC",
+        "report": {
+          "number": "TX-2026-00123",
+          "revision": 0,
+          "issuedAt": "2026-11-09T15:00:00Z",
+          "purpose": "compliance",
+          "result": "pass",
+          "jurisdiction": "US-TX",
+          "profile": "us-tx-hemp",
+          "expiresOn": "2027-11-09",
+          "approvedBy": [
+            {
+              "name": "Dana Ruiz",
+              "title": "Laboratory Director"
+            }
+          ]
+        },
+        "lab": {
+          "name": "Example Lab LLC",
+          "licenses": [
+            {
+              "jurisdiction": "US-TX",
+              "number": "DSHS-123"
+            }
+          ],
+          "accreditations": [
+            {
+              "standard": "ISO/IEC 17025:2017",
+              "body": "A2LA",
+              "certificate": "1234.01"
+            }
+          ],
+          "address": "1 Main St, San Angelo, TX"
+        },
+        "parties": [
+          {
+            "role": "client",
+            "name": "Example Hemp Co",
+            "license": "HEMP-9"
+          }
+        ],
+        "sample": {
+          "labSampleId": "S-0001",
+          "name": "Hemp Gummies 25mg",
+          "matrix": "edible",
+          "tracking": {
+            "scheme": "lot",
+            "jurisdiction": "US-TX",
+            "id": "HEMP-9|LOT-42"
+          },
+          "batch": {
+            "number": "LOT-42",
+            "size": {
+              "value": "5000",
+              "unit": "units"
+            }
+          },
+          "sampleSize": {
+            "value": "10",
+            "unit": "units"
+          },
+          "collectedAt": "2026-11-08T14:00:00Z",
+          "receivedAt": "2026-11-08T16:00:00Z",
+          "collectedBy": "lab",
+          "sampler": {
+            "name": "J. Smith",
+            "id": "SMP-7"
+          },
+          "intake": {
+            "recordHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "photoSha256": [
+            "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          ]
+        },
+        "file": {
+          "name": "TX-2026-00123.pdf",
+          "mediaType": "application/pdf",
+          "size": 123456,
+          "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "results": {
+          "basis": "as-received",
+          "summary": {
+            "delta9Thc": {
+              "value": "0.21",
+              "unit": "%"
+            },
+            "thca": {
+              "value": "0.00",
+              "unit": "%"
+            },
+            "totalDelta9Thc": {
+              "value": "0.21",
+              "unit": "%"
+            }
+          },
+          "panels": [
+            {
+              "code": "cannabinoids",
+              "status": "tested",
+              "method": {
+                "technique": "HPLC-DAD",
+                "sop": "SOP-CAN-01"
+              },
+              "analyzedAt": "2026-11-09T10:00:00Z",
+              "analytes": [
+                {
+                  "name": "Delta-9 THC",
+                  "key": "delta_9_thc",
+                  "qualifier": "eq",
+                  "value": "0.21",
+                  "unit": "%",
+                  "uncertainty": "0.02",
+                  "loq": "0.01"
+                },
+                {
+                  "name": "THCA",
+                  "key": "thca",
+                  "qualifier": "nd",
+                  "unit": "%",
+                  "lod": "0.005"
+                }
+              ]
+            },
+            {
+              "code": "pesticides",
+              "status": "pass"
+            }
+          ]
+        },
+        "evidence": [
+          {
+            "leaf": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "kind": "raw-data",
+            "label": "HPLC run 2026-11-09"
+          }
+        ]
+      },
+      "canonical": "{\"coaId\":\"3N8KQ2T7VWXYZ0123456789ABC\",\"evidence\":[{\"kind\":\"raw-data\",\"label\":\"HPLC run 2026-11-09\",\"leaf\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\"}],\"file\":{\"mediaType\":\"application/pdf\",\"name\":\"TX-2026-00123.pdf\",\"sha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"size\":123456},\"issuer\":{\"chainId\":8453,\"issuerId\":1,\"registry\":\"0x1111111111111111111111111111111111111111\"},\"lab\":{\"accreditations\":[{\"body\":\"A2LA\",\"certificate\":\"1234.01\",\"standard\":\"ISO/IEC 17025:2017\"}],\"address\":\"1 Main St, San Angelo, TX\",\"licenses\":[{\"jurisdiction\":\"US-TX\",\"number\":\"DSHS-123\"}],\"name\":\"Example Lab LLC\"},\"nonce\":\"0123456789abcdef0123456789abcdef\",\"parties\":[{\"license\":\"HEMP-9\",\"name\":\"Example Hemp Co\",\"role\":\"client\"}],\"report\":{\"approvedBy\":[{\"name\":\"Dana Ruiz\",\"title\":\"Laboratory Director\"}],\"expiresOn\":\"2027-11-09\",\"issuedAt\":\"2026-11-09T15:00:00Z\",\"jurisdiction\":\"US-TX\",\"number\":\"TX-2026-00123\",\"profile\":\"us-tx-hemp\",\"purpose\":\"compliance\",\"result\":\"pass\",\"revision\":0},\"results\":{\"basis\":\"as-received\",\"panels\":[{\"analytes\":[{\"key\":\"delta_9_thc\",\"loq\":\"0.01\",\"name\":\"Delta-9 THC\",\"qualifier\":\"eq\",\"uncertainty\":\"0.02\",\"unit\":\"%\",\"value\":\"0.21\"},{\"key\":\"thca\",\"lod\":\"0.005\",\"name\":\"THCA\",\"qualifier\":\"nd\",\"unit\":\"%\"}],\"analyzedAt\":\"2026-11-09T10:00:00Z\",\"code\":\"cannabinoids\",\"method\":{\"sop\":\"SOP-CAN-01\",\"technique\":\"HPLC-DAD\"},\"status\":\"tested\"},{\"code\":\"pesticides\",\"status\":\"pass\"}],\"summary\":{\"delta9Thc\":{\"unit\":\"%\",\"value\":\"0.21\"},\"thca\":{\"unit\":\"%\",\"value\":\"0.00\"},\"totalDelta9Thc\":{\"unit\":\"%\",\"value\":\"0.21\"}}},\"sample\":{\"batch\":{\"number\":\"LOT-42\",\"size\":{\"unit\":\"units\",\"value\":\"5000\"}},\"collectedAt\":\"2026-11-08T14:00:00Z\",\"collectedBy\":\"lab\",\"intake\":{\"recordHash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"labSampleId\":\"S-0001\",\"matrix\":\"edible\",\"name\":\"Hemp Gummies 25mg\",\"photoSha256\":[\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\"],\"receivedAt\":\"2026-11-08T16:00:00Z\",\"sampleSize\":{\"unit\":\"units\",\"value\":\"10\"},\"sampler\":{\"id\":\"SMP-7\",\"name\":\"J. Smith\"},\"tracking\":{\"id\":\"HEMP-9|LOT-42\",\"jurisdiction\":\"US-TX\",\"scheme\":\"lot\"}},\"type\":\"coa\",\"v\":1}",
+      "recordHash": "f7cb83d29946d8dac182a882743fe21c787c60e91c9a06e4bef567a15235c9b9"
+    },
+    {
+      "name": "intake record",
+      "document": {
+        "type": "intake",
+        "v": 1,
+        "nonce": "fedcba9876543210fedcba9876543210",
+        "issuer": {
+          "chainId": 8453,
+          "registry": "0x1111111111111111111111111111111111111111",
+          "issuerId": 1
+        },
+        "intakeId": "0ABCDEFGHJKMNPQRSTVWXYZ012",
+        "receivedAt": "2026-11-08T16:00:00Z",
+        "purpose": "compliance",
+        "sample": {
+          "labSampleId": "S-0001",
+          "matrix": "edible",
+          "name": "Hemp Gummies 25mg",
+          "tracking": {
+            "scheme": "lot",
+            "jurisdiction": "US-TX",
+            "id": "HEMP-9|LOT-42"
+          },
+          "batch": {
+            "number": "LOT-42"
+          },
+          "sampleSize": {
+            "value": "10",
+            "unit": "units"
+          },
+          "collectedAt": "2026-11-08T14:00:00Z",
+          "collectedBy": "lab",
+          "containerCount": 2,
+          "condition": "accepted",
+          "photoSha256": [
+            "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          ],
+          "custodyFormSha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        },
+        "parties": [
+          {
+            "role": "client",
+            "name": "Example Hemp Co"
+          }
+        ],
+        "requestedPanels": [
+          "cannabinoids",
+          "pesticides"
+        ]
+      },
+      "canonical": "{\"intakeId\":\"0ABCDEFGHJKMNPQRSTVWXYZ012\",\"issuer\":{\"chainId\":8453,\"issuerId\":1,\"registry\":\"0x1111111111111111111111111111111111111111\"},\"nonce\":\"fedcba9876543210fedcba9876543210\",\"parties\":[{\"name\":\"Example Hemp Co\",\"role\":\"client\"}],\"purpose\":\"compliance\",\"receivedAt\":\"2026-11-08T16:00:00Z\",\"requestedPanels\":[\"cannabinoids\",\"pesticides\"],\"sample\":{\"batch\":{\"number\":\"LOT-42\"},\"collectedAt\":\"2026-11-08T14:00:00Z\",\"collectedBy\":\"lab\",\"condition\":\"accepted\",\"containerCount\":2,\"custodyFormSha256\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"labSampleId\":\"S-0001\",\"matrix\":\"edible\",\"name\":\"Hemp Gummies 25mg\",\"photoSha256\":[\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\"],\"sampleSize\":{\"unit\":\"units\",\"value\":\"10\"},\"tracking\":{\"id\":\"HEMP-9|LOT-42\",\"jurisdiction\":\"US-TX\",\"scheme\":\"lot\"}},\"type\":\"intake\",\"v\":1}",
+      "recordHash": "37d9664bc37c9197752d025ce053d62efc54fdddf7c71a136ed66362812b37a1"
+    },
+    {
+      "name": "evidence leaf",
+      "document": {
+        "type": "evidence",
+        "v": 1,
+        "nonce": "00112233445566778899aabbccddeeff",
+        "issuer": {
+          "chainId": 8453,
+          "registry": "0x1111111111111111111111111111111111111111",
+          "issuerId": 1
+        },
+        "kind": "raw-data",
+        "createdAt": "2026-11-09T11:00:00Z",
+        "source": {
+          "instrument": "HPLC-1",
+          "host": "lab-pc-3",
+          "software": "ChemStation"
+        },
+        "labSampleIds": [
+          "S-0001"
+        ],
+        "manifest": [
+          {
+            "path": "run1/data.ch",
+            "size": 2048,
+            "sha256": "1111111111111111111111111111111111111111111111111111111111111111"
+          },
+          {
+            "path": "run1/report.txt",
+            "size": 0,
+            "sha256": "2222222222222222222222222222222222222222222222222222222222222222"
+          }
+        ]
+      },
+      "canonical": "{\"createdAt\":\"2026-11-09T11:00:00Z\",\"issuer\":{\"chainId\":8453,\"issuerId\":1,\"registry\":\"0x1111111111111111111111111111111111111111\"},\"kind\":\"raw-data\",\"labSampleIds\":[\"S-0001\"],\"manifest\":[{\"path\":\"run1/data.ch\",\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\",\"size\":2048},{\"path\":\"run1/report.txt\",\"sha256\":\"2222222222222222222222222222222222222222222222222222222222222222\",\"size\":0}],\"nonce\":\"00112233445566778899aabbccddeeff\",\"source\":{\"host\":\"lab-pc-3\",\"instrument\":\"HPLC-1\",\"software\":\"ChemStation\"},\"type\":\"evidence\",\"v\":1}",
+      "recordHash": "49a0e132f331b1c5a6f66fcd131e215fa4914faa9a20c7a4d94b8067dad04336"
+    },
+    {
+      "name": "issuer metadata",
+      "document": {
+        "type": "issuer",
+        "v": 1,
+        "name": "Example Lab LLC",
+        "displayName": "Example Lab",
+        "domain": "examplelab.com",
+        "verifyBaseUrl": "https://verify.examplelab.com",
+        "licenses": [
+          {
+            "jurisdiction": "US-TX",
+            "authority": "Texas DSHS",
+            "number": "DSHS-123"
+          }
+        ],
+        "accreditations": [
+          {
+            "standard": "ISO/IEC 17025:2017",
+            "body": "A2LA",
+            "certificate": "1234.01",
+            "lookupUrl": "https://example.org/cert/1234.01"
+          }
+        ],
+        "registries": [
+          {
+            "chainId": 8453,
+            "address": "0x1111111111111111111111111111111111111111",
+            "issuerId": 1,
+            "role": "records",
+            "fromBlock": 100
+          },
+          {
+            "chainId": 1,
+            "address": "0x2222222222222222222222222222222222222222",
+            "issuerId": 7,
+            "role": "seal",
+            "fromBlock": 50
+          }
+        ],
+        "vrfKeys": [
+          {
+            "id": "k1",
+            "alg": "bls12381-basic-v1",
+            "publicKey": "888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888",
+            "status": "active",
+            "validFrom": "2026-11-01T00:00:00Z"
+          }
+        ],
+        "disclosure": {
+          "batchHistory": "count-status"
+        },
+        "contact": {
+          "email": "qa@examplelab.com"
+        },
+        "updatedAt": "2026-11-01T00:00:00Z"
+      },
+      "canonical": "{\"accreditations\":[{\"body\":\"A2LA\",\"certificate\":\"1234.01\",\"lookupUrl\":\"https://example.org/cert/1234.01\",\"standard\":\"ISO/IEC 17025:2017\"}],\"contact\":{\"email\":\"qa@examplelab.com\"},\"disclosure\":{\"batchHistory\":\"count-status\"},\"displayName\":\"Example Lab\",\"domain\":\"examplelab.com\",\"licenses\":[{\"authority\":\"Texas DSHS\",\"jurisdiction\":\"US-TX\",\"number\":\"DSHS-123\"}],\"name\":\"Example Lab LLC\",\"registries\":[{\"address\":\"0x1111111111111111111111111111111111111111\",\"chainId\":8453,\"fromBlock\":100,\"issuerId\":1,\"role\":\"records\"},{\"address\":\"0x2222222222222222222222222222222222222222\",\"chainId\":1,\"fromBlock\":50,\"issuerId\":7,\"role\":\"seal\"}],\"type\":\"issuer\",\"updatedAt\":\"2026-11-01T00:00:00Z\",\"v\":1,\"verifyBaseUrl\":\"https://verify.examplelab.com\",\"vrfKeys\":[{\"alg\":\"bls12381-basic-v1\",\"id\":\"k1\",\"publicKey\":\"888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888\",\"status\":\"active\",\"validFrom\":\"2026-11-01T00:00:00Z\"}]}",
+      "recordHash": "ae0ae31c4bc4fdbb2b7b1ae1eb1c13c72c38c8a4099b74e461542d1be6c164d5"
+    },
+    {
+      "name": "revocation notice",
+      "document": {
+        "type": "revocation",
+        "v": 1,
+        "nonce": "ffeeddccbbaa99887766554433221100",
+        "issuer": {
+          "chainId": 8453,
+          "registry": "0x1111111111111111111111111111111111111111",
+          "issuerId": 1
+        },
+        "recordHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "reasonCode": 1,
+        "reason": "Issued against the wrong sample.",
+        "date": "2026-11-10"
+      },
+      "canonical": "{\"date\":\"2026-11-10\",\"issuer\":{\"chainId\":8453,\"issuerId\":1,\"registry\":\"0x1111111111111111111111111111111111111111\"},\"nonce\":\"ffeeddccbbaa99887766554433221100\",\"reason\":\"Issued against the wrong sample.\",\"reasonCode\":1,\"recordHash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"type\":\"revocation\",\"v\":1}",
+      "recordHash": "06b3d56b5924bb54c29bbdeaab2c7542c90cf256c36daf3dc2c5988980838bf1"
+    },
+    {
+      "name": "seal document",
+      "document": {
+        "type": "seal",
+        "v": 1,
+        "issuer": {
+          "chainId": 8453,
+          "registry": "0x1111111111111111111111111111111111111111",
+          "issuerId": 1
+        },
+        "fromBlock": 100,
+        "toBlock": 200,
+        "count": 3,
+        "root": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "prev": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      },
+      "canonical": "{\"count\":3,\"fromBlock\":100,\"issuer\":{\"chainId\":8453,\"issuerId\":1,\"registry\":\"0x1111111111111111111111111111111111111111\"},\"prev\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"root\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"toBlock\":200,\"type\":\"seal\",\"v\":1}",
+      "recordHash": "78c5426deae36f87277e814837b67ef2f01b4c0c976dc18392782b0216de6898"
+    }
+  ]
+}

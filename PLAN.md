@@ -65,7 +65,7 @@ Companion to [`SPEC.md`](./SPEC.md). The spec says what to build and why. This p
 - [x] **P1.9** Jurisdiction profiles `generic` and `us-tx-hemp` (9.9), and `validateDraft(profile, draft)`.
 - [x] **P1.10** Code tables for purpose and revocation reason; verification link builder and parser, including the uppercase QR form.
 - [x] **P1.11** Ethereum seal (8.5): seal document schema, leaf hashing from a log and its block timestamp, seal proof verification, seal-chain walking with conflict detection, and the `seal.inclusion` check. The format is settled here even though the job that produces seals comes in Phase 8.
-- [ ] **P1.12** `packages/core/test-vectors/`: canonical JSON cases, hashes, ids, batch references under a fixed test key, Merkle cases, seal cases, and one complete bundle for every verdict. A README says what each vector proves.
+- [x] **P1.12** `packages/core/test-vectors/`: canonical JSON cases, hashes, ids, batch references under a fixed test key, Merkle cases, seal cases, and one complete bundle for every verdict. A README says what each vector proves.
 
 **Property tests:** canonicalization is idempotent; changing any byte of a record changes its hash; for every tree of 1 to 257 leaves, every leaf's proof verifies and fails if any byte changes; the batch reference is deterministic and differs for different tracking keys.
 
@@ -288,7 +288,7 @@ Work that is not code and can run alongside the build.
 | Phase | State |
 |---|---|
 | 0 Repository and tooling | Done; CI green on Windows and Linux |
-| 1 Protocol core | In progress |
+| 1 Protocol core | Done |
 | 2 Registry contract | Not started |
 | 3 CLI and walking skeleton | Not started |
 | 4 Service | Not started |

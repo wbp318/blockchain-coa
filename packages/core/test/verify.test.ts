@@ -7,6 +7,7 @@ import {
   MerkleTree,
   type RegistrySnapshot,
   recordHash,
+  sha256Hex,
   signBatchRef,
   utf8Encode,
   type VerificationResult,
@@ -281,6 +282,63 @@ describe("supersession, revocation, invalidation, re-attestation", () => {
     const f = await verify({ mode: "file", file: w.file }, w.trust(), w.deps());
     expect(f.verdict).toBe("VALID");
     expect(f.recordHash).toBe(w.coaHash);
+  });
+});
+
+describe("spec 6 MUSTs not covered elsewhere", () => {
+  test("ext is covered by the hash and otherwise ignored", async () => {
+    const w = new World();
+    const rec = clone(w.coa);
+    (rec as { ext?: unknown }).ext = { labSystem: { batchNo: 7, notes: ["anything"] } };
+    w.events.pop();
+    w.record(recordHash(rec), KIND.Coa, {
+      batchRef: w.batchRef,
+      fileHash: rec.file.sha256,
+      at: ISSUED + 60,
+    });
+    const r = await verify({ mode: "bundle", bundle: w.bundleFor(rec) }, w.trust(), w.deps());
+    expect(r.verdict).toBe("VALID");
+  });
+
+  test("by file: a walk that lands on a record for another file is NOT_FOUND", async () => {
+    const w = new World();
+    // A void successor holds this file; the record it supersedes is for a different file.
+    const coa2 = clone(w.coa);
+    coa2.coaId = "0ABCDEFGHJKMNPQRSTVWXYZ012";
+    coa2.report.revision = 1;
+    coa2.report.supersedes = {
+      recordHash: w.coaHash,
+      coaId: w.coa.coaId,
+      reasonCode: "other",
+      reason: "x",
+    };
+    coa2.file = { ...coa2.file, sha256: sha256Hex(utf8Encode("another pdf")) };
+    w.push({ name: "SignerSet", signer: S2, validFrom: ISSUED + 100, validUntil: 0 }, ISSUED + 100);
+    w.record(recordHash(coa2), KIND.Coa, {
+      fileHash: coa2.file.sha256,
+      supersedes: w.coaHash,
+      at: ISSUED + 700,
+      signer: S2,
+    });
+    w.push({ name: "SignerInvalidated", signer: S2, invalidFrom: ISSUED + 700 }, ISSUED + 800);
+    const r = await verify({ mode: "file", file: utf8Encode("another pdf") }, w.trust(), w.deps());
+    expect(r.verdict).toBe("NOT_FOUND");
+  });
+
+  test("a plain-HTTP verification host is refused unless development hosts are allowed", async () => {
+    const w = new World();
+    const input = { ...w.linkInput(), baseUrl: "http://localhost:5173" };
+    const deps = w.deps();
+    deps.fetchDocument = async () => utf8Encode(JSON.stringify({ ...w.metadata }));
+    const prod = await verify(input, w.trust({ resolvedFromDomain: true }), deps);
+    expect(prod.verdict).toBe("INVALID");
+    expect(prod.core.find((c) => c.id === "issuer.binding")?.detail).toMatch(/development only/);
+    const dev = await verify(
+      input,
+      w.trust({ resolvedFromDomain: true, allowDevelopmentHosts: true }),
+      deps,
+    );
+    expect(dev.core.find((c) => c.id === "issuer.binding")?.detail).not.toMatch(/development only/);
   });
 });
 

@@ -14,13 +14,15 @@
   },
   "files": [
     "dist",
-    "json-schema"
+    "json-schema",
+    "test-vectors"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.scripts.json",
-    "test": "vitest run && node scripts/gen-json-schema.ts --check",
-    "gen:schemas": "node scripts/gen-json-schema.ts"
+    "test": "vitest run && node scripts/gen-json-schema.ts --check && node scripts/check-browser-bundle.ts",
+    "gen:schemas": "node scripts/gen-json-schema.ts",
+    "gen:vectors": "node scripts/gen-vectors.ts"
   },
   "dependencies": {
     "@noble/curves": "2.4.0",
