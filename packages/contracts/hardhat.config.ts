@@ -28,4 +28,15 @@ export default defineConfig({
   networks: {
     default: { type: "edr-simulated", chainType: "l1", hardfork: EVM_VERSION },
   },
+  test: {
+    solidity: {
+      // CI defaults. For a long run: INVARIANT_RUNS=2000 INVARIANT_DEPTH=200 FUZZ_RUNS=20000
+      fuzz: { runs: Number(process.env["FUZZ_RUNS"] ?? 1000) },
+      invariant: {
+        runs: Number(process.env["INVARIANT_RUNS"] ?? 64),
+        depth: Number(process.env["INVARIANT_DEPTH"] ?? 60),
+        failOnRevert: false,
+      },
+    },
+  },
 });
