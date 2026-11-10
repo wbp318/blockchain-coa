@@ -7,6 +7,8 @@ Tamper-evident certificates of analysis (COAs) for cannabis and hemp testing lab
 - [`SPEC.md`](./SPEC.md) — what the system does and why
 - [`PLAN.md`](./PLAN.md) — the build plan and its status
 - [`CLAUDE.md`](./CLAUDE.md) — commands, layout, and conventions for developers
+- [`docs/protocol.md`](./docs/protocol.md) — the protocol on its own, for independent implementations
+- [`apps/api/README.md`](./apps/api/README.md) — the lab's API: sign-in, intakes, COAs, public endpoints
 
 ## Requirements
 
@@ -22,11 +24,18 @@ No Docker and no WSL are needed. Development uses Hardhat's built-in network, PG
 corepack enable        # on Windows without admin rights, see CLAUDE.md
 pnpm install
 pnpm test
+pnpm demo              # a local chain, a fictional lab, and coa-verify through every change of state
 ```
 
 ## Status
 
-Phase 0 (repository and tooling). See [`PLAN.md`](./PLAN.md).
+As of 2026-11-10:
+
+- **Done:** the protocol library, the registry contract, the `coa-verify` CLI and a Python verifier, and a walking skeleton that runs the whole flow on a local chain (phases 0 to 3).
+- **In progress:** phase 4, the service. The database, sign-in with a second factor, the hash-chained audit log, intakes, COAs (upload, approve, supersede, revoke, QR artwork, proof bundles), and the public endpoints are built (P4.1 to P4.7). Next is the anchor worker that records approved records on-chain (P4.8).
+- **Then:** the public verifier, the lab console, and batch history (phases 5 to 7), before any public test network.
+
+CI runs every test on Windows and Linux, with real PostgreSQL on Linux. See [`PLAN.md`](./PLAN.md) for every task.
 
 ## Licence
 
