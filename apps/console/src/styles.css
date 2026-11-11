@@ -930,3 +930,31 @@ input.colour {
   height: 2.4rem;
   padding: 0.15rem;
 }
+
+/* Transactions for the admin's wallet */
+section.admin-tx {
+  border-left: 4px solid var(--warn);
+}
+dl.tx-fields {
+  margin: 0.75rem 0;
+}
+.copyable {
+  display: grid;
+  grid-template-columns: 6rem 1fr;
+  gap: 0.5rem;
+  align-items: start;
+  margin: 0.35rem 0;
+}
+dl.tx-fields .copyable dt {
+  color: var(--muted);
+}
+dl.tx-fields .copyable dd {
+  margin: 0;
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+}
+dl.tx-fields .copyable code {
+  overflow-wrap: anywhere;
+  font-size: 0.85rem;
+}

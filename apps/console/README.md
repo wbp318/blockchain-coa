@@ -21,6 +21,9 @@ The console talks only to the API (`apps/api`), on the same origin: the API's se
 | `src/pages/coa-editor.tsx` | The draft editor: report, signatories, sample, lab, parties, results (summary values, panels, analytes typed or imported); the API's findings beside each field; preview; submit; approve |
 | `src/pages/coa-issued.tsx` | An approved COA: link, QR artwork (PNG and SVG), a print sheet, the PDF, the proof bundle, and the record as readers see it |
 | `src/pages/dashboard.tsx` | The dashboard: work waiting on the user's roles, records on their way to the chain, the signer's gas, alerts (acknowledged by an administrator), recent activity |
+| `src/pages/settings.tsx` | Settings for administrators: users and roles, API keys, organization (profile, retention, automatic publishing, accent colour) |
+| `src/pages/lab-settings.tsx` | The lab on the blockchain: its public details (the issuer document), the service's signer, and the VRF keys, with what the chain says |
+| `src/pages/admin-tx.tsx` | A call for the issuer admin's own wallet, in plain words with the fields to paste, and whether the chain has it yet |
 | `src/coa-draft.ts` | Drafts by path, a new draft from its intake and the lab's issuer document, and the analyte import from CSV or JSON |
 | `tooling/headers.ts` | The response headers the console's files are served with (CSP and the rest) |
 

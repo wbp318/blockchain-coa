@@ -2,8 +2,9 @@
 // metadata; 404 and 410; no anchor while pending; rate limits, CORS, Cache-Control: private.
 import { coaRegistryAbi } from "@vcoa/chain";
 import { CoaBundleSchema, IssuerMetadataSchema, recordHash, validateDocument } from "@vcoa/core";
-import { chainRecords, createOrganization } from "@vcoa/db";
-import { decodeFunctionData } from "viem";
+import { chainRecords, createOrganization, organizations, signerBalances } from "@vcoa/db";
+import { eq } from "drizzle-orm";
+import { decodeFunctionData, getAddress } from "viem";
 import { describe, expect, test } from "vitest";
 import {
   coaFlow,
@@ -267,15 +268,99 @@ describe("issuer metadata", () => {
     // Not served until activated.
     expect((await visitor(env)("/public/v1/issuer")).status).toBe(404);
     const state = await admin.get("/api/v1/settings/issuer-metadata");
+    // The prepared document carries its admin call, so the console can show it again later.
     expect(state.json).toEqual({
       active: null,
-      prepared: { metadataHash: prepared.json.metadataHash, document: doc },
+      prepared: {
+        metadataHash: prepared.json.metadataHash,
+        document: doc,
+        metadataURI: prepared.json.metadataURI,
+        transaction: prepared.json.transaction,
+      },
+      onChain: null,
     });
     expect((await admin.post("/api/v1/settings/issuer-metadata/activate")).json).toEqual({
       metadataHash: prepared.json.metadataHash,
     });
     expect((await visitor(env)("/public/v1/issuer")).json).toEqual(doc);
     expect((await admin.post("/api/v1/settings/issuer-metadata/activate")).status).toBe(409);
+  });
+
+  test("without registries, the document lists the organization's own", async () => {
+    const env = await makeEnv();
+    const admin = await signedIn(env, "admin@lab.example", ["admin"]);
+    const prepared = await admin.req("PUT", "/api/v1/settings/issuer-metadata", {
+      name: "Demo Lab LLC",
+      licenses: [],
+      accreditations: [],
+      contact: { email: "qa@demolab.example" },
+    });
+    expect(prepared.status).toBe(200);
+    expect(prepared.json.document.registries).toEqual([
+      {
+        chainId: 31337,
+        address: `0x${"11".repeat(20)}`,
+        issuerId: 1,
+        role: "records",
+        fromBlock: 0,
+      },
+    ]);
+  });
+
+  test("what the chain holds, as the worker last saw it, is shown beside the documents", async () => {
+    const env = await makeEnv();
+    const admin = await signedIn(env, "admin@lab.example", ["admin"]);
+    const onChain = {
+      metadataHash: "ab".repeat(32),
+      metadataURI: `${HOST}/.well-known/coa-issuer.json`,
+      blockNumber: 12,
+      txHash: `0x${"cd".repeat(32)}`,
+    };
+    await env.db.asSystem((tx) =>
+      tx
+        .update(organizations)
+        .set({ settings: { issuerMetadataOnChain: onChain } })
+        .where(eq(organizations.id, env.orgId)),
+    );
+    expect((await admin.get("/api/v1/settings/issuer-metadata")).json.onChain).toEqual(onChain);
+  });
+
+  test("the service's signer: its address, whether the chain has authorized it, and the call", async () => {
+    const env = await makeEnv();
+    const admin = await signedIn(env, "admin@lab.example", ["admin"]);
+    // Before the worker has run there is no signer to show.
+    expect((await admin.get("/api/v1/settings/signer")).json).toEqual({
+      address: null,
+      onChain: null,
+      transaction: null,
+    });
+    const address = `0x${"aa".repeat(20)}`;
+    await env.db.withOrg(env.orgId, (tx) =>
+      tx.insert(signerBalances).values({
+        orgId: env.orgId,
+        chainId: 31337,
+        address,
+        balanceWei: "1",
+        weekSpendWei: "0",
+        checkedAt: env.clock.now(),
+      }),
+    );
+    const s = (await admin.get("/api/v1/settings/signer")).json;
+    expect(s.address).toBe(address);
+    expect(s.onChain).toBeNull();
+    expect(s.transaction.to).toBe(`0x${"11".repeat(20)}`);
+    expect(decodeFunctionData({ abi: coaRegistryAbi, data: s.transaction.data })).toEqual({
+      functionName: "setSigner",
+      args: [1n, getAddress(address), 0, 0],
+    });
+    const seen = { address, validFrom: 1, validUntil: 0, blockNumber: 3, txHash: "0x01" };
+    await env.db.asSystem((tx) =>
+      tx
+        .update(organizations)
+        .set({ settings: { signerOnChain: seen } })
+        .where(eq(organizations.id, env.orgId)),
+    );
+    expect((await admin.get("/api/v1/settings/signer")).json.onChain).toEqual(seen);
   });
 
   test("the document must list the organization's own registry, and be valid", async () => {

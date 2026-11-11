@@ -474,6 +474,14 @@ export async function startLab(o: LabOptions): Promise<Lab> {
       );
       return Response.json(u);
     }
+    // The issuer admin's own wallet sends a call the console showed (spec 6.5): in life a Safe or
+    // a hardware wallet, never the service.
+    if (path === "/__e2e/admin-send" && req.method === "POST") {
+      const call = (await req.json()) as { to: Hex; data: Hex };
+      const hash = await wallet.sendTransaction({ to: call.to, data: call.data });
+      await chain.pub.waitForTransactionReceipt({ hash });
+      return Response.json({ txHash: hash });
+    }
     // An alert, as the worker would raise one.
     if (path === "/__e2e/alert" && req.method === "POST") {
       const message = url.searchParams.get("message") ?? "Test alert";

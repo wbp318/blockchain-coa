@@ -7,6 +7,7 @@ import { when } from "../labels.ts";
 import { can, ROLE_NAMES, ROLES, type Role } from "../roles.ts";
 import { Cancelled, type Me, useStepUp } from "../session.tsx";
 import { ErrorNote, Link, Page, useLoad } from "../ui.tsx";
+import { LabSettings } from "./lab-settings.tsx";
 
 interface User {
   id: string;
@@ -28,6 +29,7 @@ interface Key {
 }
 
 const TABS = [
+  ["lab", "Lab and blockchain"],
   ["users", "Users"],
   ["api-keys", "API keys"],
   ["organization", "Organization"],
@@ -93,7 +95,7 @@ export function SettingsPage({
       </Page>
     );
   }
-  const current = TABS.some(([t]) => t === tab) ? tab : "users";
+  const current = TABS.some(([t]) => t === tab) ? tab : "lab";
   return (
     <Page title="Settings">
       <nav className="tabs" aria-label="Settings">
@@ -103,6 +105,7 @@ export function SettingsPage({
           </Link>
         ))}
       </nav>
+      {current === "lab" && <LabSettings api={api} />}
       {current === "users" && <Users api={api} me={me} />}
       {current === "api-keys" && <Keys api={api} />}
       {current === "organization" && <Organization api={api} onChanged={onChanged} />}

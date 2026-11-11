@@ -39,7 +39,7 @@ interface Alert {
   acknowledgedAt: string | null;
 }
 
-const CHAINS: Record<number, string> = {
+export const CHAINS: Record<number, string> = {
   1: "Ethereum",
   11155111: "Ethereum Sepolia (test)",
   8453: "Base",
@@ -65,6 +65,7 @@ export const ACTIONS: Record<string, string> = {
   "auth.second-factor.failed": "entered a wrong code",
   "auth.totp.enrol": "set up an authenticator app",
   "user.create": "added a user",
+  "user.update": "changed a user's roles or access",
   "api-key.create": "created an API key",
   "api-key.revoke": "revoked an API key",
   "intake.create": "recorded an intake",
@@ -79,11 +80,13 @@ export const ACTIONS: Record<string, string> = {
   "coa.unpublish": "unpublished a COA",
   "chain.send": "sent records to the blockchain",
   "alert.acknowledge": "acknowledged an alert",
+  "audit.export": "exported the audit log",
+  "settings.organization.update": "changed the organization's settings",
   "settings.issuer-metadata.prepare": "prepared the issuer document",
   "settings.issuer-metadata.activate": "activated the issuer document",
 };
 
-function who(e: Dashboard["recent"][number], me: Me): string {
+export function who(e: { actor: string; actorName: string | null }, me: Me): string {
   if (e.actor === `user:${me.userId}`) return "You";
   if (e.actorName) return e.actorName;
   if (e.actor === "worker") return "The anchor worker";

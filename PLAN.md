@@ -174,8 +174,8 @@ Companion to [`SPEC.md`](./SPEC.md). The spec says what to build and why. This p
 - [x] **P6.3** COAs: reserve; upload with in-browser hashing; intake picker; panels and status; summary values; analyte import from CSV or JSON; profile validation; preview built from the verifier's own components; submit; approve with step-up; QR artwork and print sheet; bundle download.
 - [x] **P6.4** Supersede and revoke, with reason and authorization as the profile requires.
 - [x] **P6.5** Dashboard and alerts.
-- [ ] **P6.6** Settings: lab profile and the issuer metadata generated from it; users and roles; API keys; jurisdiction profile; branding; retention.
-- [ ] **P6.7** Admin-transaction helper: for signer and metadata changes, show the transaction in plain words with its call data for the lab's own wallet, then confirm the result on-chain.
+- [x] **P6.6** Settings: lab profile and the issuer metadata generated from it; users and roles; API keys; jurisdiction profile; branding; retention.
+- [x] **P6.7** Admin-transaction helper: for signer and metadata changes, show the transaction in plain words with its call data for the lab's own wallet, then confirm the result on-chain.
 - [ ] **P6.8** Audit log viewer and export.
 - [ ] **P6.9** Stamped mode (6.8) with the maintained pdf-lib fork. Refuse a locked PDF with a clear message.
 - [ ] **P6.10** End-to-end tests for every flow.
@@ -211,6 +211,17 @@ Notes:
   - The API has no chain access, so the worker keeps each balance check in a new table, `signer_balances` (migration 0007, spec 9.7), and the dashboard shows it with the time it was read. The worker now reads the balance at every check, not only once there has been spend.
   - `GET /api/v1/alerts` (open ones, or all) and `POST /api/v1/alerts/:id/acknowledge` (administrators; audited; once).
   - The console's dashboard: work waiting on the user's roles, linked to the filtered list; records on their way to the chain; gas; alerts with acknowledgement; recent activity in words.
+- P6.6 (done 2026-11-11), Settings for administrators, every change with a fresh code:
+  - Users: list with roles and second-factor state; add with a generated first password shown once; change roles; disable (their sessions end) or re-enable. Nobody removes their own administrator role or disables themselves.
+  - API keys: create with only the scopes needed, shown once; list without secrets, with last use; revoke.
+  - Organization (`/api/v1/settings/organization`): the jurisdiction profile; retention, 7 years by default, at least the profile's minimum, and only ever lengthened (spec 9.8); automatic publishing; the verification page's accent colour. The verifier reads the colour from `/verifier.json` and uses it only if it is exactly `#rrggbb`, as a stripe across the top, never in a verdict.
+  - Lab and blockchain: the lab's public details (the issuer document; registries default to the organization's own), the service's signer, and the VRF keys, each with what the chain says.
+  - Not done here: retention is stored and shown but nothing deletes records yet, and a logo is not offered (it would need asset hosting and a CSP change). Branding reaches a production verifier when its deployment writes `/verifier.json` from these settings.
+- P6.7 (done 2026-11-11):
+  - The console shows each admin call (setting the issuer document, authorizing the signer) in plain words, with the network, the registry address, and the call data to paste into the lab's own wallet, and says when the blockchain has it.
+  - The console has no chain access, so the worker now keeps what the chain says about the issuer metadata hash and the service's own signer. When the hash set on-chain is the prepared document's, the worker makes it the active one and audits it, so nobody activates it by hand and there is no window of false critical alerts (spec 9.3 now says so). Manual activation remains in the API.
+  - `specs/console-lab.spec.ts` prepares new details, sends the call from the admin's wallet through a lab control (`/__e2e/admin-send`), and sees the console and the public issuer document update.
+- P6.8 in progress (2026-11-11) on branch `wip/p6.8-audit`: API tests for paging, filtering, and exporting the audit log (export audited, auditors and administrators only, a new `audit` permission) and the console's audit page. Next: implement the API to those tests, merge, then P6.9 and P6.10.
 
 ## Phase 7 — Batch history, complete (M)
 

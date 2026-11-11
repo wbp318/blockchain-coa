@@ -3,7 +3,7 @@
 // hash change, resend, balance watch, and alerts on registry events the service did not send.
 import { randomBytes } from "node:crypto";
 import { LocalKeySigner, type Signer } from "@vcoa/chain";
-import { generateId26, ZERO_HASH } from "@vcoa/core";
+import { recordHash as canonicalHash, generateId26, ZERO_HASH } from "@vcoa/core";
 import {
   alerts,
   auditLog,
@@ -16,6 +16,7 @@ import {
   enqueueChainOp,
   intakes,
   openDatabase,
+  organizations,
   type RecordPayload,
   signerBalances,
 } from "@vcoa/db";
@@ -497,6 +498,63 @@ describe("revocation, balance, foreign events, isolation", () => {
       ]),
     );
     expect(kinds.map(([k]) => k)).not.toContain("foreign-record");
+  });
+
+  test("the prepared issuer document becomes active once its hash is on-chain", async () => {
+    const s = await setup();
+    // As the console prepares it (P6.6); the admin then sends its hash from their own wallet.
+    const doc = { type: "issuer", v: 1, name: "Lab", updatedAt: "2026-11-11T00:00:00Z" };
+    const settings = async () =>
+      (
+        await s.db.asSystem((tx) =>
+          tx.select().from(organizations).where(eq(organizations.id, s.orgId)),
+        )
+      )[0]?.settings as Record<string, unknown>;
+    await s.db.asSystem((tx) =>
+      tx
+        .update(organizations)
+        .set({ settings: { issuerMetadataPrepared: doc } })
+        .where(eq(organizations.id, s.orgId)),
+    );
+    const hash = canonicalHash(doc);
+    await s.admin.setIssuerMetadata(
+      s.issuerId,
+      hash,
+      "https://lab.example/.well-known/coa-issuer.json",
+    );
+    await s.w.tick();
+
+    const after = await settings();
+    expect(after["issuerMetadata"]).toEqual(doc);
+    expect(after["issuerMetadataPrepared"]).toBeUndefined();
+    expect(after["issuerMetadataOnChain"]).toMatchObject({
+      metadataHash: hash,
+      metadataURI: "https://lab.example/.well-known/coa-issuer.json",
+      blockNumber: expect.any(Number),
+      txHash: expect.stringMatching(/^0x[0-9a-f]{64}$/),
+    });
+    const r = await s.rows();
+    expect(r.alerts.map((a) => [a.kind, a.severity])).toContainEqual(["metadata-changed", "info"]);
+    expect(r.audit.at(-1)).toMatchObject({
+      actor: "worker",
+      action: "settings.issuer-metadata.activate",
+      data: { metadataHash: hash },
+    });
+  });
+
+  test("the service's own signer, as the chain has it, is kept for the console", async () => {
+    const s = await setup(); // the issuer authorized the signer at setup
+    await s.w.tick();
+    const [org] = await s.db.asSystem((tx) =>
+      tx.select().from(organizations).where(eq(organizations.id, s.orgId)),
+    );
+    const settings = (org?.settings ?? {}) as Record<string, unknown>;
+    expect(settings["signerOnChain"]).toMatchObject({
+      address: s.signer.address.toLowerCase(),
+      validFrom: expect.any(Number),
+      validUntil: 0,
+      blockNumber: expect.any(Number),
+    });
   });
 
   test("one organization's failure does not stop another's", async () => {

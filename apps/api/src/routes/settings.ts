@@ -1,10 +1,12 @@
 // Settings (spec 9.1): the issuer metadata document (6.5). The admin gives the lab's details; the
 // service builds the document around them (domain, verification base URL, VRF keys, disclosure,
 // time) and returns it with its hash and the setIssuerMetadata call, which the issuer admin sends
-// from their own wallet, since the service never holds that key. Once it is sent, the admin
-// activates the document, and from then on it is the one served and put in bundles. The worker
-// alerts if the hash on-chain differs from the active document (9.3).
-import { prepareSetIssuerMetadata } from "@vcoa/chain";
+// from their own wallet, since the service never holds that key. When the worker sees that hash
+// on-chain it makes the prepared document the active one, which is served and put in bundles from
+// then on (9.3); an admin may also activate it by hand. The worker alerts if the hash on-chain
+// differs from the active document. The service's signer is shown here too, with the setSigner
+// call the admin sends to authorize it (plan P6.7).
+import { prepareSetIssuerMetadata, prepareSetSigner } from "@vcoa/chain";
 import {
   type IssuerMetadata,
   IssuerMetadataSchema,
@@ -12,7 +14,7 @@ import {
   timestampFromSeconds,
   validateDocument,
 } from "@vcoa/core";
-import { organizations, vrfKeys } from "@vcoa/db";
+import { organizations, signerBalances, vrfKeys } from "@vcoa/db";
 import { asc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Ctx } from "../app.ts";
@@ -28,12 +30,15 @@ const LabDetails = z.strictObject({
   displayName: z.string().min(1).optional(),
   licenses: z.array(z.unknown()),
   accreditations: z.array(z.unknown()),
-  registries: z.array(z.unknown()).min(1),
+  /** Default: the organization's own registry (what the console sends). */
+  registries: z.array(z.unknown()).min(1).optional(),
   contact: z.unknown(),
 });
 
 const summary = (doc: unknown) =>
   doc === undefined ? null : { metadataHash: recordHash(doc), document: doc };
+
+const metadataURIOf = (verifyBaseUrl: string) => `${verifyBaseUrl}/.well-known/coa-issuer.json`;
 
 export function settingsRoutes(ctx: Ctx): void {
   const { app, registry, db, now } = ctx;
@@ -51,9 +56,27 @@ export function settingsRoutes(ctx: Ctx): void {
     async (c) => {
       const p = ctx.principal(c);
       const org = await db.withOrg(p.orgId, (tx) => orgContext(tx, p.orgId));
+      const prepared = summary(org.settings["issuerMetadataPrepared"]);
+      const metadataURI = metadataURIOf(org.verifyBaseUrl);
       return c.json({
         active: summary(org.settings["issuerMetadata"]),
-        prepared: summary(org.settings["issuerMetadataPrepared"]),
+        // With its admin call, so the console can show it again until the chain has it.
+        prepared:
+          prepared === null
+            ? null
+            : {
+                ...prepared,
+                metadataURI,
+                transaction: prepareSetIssuerMetadata({
+                  chainId: org.issuer.chainId,
+                  registry: org.issuer.registry,
+                  issuerId: org.issuer.issuerId,
+                  metadataHash: prepared.metadataHash,
+                  metadataURI,
+                }),
+              },
+        // What the chain holds, as the worker last saw it.
+        onChain: org.settings["issuerMetadataOnChain"] ?? null,
       });
     },
   );
@@ -92,7 +115,15 @@ export function settingsRoutes(ctx: Ctx): void {
             verifyBaseUrl: org.verifyBaseUrl,
             licenses: body.licenses,
             accreditations: body.accreditations,
-            registries: body.registries,
+            registries: body.registries ?? [
+              {
+                chainId: org.issuer.chainId,
+                address: org.issuer.registry,
+                issuerId: org.issuer.issuerId,
+                role: "records",
+                fromBlock: 0,
+              },
+            ],
             vrfKeys: keys.map((k) => ({
               id: k.keyId,
               alg: "bls12381-basic-v1",
@@ -129,7 +160,7 @@ export function settingsRoutes(ctx: Ctx): void {
             );
           }
           const metadataHash = recordHash(doc);
-          const metadataURI = `${org.verifyBaseUrl}/.well-known/coa-issuer.json`;
+          const metadataURI = metadataURIOf(org.verifyBaseUrl);
           await tx
             .update(organizations)
             .set({
@@ -199,6 +230,44 @@ export function settingsRoutes(ctx: Ctx): void {
         actorOf(p),
       );
       return c.json(result);
+    },
+  );
+
+  registry.add(
+    app,
+    {
+      method: "get",
+      path: "/api/v1/settings/signer",
+      summary:
+        "The service's signer: its address as the worker last saw it, whether the chain has authorized it, and the setSigner call",
+      access: "read",
+      mutating: false,
+      tags: ["settings"],
+    },
+    async (c) => {
+      const p = ctx.principal(c);
+      const { org, seen } = await db.withOrg(p.orgId, async (tx) => {
+        const org = await orgContext(tx, p.orgId);
+        const [seen] = await tx
+          .select({ address: signerBalances.address })
+          .from(signerBalances)
+          .where(eq(signerBalances.chainId, org.issuer.chainId));
+        return { org, seen };
+      });
+      const address = seen?.address ?? null;
+      return c.json({
+        address,
+        onChain: org.settings["signerOnChain"] ?? null,
+        transaction:
+          address === null
+            ? null
+            : prepareSetSigner({
+                chainId: org.issuer.chainId,
+                registry: org.issuer.registry,
+                issuerId: org.issuer.issuerId,
+                signer: address as `0x${string}`,
+              }),
+      });
     },
   );
 }

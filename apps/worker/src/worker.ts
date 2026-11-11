@@ -992,6 +992,7 @@ export class AnchorWorker {
       );
       for (const ev of events) {
         if (ours.has(ev.txHash.toLowerCase())) continue;
+        await this.#observe(tx, org, ev, ownSigner, now);
         const alert = this.#eventAlert(org, ev, ownSigner);
         if (alert) {
           await raiseAlert(
@@ -1010,6 +1011,82 @@ export class AnchorWorker {
           set: { blockNumber: Number(to) },
         });
     });
+  }
+
+  /**
+   * What the chain now says about this issuer, kept for the console, which has no chain access
+   * (spec 9.1; plan P6.7): the issuer metadata hash, and this service's own signer. When the
+   * admin has set the hash of the document prepared in the console, that document becomes the
+   * active one: the chain is the confirmation, so nobody has to activate it by hand, and readers
+   * never see a document that disagrees with the chain.
+   */
+  async #observe(
+    tx: Tx,
+    org: WorkerOrg,
+    ev: RegistryEvent,
+    ownSigner: string | undefined,
+    now: Date,
+  ) {
+    const a = ev.args;
+    const lower = (v: unknown) => String(v).toLowerCase();
+    const at = { blockNumber: Number(ev.blockNumber), txHash: lower(ev.txHash) };
+    const set: Record<string, unknown> = {};
+    let activated = false;
+    if (ev.name === "IssuerMetadataUpdated") {
+      const metadataHash = lower(a["metadataHash"]).replace(/^0x/, "");
+      set["issuerMetadataOnChain"] = {
+        metadataHash,
+        metadataURI: String(a["metadataURI"] ?? ""),
+        ...at,
+      };
+      const prepared = org.settings["issuerMetadataPrepared"];
+      if (prepared !== undefined && canonicalHash(prepared) === metadataHash) {
+        set["issuerMetadata"] = prepared;
+        activated = true;
+        await appendAudit(
+          tx,
+          org.id,
+          {
+            actor: ACTOR,
+            action: "settings.issuer-metadata.activate",
+            subject: `org:${org.id}`,
+            data: { metadataHash, txHash: at.txHash },
+          },
+          now,
+        );
+      }
+    } else if (
+      (ev.name === "SignerSet" || ev.name === "SignerInvalidated") &&
+      ownSigner !== undefined &&
+      lower(a["signer"]) === ownSigner.toLowerCase()
+    ) {
+      const before = (org.settings["signerOnChain"] ?? {}) as Record<string, unknown>;
+      set["signerOnChain"] =
+        ev.name === "SignerSet"
+          ? {
+              address: lower(a["signer"]),
+              validFrom: Number(a["validFrom"]),
+              validUntil: Number(a["validUntil"]),
+              ...at,
+            }
+          : {
+              ...before,
+              address: lower(a["signer"]),
+              invalidFrom: Number(a["invalidFrom"]),
+              ...at,
+            };
+    }
+    if (Object.keys(set).length === 0) return;
+    const merged = sql`${organizations.settings} || ${JSON.stringify(set)}::jsonb`;
+    await tx
+      .update(organizations)
+      .set({
+        settings: activated ? sql`(${merged}) - 'issuerMetadataPrepared'` : merged,
+      })
+      .where(eq(organizations.id, org.id));
+    // Later events and alerts in this pass see the change.
+    org.settings = { ...org.settings, ...set };
+    if (activated) delete org.settings["issuerMetadataPrepared"];
   }
 
   /** Registry changes the service did not make (spec 9.3). */
