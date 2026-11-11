@@ -4,13 +4,6 @@
 // extended checks, which are reported beside the verdict and never change it. verify() runs
 // both. Chain access, the clock, and network fetches are injected (VerifyDeps).
 import { z } from "zod";
-import {
-  acceptedBatchProofs,
-  defaultTrustPolicy,
-  sameIssuer,
-  type TrustPolicy,
-  verifyBatchProof,
-} from "./batch-ref.ts";
 import { parseJsonBytes } from "./canonical-json.ts";
 import type { ChainAccess, RegistrySnapshot } from "./chain-access.ts";
 import { purposeCode, revocationReason } from "./codes.ts";
@@ -44,6 +37,12 @@ import {
   validateDocument,
 } from "./schemas.ts";
 import { checkSealProof } from "./seal.ts";
+import {
+  acceptedBatchProofs,
+  defaultTrustPolicy,
+  sameIssuer,
+  type TrustPolicy,
+} from "./trust-policy.ts";
 
 export type Outcome = "pass" | "fail" | "warn" | "skip";
 export type Verdict =
@@ -721,6 +720,8 @@ export async function verifyExtended(
             detail: "no tracking key, but a batch reference on-chain",
           };
     }
+    // The BLS code is loaded only for a record that has a batch to prove (plan P5.5).
+    const { verifyBatchProof } = await import("./batch-ref.ts");
     const proofs = acceptedBatchProofs(ctx.bundle.batch?.proofs ?? [], record.issuer, policy);
     const authorities: IssuerRef[] = policy.acceptsBatchAuthority(record.issuer, record.issuer)
       ? [record.issuer]

@@ -5,6 +5,7 @@
   "description": "Verified COA protocol: schemas, canonical JSON, hashing, ids, batch reference, Merkle trees, bundles, profiles, verify()",
   "license": "Apache-2.0",
   "type": "module",
+  "sideEffects": false,
   "exports": {
     ".": {
       "source": "./src/index.ts",

@@ -9,8 +9,14 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 const entry = process.argv[2] ?? "src/index.ts";
 const problems: string[] = [];
 const logger = createLogger("warn", { allowClearScreen: false });
-logger.warn = (msg) => problems.push(msg);
-logger.warnOnce = (msg) => problems.push(msg);
+// Bundled whole, as here, the index exports batch-ref statically, so verify()'s dynamic import of it
+// cannot split it out; an app that does not use those exports gets the split (plan P5.5). That is
+// a note about chunking, not about Node, so it is not a problem for this check.
+const note = (msg: string) => {
+  if (!msg.includes("INEFFECTIVE_DYNAMIC_IMPORT")) problems.push(msg);
+};
+logger.warn = note;
+logger.warnOnce = note;
 
 const result = await build({
   configFile: false,

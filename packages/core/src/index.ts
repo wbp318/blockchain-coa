@@ -16,5 +16,6 @@ export * from "./registry.ts";
 export * from "./scalars.ts";
 export * from "./schemas.ts";
 export * from "./seal.ts";
+export * from "./trust-policy.ts";
 export * from "./utf8.ts";
 export * from "./verify.ts";
