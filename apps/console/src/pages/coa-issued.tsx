@@ -1,11 +1,19 @@
 // An approved COA (spec 9.1): frozen, recording or recorded on the blockchain. Its link and QR
 // artwork, a print sheet, the PDF and the proof bundle, and the record as the verifier shows it.
-import type { CoaRecord } from "@vcoa/core";
-import type { Api } from "../api.ts";
+import {
+  type CoaRecord,
+  getProfile,
+  REVOCATION_REASON_CODES,
+  SUPERSESSION_REASONS,
+} from "@vcoa/core";
+import { type FormEvent, useState } from "react";
+import { type Api, ApiError } from "../api.ts";
 import { getPath, type Obj } from "../coa-draft.ts";
-import { REVOCATION_LABELS, when } from "../labels.ts";
-import type { Me } from "../session.tsx";
-import { Hash, Link, Page, StateBadge } from "../ui.tsx";
+import { REVOCATION_LABELS, SUPERSESSION_LABELS, when } from "../labels.ts";
+import { can } from "../roles.ts";
+import { navigate } from "../router.ts";
+import { Cancelled, type Me, useStepUp } from "../session.tsx";
+import { ErrorNote, Hash, Link, Page, StateBadge } from "../ui.tsx";
 import { Preview, previewable } from "./coa-editor.tsx";
 import type { CoaView } from "./coas.tsx";
 
@@ -21,6 +29,8 @@ const PROGRESS: Record<string, string> = {
 const str = (v: unknown) => (v === undefined || v === null ? "" : String(v));
 
 export function CoaIssued({
+  api,
+  me,
   coa,
   onReload,
 }: {
@@ -140,6 +150,9 @@ export function CoaIssued({
           </dl>
         </section>
       </div>
+      {can(me.roles, "coa:publish") && (coa.state === "approved" || coa.state === "recorded") && (
+        <CorrectOrWithdraw api={api} me={me} coa={coa} onWithdrawn={onReload} />
+      )}
       <h2>As readers see it</h2>
       <Preview
         record={coa.record ? (coa.record as unknown as CoaRecord) : previewable(r)}
@@ -161,5 +174,187 @@ export function CoaIssued({
         <p className="print-link">{coa.link}</p>
       </div>
     </Page>
+  );
+}
+
+// ---------------------------------------------------------------- correct or withdraw
+
+/**
+ * Correcting a COA starts a new draft that supersedes it (spec 6.3); withdrawing revokes it on the
+ * blockchain with a reason (7.4). Both need a fresh code, and the profile may require a
+ * regulator's authorization for a correction or forbid correcting results.
+ */
+function CorrectOrWithdraw({
+  api,
+  me,
+  coa,
+  onWithdrawn,
+}: {
+  api: Api;
+  me: Me;
+  coa: CoaView;
+  onWithdrawn: () => void;
+}) {
+  const profile = getProfile(me.org.profile);
+  const run = useStepUp();
+  const [open, setOpen] = useState<"correct" | "withdraw">();
+  const [reasonCode, setReasonCode] = useState("");
+  const [error, setError] = useState<unknown>();
+  const [busy, setBusy] = useState(false);
+  const needsAuthorization =
+    profile.supersessionAuthorization === "always" ||
+    (profile.supersessionAuthorization === "when-results-change" &&
+      reasonCode === "result-correction");
+  const forbidden = reasonCode === "result-correction" && !profile.resultCorrectionAllowed;
+
+  const act = async (fn: () => Promise<void>) => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await fn();
+    } catch (e) {
+      if (e instanceof Cancelled) return;
+      // A correction already started: go to it rather than start another.
+      if (e instanceof ApiError && e.status === 409 && typeof e.body["coaId"] === "string") {
+        navigate(`/coas/${e.body["coaId"]}`);
+        return;
+      }
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const correct = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const body: Obj = { reasonCode, reason: String(f.get("reason") ?? "").trim() };
+    if (needsAuthorization) {
+      body["authorization"] = {
+        authority: String(f.get("authority") ?? "").trim(),
+        reference: String(f.get("reference") ?? "").trim(),
+        date: String(f.get("date") ?? ""),
+      };
+    }
+    void act(async () => {
+      const next = await run(() => api.post<CoaView>(`/api/v1/coas/${coa.coaId}/supersede`, body));
+      navigate(`/coas/${next.coaId}`);
+    });
+  };
+
+  const withdraw = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    void act(async () => {
+      await run(() =>
+        api.post(`/api/v1/coas/${coa.coaId}/revoke`, {
+          reasonCode: Number(f.get("reasonCode")),
+          reason: String(f.get("reason") ?? "").trim(),
+        }),
+      );
+      setOpen(undefined);
+      onWithdrawn();
+    });
+  };
+
+  if (open === undefined) {
+    return (
+      <div className="buttons actions-row">
+        <button type="button" className="secondary" onClick={() => setOpen("correct")}>
+          Correct this COA…
+        </button>
+        <button type="button" className="danger secondary" onClick={() => setOpen("withdraw")}>
+          Withdraw this COA…
+        </button>
+      </div>
+    );
+  }
+  if (open === "correct") {
+    return (
+      <form className="panel" onSubmit={correct}>
+        <h2>Correct this COA</h2>
+        <p className="hint">
+          This starts a corrected COA, filled in from this one, for you to edit and send for
+          approval. Once the correction is approved, the verifier shows this COA as replaced and
+          sends readers to the correction. This COA itself never changes.
+        </p>
+        <label htmlFor="sup-reasonCode">What kind of correction</label>
+        <select
+          id="sup-reasonCode"
+          required
+          value={reasonCode}
+          onChange={(e) => setReasonCode(e.currentTarget.value)}
+        >
+          <option value="" disabled>
+            Choose…
+          </option>
+          {SUPERSESSION_REASONS.map((r) => (
+            <option key={r} value={r}>
+              {SUPERSESSION_LABELS[r]}
+            </option>
+          ))}
+        </select>
+        {forbidden && (
+          <p className="problem">
+            The {profile.name} profile does not allow correcting results. Withdraw this COA and
+            issue a new one instead.
+          </p>
+        )}
+        <label htmlFor="sup-reason">What is being corrected, and why</label>
+        <textarea id="sup-reason" name="reason" rows={2} required />
+        {needsAuthorization && (
+          <fieldset className="checks">
+            <legend>The regulator's authorization</legend>
+            <p className="hint">The {profile.name} profile requires it for this correction.</p>
+            <label htmlFor="sup-authority">Authority</label>
+            <input id="sup-authority" name="authority" required />
+            <label htmlFor="sup-reference">Reference</label>
+            <input id="sup-reference" name="reference" required />
+            <label htmlFor="sup-date">Date</label>
+            <input id="sup-date" name="date" type="date" required />
+          </fieldset>
+        )}
+        <ErrorNote error={error} />
+        <div className="buttons">
+          <button type="submit" disabled={busy || forbidden}>
+            {busy ? "Starting…" : "Start the correction"}
+          </button>
+          <button type="button" className="secondary" onClick={() => setOpen(undefined)}>
+            Cancel
+          </button>
+        </div>
+      </form>
+    );
+  }
+  return (
+    <form className="panel" onSubmit={withdraw}>
+      <h2>Withdraw this COA</h2>
+      <p className="hint">
+        The withdrawal is recorded on the blockchain with your reason, and the verifier shows the
+        COA as withdrawn. This cannot be undone.
+      </p>
+      <label htmlFor="rev-reasonCode">Reason</label>
+      <select id="rev-reasonCode" name="reasonCode" required defaultValue="">
+        <option value="" disabled>
+          Choose…
+        </option>
+        {REVOCATION_REASON_CODES.map((c) => (
+          <option key={c} value={c}>
+            {REVOCATION_LABELS[c]}
+          </option>
+        ))}
+      </select>
+      <label htmlFor="rev-reason">Explanation</label>
+      <textarea id="rev-reason" name="reason" rows={2} required />
+      <ErrorNote error={error} />
+      <div className="buttons">
+        <button type="submit" className="danger" disabled={busy}>
+          {busy ? "Withdrawing…" : "Withdraw the COA"}
+        </button>
+        <button type="button" className="secondary" onClick={() => setOpen(undefined)}>
+          Cancel
+        </button>
+      </div>
+    </form>
   );
 }

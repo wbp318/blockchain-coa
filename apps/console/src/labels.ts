@@ -5,6 +5,7 @@ import type {
   PARTY_ROLES,
   PURPOSES,
   REVOCATION_REASON_CODES,
+  SUPERSESSION_REASONS,
   TRACKING_SCHEMES,
 } from "@vcoa/core";
 
@@ -72,6 +73,13 @@ export const REVOCATION_LABELS: Labels<(typeof REVOCATION_REASON_CODES)[number]>
   4: "Duplicate",
   5: "Clean-up after a key compromise",
   255: "Other",
+};
+
+export const SUPERSESSION_LABELS: Labels<(typeof SUPERSESSION_REASONS)[number]> = {
+  "minor-correction": "A minor correction (the results do not change)",
+  "result-correction": "A correction to the results",
+  administrative: "An administrative change",
+  other: "Another reason",
 };
 
 /** Business states of intakes and COAs, and how sure the chain is of them. */

@@ -10,6 +10,7 @@ import {
   PANEL_CODES,
   PARTY_ROLES,
   PURPOSES,
+  SUPERSESSION_REASONS,
   sha256Hex,
 } from "@vcoa/core";
 import { RecordPreview } from "@vcoa/verifier/record-view";
@@ -29,6 +30,7 @@ import {
   PANEL_LABELS,
   PARTY_LABELS,
   PURPOSE_LABELS,
+  SUPERSESSION_LABELS,
   toTimestamp,
   when,
 } from "../labels.ts";
@@ -52,7 +54,10 @@ export function findingsOf(f: CoaView["findings"]): Finding[] {
   const out: Finding[] = [];
   for (const s of f.schema) {
     const m = /^\$\.?([^:]*): (.*)$/.exec(s);
-    out.push({ path: m?.[1] ?? "", message: m?.[2] ?? s, severity: "error" });
+    const path = m?.[1] ?? "";
+    // The file is set from the upload, so its absence means no PDF has been uploaded.
+    const message = path === "file" ? "no PDF yet: upload the COA" : (m?.[2] ?? s);
+    out.push({ path, message, severity: "error" });
   }
   const issue = (i: Issue): Finding => ({
     path: i.path,
@@ -642,6 +647,91 @@ export function Preview({
   );
 }
 
+// ---------------------------------------------------------------- a correction
+
+/** What a correcting draft corrects, and why; the profile's checks on it appear with the rest. */
+function Correction({
+  of,
+  value,
+  disabled,
+  onChange,
+}: {
+  of: string;
+  value: Obj;
+  disabled: boolean;
+  onChange: (v: Obj) => void;
+}) {
+  const { findings } = useDraft();
+  const set = (k: string, v: unknown) => onChange(setPath(value, k, v));
+  const mine = findings.filter((f) => f.path.startsWith("report.supersedes"));
+  const auth = value["authorization"] as Obj | undefined;
+  return (
+    <fieldset className="record-form correction">
+      <legend>Correction</legend>
+      <p>
+        This draft corrects <Link href={`/coas/${of}`}>an earlier COA</Link>. Once it is approved
+        and recorded, the verifier shows the earlier COA as replaced and sends readers here.
+      </p>
+      <div className="grid">
+        <div className="field">
+          <label htmlFor="cor-reasonCode">What kind of correction</label>
+          <select
+            id="cor-reasonCode"
+            disabled={disabled}
+            value={str(value["reasonCode"])}
+            onChange={(e) => set("reasonCode", e.currentTarget.value)}
+          >
+            {SUPERSESSION_REASONS.map((r) => (
+              <option key={r} value={r}>
+                {SUPERSESSION_LABELS[r]}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="field">
+          <label htmlFor="cor-reason">What is being corrected, and why</label>
+          <input
+            id="cor-reason"
+            disabled={disabled}
+            value={str(value["reason"])}
+            onChange={(e) => set("reason", e.currentTarget.value)}
+          />
+        </div>
+      </div>
+      {(auth !== undefined || mine.some((f) => f.path === "report.supersedes.authorization")) && (
+        <div className="grid">
+          {(
+            [
+              ["authority", "Authorizing regulator", "text"],
+              ["reference", "Authorization reference", "text"],
+              ["date", "Authorization date", "date"],
+            ] as const
+          ).map(([k, l, t]) => (
+            <div className="field" key={k}>
+              <label htmlFor={`cor-${k}`}>{l}</label>
+              <input
+                id={`cor-${k}`}
+                type={t}
+                disabled={disabled}
+                value={str(auth?.[k])}
+                onChange={(e) => set(`authorization.${k}`, e.currentTarget.value)}
+              />
+            </div>
+          ))}
+        </div>
+      )}
+      {mine.map((f) => (
+        <p
+          key={`${f.path}${f.message}`}
+          className={f.severity === "error" ? "problem" : "warning-note"}
+        >
+          {sentence(f.message)}
+        </p>
+      ))}
+    </fieldset>
+  );
+}
+
 // ---------------------------------------------------------------- the editor
 
 const NO_INTAKE_REASONS = [
@@ -684,6 +774,9 @@ export function CoaEditor({
   const [busy, setBusy] = useState<string>();
   const [noIntakeReason, setNoIntakeReason] = useState("");
   const [previewing, setPreviewing] = useState(false);
+  // A correction's reason (and authorization), saved with the draft (spec 6.3).
+  const [supersession, setSupersession] = useState<Obj | null>(coa.supersession);
+  const body = () => (coa.supersedesCoaId ? { draft, supersession } : { draft });
   const run = useStepUp();
   const mayEdit = can(me.roles, "coa:write");
   const mayApprove = can(me.roles, "coa:publish");
@@ -722,13 +815,13 @@ export function CoaEditor({
   };
   const save = () =>
     act("save", async () => {
-      onChange(await api.send<CoaView>("PATCH", `/api/v1/coas/${coa.coaId}`, { draft }));
+      onChange(await api.send<CoaView>("PATCH", `/api/v1/coas/${coa.coaId}`, body()));
       setDirty(false);
     });
   const submit = () =>
     act("submit", async () => {
       if (dirty) {
-        const saved = await api.send<CoaView>("PATCH", `/api/v1/coas/${coa.coaId}`, { draft });
+        const saved = await api.send<CoaView>("PATCH", `/api/v1/coas/${coa.coaId}`, body());
         setDirty(false);
         onChange(saved);
         if (!saved.ready) return;
@@ -771,6 +864,17 @@ export function CoaEditor({
           <div className="editor-main">
             {previewing && <Preview record={previewable(draft)} />}
             <div hidden={previewing}>
+              {coa.supersedesCoaId && (
+                <Correction
+                  of={coa.supersedesCoaId}
+                  value={supersession ?? {}}
+                  disabled={!mayEdit}
+                  onChange={(v) => {
+                    setSupersession(v);
+                    setDirty(true);
+                  }}
+                />
+              )}
               <fieldset className="record-form">
                 <legend>Report</legend>
                 <div className="grid">
@@ -904,9 +1008,18 @@ export function CoaEditor({
                     </a>
                   </p>
                 )}
+                {!coa.file && (
+                  <p className={mayEdit ? "problem" : "muted"}>
+                    {coa.supersedesCoaId
+                      ? "A correction needs its own PDF: upload the corrected COA."
+                      : "No PDF yet."}
+                  </p>
+                )}
                 {mayEdit && (
                   <>
-                    <label htmlFor="replace-file">Replace the PDF</label>
+                    <label htmlFor="replace-file">
+                      {coa.file ? "Replace the PDF" : "Upload the COA (PDF)"}
+                    </label>
                     <input
                       id="replace-file"
                       type="file"

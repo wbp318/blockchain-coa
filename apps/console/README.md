@@ -44,6 +44,10 @@ The organization's jurisdiction profile (spec 9.9, `@vcoa/core` `PROFILES`, name
 5. **Preview as readers see it** draws the draft with the verifier's own components.
 6. With no errors, the publisher submits. An approver approves after a fresh code (giving a reason if there is no intake); the COA is frozen and queued for the chain. Its page then offers the link, QR artwork, a print sheet, the PDF, and the proof bundle.
 
+## Correcting and withdrawing
+
+On an approved or recorded COA, an approver can **Correct this COA** (a new draft that supersedes it, pre-filled from it, needing the corrected PDF; the kind of correction, the reason, and the regulator's authorization where the profile requires it) or **Withdraw this COA** (a reason code and an explanation, recorded on the blockchain). Both ask for a fresh code. The original record never changes; the verifier shows it as replaced or withdrawn.
+
 ## Running it
 
 The console needs an API with a lab behind it. The quickest is `pnpm present`, which serves the built console at http://localhost:8801 with a demo login printed in the terminal. To work on the console with hot reload, keep `pnpm present` running and start the dev server, which sends `/api` to port 8801 (or to `VCOA_API`):

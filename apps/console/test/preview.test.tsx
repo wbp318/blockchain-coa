@@ -3,7 +3,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
 import { draftFromIntake, setPath } from "../src/coa-draft.ts";
-import { Preview, previewable } from "../src/pages/coa-editor.tsx";
+import { findingsOf, Preview, previewable } from "../src/pages/coa-editor.tsx";
 
 const draft = () => {
   let d = draftFromIntake(
@@ -40,5 +40,27 @@ describe("the preview", () => {
     expect(previewable({ report: {}, sample: {} })).toBeUndefined();
     const html = renderToStaticMarkup(<Preview record={undefined} />);
     expect(html).toContain("Add the sample and at least one panel");
+  });
+});
+
+describe("findings", () => {
+  test("schema issues by path; a missing file means no PDF has been uploaded", () => {
+    const found = findingsOf({
+      schema: ["$.report.number: must not be empty", "$.file: Invalid input: expected object"],
+      profile: {
+        errors: [
+          { path: "sample.tracking", message: "a tracking key is required", severity: "error" },
+        ],
+        warnings: [],
+      },
+      links: [],
+      consistency: ["totals disagree"],
+    });
+    expect(found).toEqual([
+      { path: "report.number", message: "must not be empty", severity: "error" },
+      { path: "file", message: "no PDF yet: upload the COA", severity: "error" },
+      { path: "sample.tracking", message: "a tracking key is required", severity: "error" },
+      { path: "results", message: "totals disagree", severity: "warning" },
+    ]);
   });
 });

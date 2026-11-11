@@ -172,7 +172,7 @@ Companion to [`SPEC.md`](./SPEC.md). The spec says what to build and why. This p
 - [x] **P6.1** Sign-in with second factor; organization context; navigation by role.
 - [x] **P6.2** Intakes: profile-driven form, list, detail, revoke.
 - [x] **P6.3** COAs: reserve; upload with in-browser hashing; intake picker; panels and status; summary values; analyte import from CSV or JSON; profile validation; preview built from the verifier's own components; submit; approve with step-up; QR artwork and print sheet; bundle download.
-- [ ] **P6.4** Supersede and revoke, with reason and authorization as the profile requires.
+- [x] **P6.4** Supersede and revoke, with reason and authorization as the profile requires.
 - [ ] **P6.5** Dashboard and alerts.
 - [ ] **P6.6** Settings: lab profile and the issuer metadata generated from it; users and roles; API keys; jurisdiction profile; branding; retention.
 - [ ] **P6.7** Admin-transaction helper: for signer and metadata changes, show the transaction in plain words with its call data for the lab's own wallet, then confirm the result on-chain.
@@ -201,6 +201,11 @@ Notes:
   - The print sheet is print-only CSS on the COA's page, so it needs no extra page or script.
   - The COA list gained a search (report number, lab sample ID, or product) and the product in each row.
   - `specs/console-coas.spec.ts` takes a sample from intake to a COA the verifier calls authentic and current, using only the console and the verifier: most of this phase's done-when, short of starting from an empty organization (P6.6, P6.10).
+- P6.4 (done 2026-11-11):
+  - An approver corrects an approved or recorded COA from its page: the kind of correction, the reason, and the regulator's authorization when the profile requires it (`always`, or `when-results-change` for a result correction). A profile that forbids result corrections says so before anything is sent. The correction is a new draft, pre-filled, which needs its own PDF; the editor asks for it, and the schema's "file expected" finding reads "no PDF yet".
+  - Withdrawal takes a reason code and an explanation. Both go through the step-up dialog. A correction already started is opened rather than started twice.
+  - `specs/console-corrections.spec.ts` checks the verifier afterwards: the old COA "Authentic, but replaced" with a link to the correction, which is current; a withdrawn COA "Withdrawn by the lab". A browser test cannot reach the authorization fields, since neither built-in profile requires authorization; the API's tests cover that rule.
+  - A lab test control (`/__e2e/coa`) issues and records a fresh COA, so these tests never change the examples the verifier's tests rely on.
 
 ## Phase 7 — Batch history, complete (M)
 

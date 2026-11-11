@@ -449,6 +449,7 @@ export async function startLab(o: LabOptions): Promise<Lab> {
 
   /** Test controls, on both hosts. */
   let userCount = 0;
+  let testCoas = 0;
   const e2e = async (req: Request, url: URL): Promise<Response> => {
     const path = url.pathname;
     if (path === "/__e2e/ready" || path === "/__e2e/scenarios") return Response.json(scenarios);
@@ -472,6 +473,20 @@ export async function startLab(o: LabOptions): Promise<Lab> {
         env.clock.now(),
       );
       return Response.json(u);
+    }
+    // A new COA, approved and recorded, for a test to change without touching the examples.
+    if (path === "/__e2e/coa" && req.method === "POST") {
+      const n = ++testCoas;
+      const product = "Hemp Gummies 25mg";
+      const lot = `LOT-T${n}`;
+      const made = await publish(
+        `t${n}`,
+        coaPdf(coaLines(product, lot, `R-T${n}`, "0.2")),
+        product,
+        lot,
+      );
+      await settle();
+      return Response.json({ coaId: made.coaId, link: `${base}/v/${made.coaId}` });
     }
     // The worker records what is queued, as a minute or so of real time would.
     if (path === "/__e2e/settle" && req.method === "POST") {

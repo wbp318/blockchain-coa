@@ -811,3 +811,11 @@ button.pick:hover {
 .preview ul.panels {
   padding-left: 1.1rem;
 }
+
+/* Corrections and withdrawals */
+.actions-row {
+  margin: 1.25rem 0 0.5rem;
+}
+fieldset.correction {
+  border-color: var(--accent);
+}
