@@ -1280,6 +1280,12 @@ Each further state is a new profile, written from that state's rules with citati
 
 **Launch ceremony.** Admin keys are generated on hardware, with a written and witnessed record. Signer invalidation and re-attestation are rehearsed on the test networks before any production key exists.
 
+**VRF keys in practice.** The operator creates an organization's first VRF key at setup. Its secret goes straight into the secret store and is never displayed.
+
+- *Secret store.* In production each secret is encrypted with AES-256-GCM under a master key held outside the storage (a secret manager's value until the cloud key service of Phase 8 holds it) and kept in the object storage under `secrets/`, with the secret's name as additional authenticated data, so that one stored secret cannot stand in for another. Plain files are for development only.
+- *Offline backup.* An administrator downloads an encrypted backup of each key, with a fresh second factor, and keeps it offline, with the passphrase kept apart from it. The backup is a JSON document `{ type: "vrf-key-backup", v: 1, issuer, keyId, publicKey, kdf, cipher, createdAt }`. The 32-byte secret is encrypted with AES-256-GCM (`cipher`: `alg`, `iv`, and `ciphertext` with the tag appended) under a key derived from a passphrase of at least 12 characters with scrypt (`kdf`: cost 2^17, block size 8, parallelism 1, and a random 16-byte salt). The additional authenticated data is the canonical form (6.1) of the document without `cipher.ciphertext`, so no member can be changed. Each download is recorded in the audit log.
+- *Restore.* If the store loses a secret, the operator restores it from the backup, which must be this issuer's and give the key's published public key. A key is declared `lost` (6.3) only when neither the store nor a backup has its secret, and a key declared lost is never restored: readers have been told it is lost.
+
 ### 10.3 Privacy and disclosure
 
 | Who | Can see |

@@ -10,6 +10,16 @@ export {
 export { hashPassword, verifyPassword } from "./auth/password.ts";
 export { type Principal, ROLE_PERMS, SESSION_COOKIE } from "./auth/principal.ts";
 export { base32Decode, base32Encode, hotp, totpAt, verifyTotp } from "./auth/totp.ts";
-export { batchProofs, createVrfKey, resolveBatchRef } from "./batches.ts";
+export { batchProofs, resolveBatchRef } from "./batches.ts";
 export { Problem, type RouteInfo } from "./http.ts";
 export { createUser } from "./users.ts";
+export {
+  BackupError,
+  backupVrfKey,
+  createVrfKey,
+  openBackup,
+  restoreVrfKey,
+  sealBackup,
+  type VrfKeyBackup,
+  VrfKeyBackupSchema,
+} from "./vrf-keys.ts";

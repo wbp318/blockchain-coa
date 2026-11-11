@@ -17,9 +17,30 @@ pnpm --filter @vcoa/api start
 ```
 
 `user:create` prints a generated password once; set `VCOA_PASSWORD` to choose one. `vrf-key:create`
-makes the organization's VRF key for batch references (spec 6.3); in development its secret is a
-plain file under `SECRETS_DIR`. Rotation, backup, and the production secret store come with P7.1.
-Configuration is in [`.env.example`](.env.example).
+makes the organization's first VRF key for batch references (spec 6.3). Configuration is in
+[`.env.example`](.env.example).
+
+## VRF keys and their secrets
+
+The service holds each organization's VRF secrets (spec 10.2). In development they are plain files
+under `SECRETS_DIR`. In production set `SECRETS_MASTER_KEY` (32 bytes as hex, from a secret
+manager): each secret is then encrypted with AES-256-GCM under it, its name bound in as additional
+data, and stored in the file storage under `secrets/` (`SealedSecretStore` in `@vcoa/db`).
+
+Every key needs an offline backup. An administrator downloads one from the console's settings
+(`POST /api/v1/settings/vrf-keys/{keyId}/backup`, with a fresh second factor), or the operator
+writes one:
+
+```powershell
+$env:VCOA_BACKUP_PASSPHRASE = "<at least 12 characters>"
+pnpm --filter @vcoa/api vrf-key:backup --org demo-lab --key-id k1 --out k1-backup.json
+```
+
+The file is a `vrf-key-backup` document: the secret encrypted with AES-256-GCM under a key derived
+from the passphrase with scrypt (cost 2^17, block size 8, parallelism 1), with every other member
+bound in, so a backup cannot be relabelled. If the store ever loses a secret, put it back with
+`vrf-key:restore --org demo-lab --in k1-backup.json` (same passphrase variable): it checks that the
+backup is this issuer's and gives the key's published public key. Both are in the audit log.
 
 ## Signing in
 

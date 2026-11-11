@@ -8,6 +8,7 @@ import { when } from "../labels.ts";
 import { Cancelled, useStepUp } from "../session.tsx";
 import { ErrorNote, Hash, useLoad } from "../ui.tsx";
 import { AdminTransaction, type PreparedCall } from "./admin-tx.tsx";
+import { VrfKeys } from "./vrf-keys.tsx";
 
 interface Licence {
   jurisdiction: string;
@@ -27,7 +28,6 @@ interface IssuerDoc {
   licenses: Licence[];
   accreditations: Accreditation[];
   contact: { email: string };
-  vrfKeys: { id: string; status: string; validFrom: string }[];
   updatedAt: string;
 }
 interface Metadata {
@@ -81,20 +81,7 @@ export function LabSettings({ api }: { api: Api }) {
         <ErrorNote error={signer.error} />
         {signer.data && <Signer s={signer.data} authorized={authorized} />}
       </section>
-      <section aria-labelledby="vrf-title">
-        <h2 id="vrf-title">Batch reference keys</h2>
-        <p className="hint">
-          The keys that turn a batch's tracking ID into the unreadable reference on the blockchain.
-          They are listed in the issuer document.
-        </p>
-        <ul className="plain">
-          {(meta.data?.active?.document.vrfKeys ?? []).map((k) => (
-            <li key={k.id}>
-              <code>{k.id}</code> · {k.status} · from {when(k.validFrom)}
-            </li>
-          ))}
-        </ul>
-      </section>
+      <VrfKeys api={api} />
     </>
   );
 }

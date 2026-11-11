@@ -237,19 +237,27 @@ Notes:
   - The test stack now runs two labs: the full one with an example COA for each verdict, and the empty one on the ports 20 above (`lab.ts` `empty` option; it builds the apps once). A Playwright project, `empty`, runs against the empty lab's console.
   - The remaining flows got tests: a reserved link (its QR code before the PDF exists, then the COA under that link) and an issued COA's outputs (QR artwork as PNG and SVG, the proof bundle, the print sheet). Every console flow now has a browser test, each page with accessibility and CSP checks.
   - A new lab with no issuer document could not open the details form; it now can, starting empty.
-  - **Owner checkpoint 2:** the owner tries the console and verifier, e.g. with `pnpm present` (the console at http://localhost:8801 with the login on the presenter page), before Phase 7.
+  - **Owner checkpoint 2:** the owner tries the console and verifier, e.g. with `pnpm present` (the console at http://localhost:8801 with the login on the presenter page). Deferred by the owner on 2026-11-11: Phase 7 starts now and the checkpoint stays open, to be done later.
 
 ## Phase 7 — Batch history, complete (M)
 
 The pieces exist from phases 1 and 4. This phase finishes the behaviour and the edge cases.
 
-- [ ] **P7.1** VRF key management: generation tool, secret-store interface, encrypted backup export, `vrfKeys` in issuer metadata.
+- [x] **P7.1** VRF key management: generation tool, secret-store interface, encrypted backup export, `vrfKeys` in issuer metadata.
 - [ ] **P7.2** Rotation: `retired` and `lost`. Bundles carry a proof for every key not lost; the verifier takes the union; the `lost` warning from 6.3.
 - [ ] **P7.3** Records with no tracking key: console and verifier wording.
 - [ ] **P7.4** Tests for threats T6 and T15: two samples of one batch always share a reference; a tag number alone yields nothing; a COA holder can list the batch from the chain; the counts match.
 - [ ] **P7.5** The timeline: purpose labels, revoked intakes, superseded COAs, and void records shown and marked with the date their key was invalidated. A missing or invalid batch proof shows as a warning in place of the timeline.
 
 **Done when:** a batch with two intakes and three COAs, one superseded, displays correctly from the chain alone with the API switched off.
+
+Notes:
+
+- P7.1 (done 2026-11-11):
+  - The production secret store: `SealedSecretStore` in `@vcoa/db` encrypts each secret with AES-256-GCM under `SECRETS_MASTER_KEY`, binds its name in, and keeps it in the file storage under `secrets/`. `secretStoreFromEnv` picks it, or plain files for development; the API and its CLI use it.
+  - Encrypted backups, written into spec 10.2 in this task (the spec was silent): the `vrf-key-backup` document, scrypt and AES-256-GCM with every member bound in. An administrator downloads one from the console's settings with a fresh second factor; the operator has `vrf-key:backup` and `vrf-key:restore`. Restoring checks the issuer and the public key and refuses a key declared lost. Both are audited.
+  - The generation tool is `vrf-key:create`. `vrfKeys` in the issuer metadata was already built from the keys table (P6.7); P7.2 changes how statuses map during a rotation.
+  - Tests: the store (altered, swapped, wrong master key), the backup format (relabelled, wrong or short passphrase), the console route (step-up, roles, audit), and a restore after the store loses a secret; a browser test downloads a backup.
 
 ## Phase 8 — Public test networks, Ethereum seal, and policy demo (L)
 
@@ -387,8 +395,8 @@ Work that is not code and can run alongside the build.
 | 3 CLI and walking skeleton | Done; owner checkpoint 1 |
 | 4 Service | Done 2026-11-11; the two-worker test passes on CI's PostgreSQL |
 | 5 Public verifier | Done 2026-11-11 |
-| 6 Lab console | Done 2026-11-11; owner checkpoint 2 pending |
-| 7 Batch history | Next, after owner checkpoint 2 |
+| 6 Lab console | Done 2026-11-11; owner checkpoint 2 deferred, still open |
+| 7 Batch history | In progress |
 | 8 Test networks, Ethereum seal, policy demo | Not started |
 | 9 Evidence, agent, audit | Not started |
 | 10 Hardening | Not started |

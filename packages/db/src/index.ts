@@ -15,7 +15,13 @@ export {
 export { type Database, type OpenOptions, openDatabase, type Tx } from "./database.ts";
 export { createOrganization, type NewOrganization } from "./organizations.ts";
 export * from "./schema.ts";
-export { FileSecretStore, MemorySecretStore, type SecretStore } from "./secrets.ts";
+export {
+  FileSecretStore,
+  MemorySecretStore,
+  SealedSecretStore,
+  type SecretStore,
+  secretStoreFromEnv,
+} from "./secrets.ts";
 export {
   checkKey,
   coaFileKey,
@@ -23,4 +29,5 @@ export {
   type S3Options,
   S3Storage,
   type Storage,
+  storageFromEnv,
 } from "./storage.ts";

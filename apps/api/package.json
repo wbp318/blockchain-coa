@@ -26,6 +26,8 @@
     "test": "vitest run",
     "user:create": "node --conditions=source src/cli.ts user:create",
     "vrf-key:create": "node --conditions=source src/cli.ts vrf-key:create",
+    "vrf-key:backup": "node --conditions=source src/cli.ts vrf-key:backup",
+    "vrf-key:restore": "node --conditions=source src/cli.ts vrf-key:restore",
     "start": "node --conditions=source src/main.ts"
   },
   "dependencies": {

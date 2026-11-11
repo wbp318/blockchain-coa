@@ -266,6 +266,11 @@ describe("every state change writes an audit entry", () => {
       await admin.req("PUT", "/api/v1/settings/issuer-metadata", labDetails);
       return () => admin.post("/api/v1/settings/issuer-metadata/activate");
     },
+    "POST /api/v1/settings/vrf-keys/:keyId/backup": async (env) => {
+      const admin = await signedIn(env, "admin-backup@lab.example", ["admin"]);
+      return () =>
+        admin.post("/api/v1/settings/vrf-keys/k1/backup", { passphrase: "a long passphrase" });
+    },
   };
 
   test("every mutating route, called successfully, appends to the audit log", async () => {

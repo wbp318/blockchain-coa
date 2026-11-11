@@ -3,17 +3,16 @@
 // on-chain is the active key's, and it never changes for that tracking key, even after rotation.
 import {
   type BatchProof,
-  generateVrfKey,
   type IssuerRef,
   normalizeTrackingId,
   signBatchRef,
   type Tracking,
-  vrfPublicKey,
 } from "@vcoa/core";
 import type { SecretStore } from "@vcoa/db";
-import { appendAudit, batches, type Database, type Tx, vrfKeys } from "@vcoa/db";
+import { batches, type Tx, vrfKeys } from "@vcoa/db";
 import { and, eq, ne } from "drizzle-orm";
 import { Problem } from "./http.ts";
+import { vrfSecret } from "./vrf-keys.ts";
 
 const trackingKey = (orgId: string, scheme: string, jurisdiction: string, normalizedId: string) =>
   and(
@@ -60,11 +59,7 @@ async function signMissing(
   const signed: Signed[] = [];
   for (const k of keys) {
     if (stored.some((b) => b.keyId === k.keyId)) continue;
-    const secret = await secrets.get(k.secretRef);
-    if (vrfPublicKey(secret) !== k.publicKey) {
-      throw new Error(`the secret for VRF key ${k.keyId} does not match its public key`);
-    }
-    signed.push({ keyId: k.keyId, ...signBatchRef(secret, tracking) });
+    signed.push({ keyId: k.keyId, ...signBatchRef(await vrfSecret(secrets, k), tracking) });
   }
   return { signed, hasOnChain, activeKeyId };
 }
@@ -154,47 +149,4 @@ export async function batchProofs(
   return [...stored, ...signed]
     .sort((a, b) => (a.keyId < b.keyId ? -1 : a.keyId > b.keyId ? 1 : 0))
     .map((r) => ({ authority, keyId: r.keyId, sigma: r.sigma }));
-}
-
-/**
- * Create the organization's first VRF key. Rotation, backup, and publishing the key in issuer
- * metadata come with P7.1; until then a second active key is refused.
- */
-export async function createVrfKey(
-  db: Database,
-  secrets: SecretStore,
-  orgId: string,
-  keyId: string,
-  now: Date = new Date(),
-): Promise<{ keyId: string; publicKey: string }> {
-  if (!/^[a-z0-9-]{1,32}$/.test(keyId)) throw new Error("a key id matches ^[a-z0-9-]{1,32}$");
-  const activeKey = (tx: Tx) =>
-    tx
-      .select({ keyId: vrfKeys.keyId })
-      .from(vrfKeys)
-      .where(and(eq(vrfKeys.orgId, orgId), eq(vrfKeys.status, "active")));
-  const [existing] = await db.withOrg(orgId, activeKey);
-  if (existing) throw new Error(`VRF key ${existing.keyId} is already active`);
-  const { secretKey, publicKey } = generateVrfKey();
-  const secretRef = await secrets.put(`vrf-${orgId}-${keyId}`, secretKey);
-  await db.withOrg(orgId, async (tx) => {
-    // Checked again under the transaction; the insert and its audit entry commit together.
-    const [raced] = await activeKey(tx);
-    if (raced) throw new Error(`VRF key ${raced.keyId} is already active`);
-    await tx
-      .insert(vrfKeys)
-      .values({ orgId, keyId, publicKey, secretRef, status: "active", validFrom: now });
-    await appendAudit(
-      tx,
-      orgId,
-      {
-        actor: "operator",
-        action: "vrf-key.create",
-        subject: `vrf-key:${keyId}`,
-        data: { publicKey },
-      },
-      now,
-    );
-  });
-  return { keyId, publicKey };
 }

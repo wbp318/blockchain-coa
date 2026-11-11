@@ -1,20 +1,34 @@
 #!/usr/bin/env node
-// Operator commands for the API. The database is DATABASE_URL, or PGLITE_DIR.
-//   user:create    --org <slug> --email <e> --name <n> --roles admin[,approver...]
-//                  The password comes from VCOA_PASSWORD, or a random one is printed once.
-//   vrf-key:create --org <slug> --key-id <id>
-//                  Development: the secret goes to SECRETS_DIR (default .data/secrets).
+// Operator commands for the API. The database is DATABASE_URL, or PGLITE_DIR; secrets are in the
+// store the environment names (SECRETS_MASTER_KEY for the sealed store, else SECRETS_DIR).
+//   user:create     --org <slug> --email <e> --name <n> --roles admin[,approver...]
+//                   The password comes from VCOA_PASSWORD, or a random one is printed once.
+//   vrf-key:create  --org <slug> --key-id <id>
+//                   The organization's first VRF key, active at once.
+//   vrf-key:backup  --org <slug> --key-id <id> --out <file>
+//   vrf-key:restore --org <slug> --in <file>
+//                   An encrypted backup of a key (spec 10.2), and putting a key's secret back in
+//                   the store from one. The passphrase comes from VCOA_BACKUP_PASSPHRASE.
 import { randomBytes } from "node:crypto";
+import { readFile, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
-import { FileSecretStore, openDatabase, organizations } from "@vcoa/db";
+import {
+  appendAudit,
+  openDatabase,
+  organizations,
+  secretStoreFromEnv,
+  storageFromEnv,
+} from "@vcoa/db";
 import { eq } from "drizzle-orm";
 import type { Role } from "./auth/principal.ts";
-import { createVrfKey } from "./batches.ts";
 import { createUser } from "./users.ts";
+import { backupVrfKey, createVrfKey, restoreVrfKey } from "./vrf-keys.ts";
 
 const USAGE = `usage:
-  user:create    --org <slug> --email <e> --name <n> --roles admin[,approver...]
-  vrf-key:create --org <slug> --key-id <id>
+  user:create     --org <slug> --email <e> --name <n> --roles admin[,approver...]
+  vrf-key:create  --org <slug> --key-id <id>
+  vrf-key:backup  --org <slug> --key-id <id> --out <file>     (VCOA_BACKUP_PASSPHRASE)
+  vrf-key:restore --org <slug> --in <file>                    (VCOA_BACKUP_PASSPHRASE)
 `;
 
 const [command, ...rest] = process.argv.slice(2);
@@ -26,18 +40,29 @@ const { values } = parseArgs({
     name: { type: "string" },
     roles: { type: "string" },
     "key-id": { type: "string" },
+    out: { type: "string" },
+    in: { type: "string" },
   },
 });
 const usage = (): never => {
   process.stderr.write(USAGE);
   process.exit(2);
 };
-if (!values.org) usage();
-if (command === "user:create" && !(values.email && values.name && values.roles)) usage();
-if (command === "vrf-key:create" && !values["key-id"]) usage();
-if (command !== "user:create" && command !== "vrf-key:create") usage();
+const needs: Record<string, (keyof typeof values)[]> = {
+  "user:create": ["email", "name", "roles"],
+  "vrf-key:create": ["key-id"],
+  "vrf-key:backup": ["key-id", "out"],
+  "vrf-key:restore": ["in"],
+};
+const required = needs[command ?? ""];
+if (required === undefined || !values.org || required.some((k) => !values[k])) usage();
 
 const env = process.env;
+const passphrase = () => {
+  const p = env["VCOA_BACKUP_PASSPHRASE"];
+  if (!p) throw new Error("set VCOA_BACKUP_PASSPHRASE to the backup's passphrase");
+  return p;
+};
 const db = await openDatabase({
   ...(env["DATABASE_URL"] ? { url: env["DATABASE_URL"] } : {}),
   ...(env["PGLITE_DIR"] ? { dataDir: env["PGLITE_DIR"] } : {}),
@@ -50,6 +75,8 @@ try {
       .where(eq(organizations.slug, values.org as string)),
   );
   if (org === undefined) throw new Error(`no organization ${values.org}`);
+  const secrets = secretStoreFromEnv(env, storageFromEnv(env));
+  const now = new Date();
   if (command === "user:create") {
     const generated = env["VCOA_PASSWORD"] === undefined;
     const password = env["VCOA_PASSWORD"] ?? randomBytes(18).toString("base64url");
@@ -65,8 +92,7 @@ try {
       "operator",
     );
     process.stdout.write(`${id}\n${generated ? `password (shown once): ${password}\n` : ""}`);
-  } else {
-    const secrets = new FileSecretStore(env["SECRETS_DIR"] ?? ".data/secrets");
+  } else if (command === "vrf-key:create") {
     const { keyId, publicKey } = await createVrfKey(
       db,
       secrets,
@@ -74,6 +100,37 @@ try {
       values["key-id"] as string,
     );
     process.stdout.write(`${keyId} ${publicKey}\n`);
+  } else if (command === "vrf-key:backup") {
+    const keyId = values["key-id"] as string;
+    const backup = await backupVrfKey(db, secrets, org.id, keyId, passphrase(), now);
+    // Never overwrites a file: an older backup may be the only one.
+    await writeFile(values.out as string, `${JSON.stringify(backup, null, 2)}\n`, { flag: "wx" });
+    await db.withOrg(org.id, (tx) =>
+      appendAudit(
+        tx,
+        org.id,
+        {
+          actor: "operator",
+          action: "vrf-key.backup",
+          subject: `vrf-key:${keyId}`,
+          data: { publicKey: backup.publicKey },
+        },
+        now,
+      ),
+    );
+    process.stdout.write(`wrote ${values.out}\n`);
+  } else {
+    const input: unknown = JSON.parse(await readFile(values.in as string, "utf8"));
+    const { keyId } = await restoreVrfKey(
+      db,
+      secrets,
+      org.id,
+      input,
+      passphrase(),
+      "operator",
+      now,
+    );
+    process.stdout.write(`restored VRF key ${keyId}\n`);
   }
 } finally {
   await db.close();

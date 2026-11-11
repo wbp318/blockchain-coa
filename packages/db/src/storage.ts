@@ -147,3 +147,15 @@ export class S3Storage implements Storage {
     await this.client.send(new DeleteObjectCommand({ Bucket: this.o.bucket, Key: checkKey(key) }));
   }
 }
+
+/** The storage the configuration names (`STORAGE_DRIVER`, see apps/api/.env.example). */
+export function storageFromEnv(env: Record<string, string | undefined>): Storage {
+  return env["STORAGE_DRIVER"] === "s3"
+    ? new S3Storage({
+        bucket: env["S3_BUCKET"] ?? "",
+        region: env["S3_REGION"] ?? "us-east-1",
+        ...(env["S3_ENDPOINT"] ? { endpoint: env["S3_ENDPOINT"], forcePathStyle: true } : {}),
+        serverSideEncryption: "aws:kms",
+      })
+    : new FileStorage(env["STORAGE_FS_ROOT"] ?? ".data/storage");
+}
