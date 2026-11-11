@@ -34,6 +34,9 @@ import {
 import { consoleHeaders } from "../../apps/console/tooling/headers.ts";
 import { securityHeaders } from "../../apps/verifier/tooling/headers.ts";
 import { startChain } from "../../apps/worker/test/chain.ts";
+import { coaPdf } from "./pdf.ts";
+
+export { coaPdf };
 
 export interface LabOptions {
   port: number;
@@ -42,6 +45,14 @@ export interface LabOptions {
   mode: "test" | "present";
   /** The lab console's port; default the next one. */
   consolePort?: number;
+  /**
+   * An organization as the operator leaves it (plan P6.10): the issuer registered on-chain by its
+   * admin and an administrator who can sign in, and nothing else: no issuer document, the service's
+   * signer not yet authorized, no staff, no COAs. Test mode only.
+   */
+  empty?: boolean;
+  /** Build the verifier and the console first (default true); false when another lab just did. */
+  build?: boolean;
   log?: (message: string) => void;
 }
 
@@ -55,7 +66,7 @@ export interface Lab {
   base: string;
   /** The lab console, http://localhost:<consolePort>. */
   console: string;
-  /** Present mode: a member of staff with every role, to sign in to the console with. */
+  /** Present mode: a member of staff with every role; an empty lab: its administrator. */
   login?: Login;
   scenarios: Record<string, string>;
   stop(): void;
@@ -90,32 +101,6 @@ const TYPES: Record<string, string> = {
   ".pdf": "application/pdf",
 };
 
-/** A real one-page PDF, a line of text per entry, so the viewer has something to draw. */
-export function coaPdf(lines: string[]): Uint8Array {
-  const nl = String.fromCharCode(10);
-  const text = lines
-    .map((l, i) => `BT /F1 ${i === 0 ? 18 : 12} Tf 60 ${740 - i * 26} Td (${l}) Tj ET`)
-    .join(nl);
-  const objects = [
-    "<< /Type /Catalog /Pages 2 0 R >>",
-    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
-    `<< /Length ${text.length} >>${nl}stream${nl}${text}${nl}endstream`,
-    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
-  ];
-  let out = `%PDF-1.4${nl}`;
-  const offsets: number[] = [];
-  objects.forEach((o, i) => {
-    offsets.push(out.length);
-    out += `${i + 1} 0 obj${nl}${o}${nl}endobj${nl}`;
-  });
-  const xref = out.length;
-  out += `xref${nl}0 ${objects.length + 1}${nl}0000000000 65535 f ${nl}`;
-  for (const o of offsets) out += `${String(o).padStart(10, "0")} 00000 n ${nl}`;
-  out += `trailer${nl}<< /Size ${objects.length + 1} /Root 1 0 R >>${nl}startxref${nl}${xref}${nl}%%EOF${nl}`;
-  return new TextEncoder().encode(out);
-}
-
 const PRODUCTS = [
   "Hemp Gummies 25mg",
   "CBD Tincture 1000mg",
@@ -142,11 +127,13 @@ export async function startLab(o: LabOptions): Promise<Lab> {
   const base = o.base.replace(/\/+$/, "");
   const https = base.startsWith("https://");
 
-  log("Building the verifier and the lab console...");
-  for (const [name, dir] of [
-    ["verifier", verifierDir],
-    ["console", consoleDir],
-  ] as const) {
+  if (o.build !== false) log("Building the verifier and the lab console...");
+  for (const [name, dir] of o.build === false
+    ? []
+    : ([
+        ["verifier", verifierDir],
+        ["console", consoleDir],
+      ] as const)) {
     const built = spawnSync(
       process.execPath,
       [join(dir, "node_modules/vite/bin/vite.js"), "build"],
@@ -165,10 +152,11 @@ export async function startLab(o: LabOptions): Promise<Lab> {
 
   log("Setting up the lab: issuer, VRF key, users, issuer document...");
   const signer = LocalKeySigner.random();
-  const { issuerId, adminSigner } = await chain.issuer(signer);
+  // An empty lab's admin has registered the issuer but not yet authorized the service's signer.
+  const { issuerId, adminSigner } = await chain.issuer(signer, !o.empty);
   const env = await makeEnv({
     org: {
-      slug: "demo-lab",
+      slug: o.empty ? "new-lab" : "demo-lab",
       chainId: chain.chainId,
       registry: chain.registry,
       issuerId,
@@ -179,36 +167,45 @@ export async function startLab(o: LabOptions): Promise<Lab> {
   });
   env.clock.t = Date.now();
 
-  // The issuer document: prepared by the admin, set on-chain from the admin's own wallet (6.5).
-  const admin = await signedIn(env, "admin@demolab.example", ["admin"]);
-  const prepared = await admin.req("PUT", "/api/v1/settings/issuer-metadata", {
-    name: "Demo Testing Laboratory (fictional)",
-    licenses: [{ jurisdiction: "US-TX", authority: "Texas DSHS", number: "DSHS-0000" }],
-    accreditations: [
-      {
-        standard: "ISO/IEC 17025:2017",
-        body: "Example Accreditation Body",
-        certificate: "0000.01",
-      },
-    ],
-    registries: [
-      { chainId: chain.chainId, address: chain.registry, issuerId, role: "records", fromBlock: 0 },
-    ],
-    contact: { email: "qa@demolab.example" },
-  });
-  if (prepared.status !== 200) throw new Error(JSON.stringify(prepared.json));
   const wallet = createWalletClient({
     account: signerAccount(adminSigner),
     chain: chain.chain,
     transport: http(chain.rpc),
   });
-  await chain.pub.waitForTransactionReceipt({
-    hash: await wallet.sendTransaction({
-      to: prepared.json.transaction.to as Hex,
-      data: prepared.json.transaction.data as Hex,
-    }),
-  });
-  await admin.post("/api/v1/settings/issuer-metadata/activate");
+
+  // The issuer document: prepared by the admin, set on-chain from the admin's own wallet (6.5).
+  if (!o.empty) {
+    const admin = await signedIn(env, "admin@demolab.example", ["admin"]);
+    const prepared = await admin.req("PUT", "/api/v1/settings/issuer-metadata", {
+      name: "Demo Testing Laboratory (fictional)",
+      licenses: [{ jurisdiction: "US-TX", authority: "Texas DSHS", number: "DSHS-0000" }],
+      accreditations: [
+        {
+          standard: "ISO/IEC 17025:2017",
+          body: "Example Accreditation Body",
+          certificate: "0000.01",
+        },
+      ],
+      registries: [
+        {
+          chainId: chain.chainId,
+          address: chain.registry,
+          issuerId,
+          role: "records",
+          fromBlock: 0,
+        },
+      ],
+      contact: { email: "qa@demolab.example" },
+    });
+    if (prepared.status !== 200) throw new Error(JSON.stringify(prepared.json));
+    await chain.pub.waitForTransactionReceipt({
+      hash: await wallet.sendTransaction({
+        to: prepared.json.transaction.to as Hex,
+        data: prepared.json.transaction.data as Hex,
+      }),
+    });
+    await admin.post("/api/v1/settings/issuer-metadata/activate");
+  }
 
   const worker = new AnchorWorker({
     db: env.db,
@@ -262,89 +259,95 @@ export async function startLab(o: LabOptions): Promise<Lab> {
     return { pub, ap, coaId, file };
   }
 
-  log("Issuing the example COAs and recording them on the chain...");
-  const genuine = coaPdf(coaLines(PRODUCTS[0] as string, "LOT-42", "R-VALID", "0.21"));
-  const valid = await publish("valid", genuine);
-  const replaced = await publish(
-    "old",
-    coaPdf(coaLines("Hemp Gummies 2.5mg", "LOT-43", "R-OLD", "0.18")),
-    "Hemp Gummies 2.5mg",
-    "LOT-43",
-  );
-  const revoked = await publish(
-    "revoked",
-    coaPdf(coaLines("CBD Tincture 1000mg", "LOT-44", "R-REVOKED", "0.05")),
-    "CBD Tincture 1000mg",
-    "LOT-44",
-  );
-  const tampered = await publish(
-    "tampered",
-    coaPdf(coaLines("Hemp Flower, Lifter", "LOT-45", "R-ALTERED", "0.29")),
-    "Hemp Flower, Lifter",
-    "LOT-45",
-  );
-  await settle();
+  const scenarios: Record<string, string> = { rpc: `${base}/rpc` };
+  const examples = async () => {
+    log("Issuing the example COAs and recording them on the chain...");
+    const genuine = coaPdf(coaLines(PRODUCTS[0] as string, "LOT-42", "R-VALID", "0.21"));
+    const valid = await publish("valid", genuine);
+    const replaced = await publish(
+      "old",
+      coaPdf(coaLines("Hemp Gummies 2.5mg", "LOT-43", "R-OLD", "0.18")),
+      "Hemp Gummies 2.5mg",
+      "LOT-43",
+    );
+    const revoked = await publish(
+      "revoked",
+      coaPdf(coaLines("CBD Tincture 1000mg", "LOT-44", "R-REVOKED", "0.05")),
+      "CBD Tincture 1000mg",
+      "LOT-44",
+    );
+    const tampered = await publish(
+      "tampered",
+      coaPdf(coaLines("Hemp Flower, Lifter", "LOT-45", "R-ALTERED", "0.29")),
+      "Hemp Flower, Lifter",
+      "LOT-45",
+    );
+    await settle();
 
-  // A correction: the product name was misprinted.
-  const next = (
-    await replaced.ap.post(`/api/v1/coas/${replaced.coaId}/supersede`, {
-      reasonCode: "minor-correction",
-      reason: "Product name misprinted as 2.5mg; it is 25mg",
-    })
-  ).json.coaId as string;
-  const corrected = coaDraft();
-  corrected.report.issuedAt = nowIso();
-  corrected.report.number = "R-OLD-REV1";
-  corrected.lab.name = "Demo Testing Laboratory (fictional)";
-  corrected.sample.name = "Hemp Gummies 25mg";
-  corrected.sample.tracking = { scheme: "lot", jurisdiction: "US-TX", id: "HEMP-9|LOT-43" };
-  (corrected.sample as Record<string, unknown>)["batch"] = { number: "LOT-43" };
-  await replaced.pub.patch(
-    `/api/v1/coas/${next}`,
-    coaForm({
-      draft: corrected,
-      file: coaPdf(coaLines("Hemp Gummies 25mg", "LOT-43", "R-OLD-REV1", "0.18")),
-      name: "COA-corrected.pdf",
-    }),
-  );
-  await replaced.pub.post(`/api/v1/coas/${next}/submit`);
-  await replaced.ap.post(`/api/v1/coas/${next}/approve`);
-  // A withdrawal.
-  await revoked.ap.post(`/api/v1/coas/${revoked.coaId}/revoke`, {
-    reasonCode: 2,
-    reason: "Sample found to be contaminated after testing",
-  });
-  await settle();
-
-  // The lab's server altered after recording: what it serves no longer matches the chain.
-  await env.db.asSystem((tx) =>
-    tx
-      .update(coas)
-      .set({
-        record: sql`jsonb_set(${coas.record}, '{sample,name}', '"Hemp Flower, Lifter (premium)"')`,
+    // A correction: the product name was misprinted.
+    const next = (
+      await replaced.ap.post(`/api/v1/coas/${replaced.coaId}/supersede`, {
+        reasonCode: "minor-correction",
+        reason: "Product name misprinted as 2.5mg; it is 25mg",
       })
-      .where(eq(coas.coaId, tampered.coaId)),
-  );
+    ).json.coaId as string;
+    const corrected = coaDraft();
+    corrected.report.issuedAt = nowIso();
+    corrected.report.number = "R-OLD-REV1";
+    corrected.lab.name = "Demo Testing Laboratory (fictional)";
+    corrected.sample.name = "Hemp Gummies 25mg";
+    corrected.sample.tracking = { scheme: "lot", jurisdiction: "US-TX", id: "HEMP-9|LOT-43" };
+    (corrected.sample as Record<string, unknown>)["batch"] = { number: "LOT-43" };
+    await replaced.pub.patch(
+      `/api/v1/coas/${next}`,
+      coaForm({
+        draft: corrected,
+        file: coaPdf(coaLines("Hemp Gummies 25mg", "LOT-43", "R-OLD-REV1", "0.18")),
+        name: "COA-corrected.pdf",
+      }),
+    );
+    await replaced.pub.post(`/api/v1/coas/${next}/submit`);
+    await replaced.ap.post(`/api/v1/coas/${next}/approve`);
+    // A withdrawal.
+    await revoked.ap.post(`/api/v1/coas/${revoked.coaId}/revoke`, {
+      reasonCode: 2,
+      reason: "Sample found to be contaminated after testing",
+    });
+    await settle();
 
-  // Edited by one character: the potency lowered from 0.21 to 0.11. Never recorded by anyone.
-  const edited = new TextDecoder()
-    .decode(genuine)
-    .replace("Delta-9 THC: 0.21 %", "Delta-9 THC: 0.11 %");
-  const scenarios: Record<string, string> = {
-    VALID: valid.coaId,
-    VALID_SUPERSEDED: replaced.coaId,
-    SUCCESSOR: next,
-    REVOKED: revoked.coaId,
-    INVALID: tampered.coaId,
-    validFile: Buffer.from(genuine).toString("base64"),
-    unknownFile: Buffer.from(new TextEncoder().encode(edited)).toString("base64"),
-    rpc: `${base}/rpc`,
+    // The lab's server altered after recording: what it serves no longer matches the chain.
+    await env.db.asSystem((tx) =>
+      tx
+        .update(coas)
+        .set({
+          record: sql`jsonb_set(${coas.record}, '{sample,name}', '"Hemp Flower, Lifter (premium)"')`,
+        })
+        .where(eq(coas.coaId, tampered.coaId)),
+    );
+
+    // Edited by one character: the potency lowered from 0.21 to 0.11. Never recorded by anyone.
+    const edited = new TextDecoder()
+      .decode(genuine)
+      .replace("Delta-9 THC: 0.21 %", "Delta-9 THC: 0.11 %");
+    Object.assign(scenarios, {
+      VALID: valid.coaId,
+      VALID_SUPERSEDED: replaced.coaId,
+      SUCCESSOR: next,
+      REVOKED: revoked.coaId,
+      INVALID: tampered.coaId,
+      validFile: Buffer.from(genuine).toString("base64"),
+      unknownFile: Buffer.from(new TextEncoder().encode(edited)).toString("base64"),
+    });
+    if (o.mode === "test") {
+      // Approved but not yet recorded: no settle after this one.
+      scenarios["PENDING"] = (await publish("pending", pdf("e2e-pending"))).coaId;
+      scenarios["unknownFile"] = Buffer.from(pdf("e2e-never-recorded")).toString("base64");
+    }
+    return { genuine, edited };
   };
-  if (o.mode === "test") {
-    // Approved but not yet recorded: no settle after this one.
-    scenarios["PENDING"] = (await publish("pending", pdf("e2e-pending"))).coaId;
-    scenarios["unknownFile"] = Buffer.from(pdf("e2e-never-recorded")).toString("base64");
-  }
+  const { genuine, edited } = o.empty
+    ? { genuine: new Uint8Array(), edited: "" }
+    : await examples();
 
   // Present mode: a member of staff with every role, to sign in to the console as. The first
   // sign-in enrols an authenticator app, as for any new user.
@@ -355,6 +358,16 @@ export async function startLab(o: LabOptions): Promise<Lab> {
       env.db,
       env.orgId,
       { email: login.email, name: "Demo Staff", password: login.password, roles: ROLE_LIST },
+      "operator",
+      env.clock.now(),
+    );
+  } else if (o.empty) {
+    // The first administrator, created by the operator (`user:create`, spec 9.6), as for a new lab.
+    login = { organization: env.slug, email: "admin@newlab.example", password: newPassword() };
+    await createUser(
+      env.db,
+      env.orgId,
+      { email: login.email, name: "Lab Administrator", password: login.password, roles: ["admin"] },
       "operator",
       env.clock.now(),
     );
@@ -453,6 +466,8 @@ export async function startLab(o: LabOptions): Promise<Lab> {
   const e2e = async (req: Request, url: URL): Promise<Response> => {
     const path = url.pathname;
     if (path === "/__e2e/ready" || path === "/__e2e/scenarios") return Response.json(scenarios);
+    // An empty lab's first administrator, as the operator would hand it over.
+    if (path === "/__e2e/admin") return Response.json(login ?? null);
     if (path === "/__e2e/api") {
       apiOn = url.searchParams.get("on") !== "0";
       return Response.json({ apiOn });

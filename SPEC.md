@@ -1025,6 +1025,7 @@ A web application for the lab's staff.
 - A COA must name an intake. Publishing without one requires an approver to choose a reason (`legacy`, `intake-not-recorded`, `other`), which is stored in the audit log; the verifier will show that the COA has no intake commitment.
 - A draft can be edited. An approved record is frozen: its JSON, nonce, and hash never change. The one exception is the recovery step in 7.4.
 - Supersession creates a new draft pre-filled from the old record. `reason` is always required; `authorization` is required when the profile says so.
+- Stamped mode (6.8) offers a verification page at the end of the PDF, or the QR code in the bottom-right corner of the first page, which the lab's QA checks before approval since it lands on the COA itself. It refuses a locked (encrypted) PDF, which stamping would unlock, and a digitally signed one, whose signature any change breaks, and says what to do instead: publish the file as it is with the QR code delivered alongside, or reserve the link and have the report tool print the code.
 - The console never holds the issuer admin key. For actions that need it (authorizing or invalidating a signer, changing metadata, transferring admin) the console prepares the transaction and shows it for the admin to execute from their own wallet.
 
 **Automatic publishing.** Off by default. When an organization enables it, an API key with the `coa:publish` scope may approve a COA without a person. This is for a lab whose LIMS already enforces approval. The audit log records the key as the approver.

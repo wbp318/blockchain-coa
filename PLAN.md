@@ -177,7 +177,7 @@ Companion to [`SPEC.md`](./SPEC.md). The spec says what to build and why. This p
 - [x] **P6.6** Settings: lab profile and the issuer metadata generated from it; users and roles; API keys; jurisdiction profile; branding; retention.
 - [x] **P6.7** Admin-transaction helper: for signer and metadata changes, show the transaction in plain words with its call data for the lab's own wallet, then confirm the result on-chain.
 - [x] **P6.8** Audit log viewer and export.
-- [ ] **P6.9** Stamped mode (6.8) with the maintained pdf-lib fork. Refuse a locked PDF with a clear message.
+- [x] **P6.9** Stamped mode (6.8) with the maintained pdf-lib fork. Refuse a locked PDF with a clear message.
 - [ ] **P6.10** End-to-end tests for every flow.
 
 **Done when:** starting from an empty organization, a new user can record an intake, publish a COA, and verify it, using only the console and the verifier. **Owner checkpoint 2.**
@@ -226,6 +226,12 @@ Notes:
   - `GET /api/v1/audit`: newest first, a page at a time (`before`), filtered by action prefix, actor, subject, and time; people named by email; the hash chain checked over the whole log, whatever the page shows.
   - `POST /api/v1/audit/export`: JSON lines (every entry with its hashes, oldest first, so anyone can recompute the chain without the service; the test does) or CSV (RFC 4180 quoting) for a date range. The export is itself audited, after what it exports; it is a POST because it writes.
   - The console's audit page: the chain's state, filters, a person's actions in one click, and both exports. Audit packages by COA, sample, or date range (spec 9.1) are P9.5.
+- P6.9 (done 2026-11-12):
+  - `@cantoo/pdf-lib` 2.11.1 (MIT) in the API, stamping in `apps/api/src/coas/stamp.ts`: a verification page at the end (QR code, link, and what it is for; the page is the size of the COA's first page) or the QR code in the bottom-right corner of the first page on a white ground.
+  - `stamp=page|corner` on creating a COA or replacing its file. The API checks the browser's hash of the original, stamps it with the COA's own link, stores and records the stamped file, and keeps the original's hash as `file.sourceSha256` (new column, migration 0008).
+  - A locked (encrypted) or digitally signed PDF is refused with `422` and a code (`pdf.locked`, `pdf.signed`), saying what to do instead; spec 9.1 now has that rule. The tests build both with the library itself and read the stamped text back with pdf.js to check the link is on the page.
+  - In the console, stamped mode is a choice on the new-COA page (the default where a profile's QR mode is `stamped`) and for a replacement file. The browser test downloads a stamped COA and drops it into the verifier: authentic and current, since the stamped file is the one on record.
+  - Not done: the corner position ignores page rotation and a crop box smaller than the media box; the lab's QA is asked to check the layout, as the spec says.
 
 ## Phase 7 — Batch history, complete (M)
 

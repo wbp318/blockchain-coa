@@ -63,7 +63,8 @@ export function draftShapeIssues(draft: unknown): string[] {
 export interface CoaFacts {
   coaId: string;
   issuer: IssuerRef;
-  file?: { name: string; size: number; sha256: string };
+  /** `sourceSha256`: stamped mode's original, before the QR code was added (6.8). */
+  file?: { name: string; size: number; sha256: string; sourceSha256?: string };
   intake?: { recordHash: string; state: string; tracking?: Tracking };
   supersedes?: { recordHash: string; coaId: string; revision: number; supersession: Supersession };
   /** Another live COA already carries this file, which the registry would refuse (7.4). */
@@ -95,6 +96,7 @@ export function buildRecord(draft: Obj, f: CoaFacts, nonce: string): Obj {
             mediaType: "application/pdf",
             size: f.file.size,
             sha256: f.file.sha256,
+            ...(f.file.sourceSha256 ? { sourceSha256: f.file.sourceSha256 } : {}),
           },
         }
       : {}),

@@ -774,6 +774,10 @@ export function CoaEditor({
   const [busy, setBusy] = useState<string>();
   const [noIntakeReason, setNoIntakeReason] = useState("");
   const [previewing, setPreviewing] = useState(false);
+  // A stamped draft's replacement is stamped too, unless the publisher says otherwise.
+  const [replaceStamp, setReplaceStamp] = useState<"" | "page" | "corner">(() =>
+    coa.file?.sourceSha256 ? "page" : "",
+  );
   // A correction's reason (and authorization), saved with the draft (spec 6.3).
   const [supersession, setSupersession] = useState<Obj | null>(coa.supersession);
   const body = () => (coa.supersedesCoaId ? { draft, supersession } : { draft });
@@ -842,6 +846,7 @@ export function CoaEditor({
       const form = new FormData();
       form.set("file", f, f.name);
       form.set("sha256", sha256Hex(new Uint8Array(await f.arrayBuffer())));
+      if (replaceStamp) form.set("stamp", replaceStamp);
       onChange(await api.send<CoaView>("PATCH", `/api/v1/coas/${coa.coaId}`, form));
     });
   };
@@ -1008,6 +1013,13 @@ export function CoaEditor({
                     </a>
                   </p>
                 )}
+                {coa.file?.sourceSha256 && (
+                  <p className="hint">
+                    Stamped with its QR code by the service; the original's fingerprint{" "}
+                    <Hash value={coa.file.sourceSha256} /> is kept with it. Open it to check the
+                    layout before it is approved.
+                  </p>
+                )}
                 {!coa.file && (
                   <p className={mayEdit ? "problem" : "muted"}>
                     {coa.supersedesCoaId
@@ -1026,6 +1038,18 @@ export function CoaEditor({
                       accept="application/pdf,.pdf"
                       onChange={replaceFile}
                     />
+                    <label htmlFor="replace-stamp">The QR code on the new PDF</label>
+                    <select
+                      id="replace-stamp"
+                      value={replaceStamp}
+                      onChange={(e) =>
+                        setReplaceStamp(e.currentTarget.value as "" | "page" | "corner")
+                      }
+                    >
+                      <option value="">Already on it, or on the packaging</option>
+                      <option value="page">Add a page at the end</option>
+                      <option value="corner">Add it to the first page's corner</option>
+                    </select>
                   </>
                 )}
               </fieldset>

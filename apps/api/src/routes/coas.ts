@@ -36,6 +36,13 @@ import {
   type Supersession,
   SupersessionSchema,
 } from "../coas/draft.ts";
+import {
+  PdfRefused,
+  type RefusalCode,
+  STAMP_MODES,
+  type StampMode,
+  stampPdf,
+} from "../coas/stamp.ts";
 import { type Env, Problem, problemResponse } from "../http.ts";
 import { type OrgContext, orgContext } from "../org.ts";
 import { decodeCursor, LimitSchema, page, parseQuery } from "../paging.ts";
@@ -86,7 +93,12 @@ async function linkIntake(tx: Tx, given: string): Promise<string> {
 async function factsFor(tx: Tx, org: OrgContext, row: CoaRow): Promise<CoaFacts> {
   const facts: CoaFacts = { coaId: row.coaId, issuer: org.issuer };
   if (row.fileSha256 !== null && row.fileName !== null && row.fileSize !== null) {
-    facts.file = { name: row.fileName, size: row.fileSize, sha256: row.fileSha256 };
+    facts.file = {
+      name: row.fileName,
+      size: row.fileSize,
+      sha256: row.fileSha256,
+      ...(row.fileSourceSha256 ? { sourceSha256: row.fileSourceSha256 } : {}),
+    };
     const [other] = await tx
       .select({ coaId: coas.coaId })
       .from(coas)
@@ -146,7 +158,12 @@ async function view(tx: Tx, org: OrgContext, row: CoaRow) {
     file:
       row.fileSha256 === null
         ? null
-        : { name: row.fileName, size: row.fileSize, sha256: row.fileSha256 },
+        : {
+            name: row.fileName,
+            size: row.fileSize,
+            sha256: row.fileSha256,
+            ...(row.fileSourceSha256 ? { sourceSha256: row.fileSourceSha256 } : {}),
+          },
     intakeId: row.intakeId,
     noIntakeReason: row.noIntakeReason,
     supersedesCoaId: row.supersedesCoaId,
@@ -170,6 +187,8 @@ interface Upload {
   name: string;
   bytes: Uint8Array;
   sha256: string;
+  /** Stamped mode: the original's hash, the upload as it came (spec 6.8). */
+  sourceSha256?: string;
 }
 
 interface CoaInput {
@@ -178,6 +197,34 @@ interface CoaInput {
   supersession?: Supersession;
   coaId?: string;
   upload?: Upload;
+  /** Stamped mode: add the COA's QR code and link to the uploaded PDF (spec 6.8). */
+  stamp?: StampMode;
+}
+
+/** Plain words for a PDF that cannot be stamped, and what the lab can do instead. */
+const REFUSED: Record<RefusalCode, string> = {
+  locked:
+    "the PDF is locked (encrypted), so the service cannot add a QR code to it without undoing the lock. Upload it as it is and deliver the QR code alongside, or reserve the link and have your report tool print the QR code",
+  signed:
+    "the PDF is digitally signed, and adding a QR code would break the signature. Upload it as it is and deliver the QR code alongside, or reserve the link and have your report tool print the QR code before signing",
+  unreadable: "the file could not be read as a PDF, so no QR code can be added to it",
+};
+
+/** The upload, stamped with the COA's link; its hash is the stamped file's, the original kept. */
+async function stamped(u: Upload, mode: StampMode, verifyBaseUrl: string, coaId: string) {
+  try {
+    const bytes = await stampPdf(u.bytes, {
+      link: buildLink(verifyBaseUrl, coaId),
+      qrContent: qrContent(verifyBaseUrl, coaId),
+      mode,
+    });
+    return { name: u.name, bytes, sha256: sha256Hex(bytes), sourceSha256: u.sha256 };
+  } catch (e) {
+    if (e instanceof PdfRefused) {
+      throw new Problem(422, "PDF cannot be stamped", REFUSED[e.code], { code: `pdf.${e.code}` });
+    }
+    throw e;
+  }
 }
 
 const JsonInput = z.strictObject({
@@ -197,6 +244,12 @@ const formFields = (fileRequired: boolean) => ({
     },
     draft: { type: "string", description: "The draft: a JSON object, as text" },
     intakeId: { type: "string", description: "The intake this COA reports on; empty to unlink" },
+    stamp: {
+      type: "string",
+      enum: ["page", "corner"],
+      description:
+        "Stamped mode (6.8): add the COA's QR code and link to the PDF, as a verification page at the end or in the bottom-right corner of the first page. The stamped file is recorded; the original's hash becomes file.sourceSha256. A locked or signed PDF is refused.",
+    },
     ...(fileRequired ? { coaId: { type: "string", description: "A reserved coaId to use" } } : {}),
     ...(fileRequired ? {} : { supersession: { type: "string", description: "JSON text" } }),
   },
@@ -218,7 +271,15 @@ const EDIT_DOC = {
   },
 };
 
-const FORM_FIELDS = new Set(["file", "sha256", "draft", "intakeId", "supersession", "coaId"]);
+const FORM_FIELDS = new Set([
+  "file",
+  "sha256",
+  "draft",
+  "intakeId",
+  "supersession",
+  "coaId",
+  "stamp",
+]);
 
 const badRequest = (detail: string, extra: Record<string, unknown> = {}) =>
   new Problem(400, "Bad request", detail, extra);
@@ -254,6 +315,7 @@ async function readInput(c: Context<Env>): Promise<CoaInput> {
   let fields: Obj;
   let upload: Upload | undefined;
   let coaId: string | undefined;
+  let stamp: StampMode | undefined;
   if (type.startsWith("multipart/form-data")) {
     const form = await c.req.parseBody();
     const unknown = Object.keys(form).filter((k) => !FORM_FIELDS.has(k));
@@ -280,6 +342,14 @@ async function readInput(c: Context<Env>): Promise<CoaInput> {
     }
     if (form["file"] !== undefined) upload = await readUpload(form["file"], form["sha256"]);
     else if (form["sha256"] !== undefined) throw badRequest("sha256 without a file");
+    if (form["stamp"] !== undefined) {
+      const v = form["stamp"];
+      if (typeof v !== "string" || !(STAMP_MODES as readonly string[]).includes(v)) {
+        throw badRequest(`stamp is one of ${STAMP_MODES.join(", ")}`);
+      }
+      if (form["file"] === undefined) throw badRequest("stamp without a file");
+      stamp = v as StampMode;
+    }
   } else {
     const text = await c.req.text();
     try {
@@ -304,11 +374,13 @@ async function readInput(c: Context<Env>): Promise<CoaInput> {
   if (parsed.data.supersession !== undefined) input.supersession = parsed.data.supersession;
   if (coaId !== undefined) input.coaId = coaId;
   if (upload !== undefined) input.upload = upload;
+  if (stamp !== undefined) input.stamp = stamp;
   return input;
 }
 
 const fileColumns = (orgId: string, coaId: string, u: Upload) => ({
   fileSha256: u.sha256,
+  fileSourceSha256: u.sourceSha256 ?? null,
   fileKey: coaFileKey(orgId, coaId, `${u.sha256}.pdf`),
   fileName: u.name,
   fileSize: u.bytes.length,
@@ -332,6 +404,10 @@ export function coaRoutes(ctx: Ctx): void {
   });
   app.use("/api/v1/coas", limit);
   app.use("/api/v1/coas/*", limit);
+
+  /** Where the organization's COA links point, for the link a stamped PDF carries. */
+  const verifyBaseOf = async (orgId: string) =>
+    (await db.withOrg(orgId, (tx) => orgContext(tx, orgId))).verifyBaseUrl;
 
   const store = async (orgId: string, coaId: string, u: Upload) => {
     // Before the transaction: a stored file whose transaction then fails is unreferenced and
@@ -423,7 +499,9 @@ export function coaRoutes(ctx: Ctx): void {
       } else {
         coaId = generateId26();
       }
-      const upload = input.upload;
+      const upload = input.stamp
+        ? await stamped(input.upload, input.stamp, await verifyBaseOf(p.orgId), coaId)
+        : input.upload;
       const draft = input.draft;
       await store(p.orgId, coaId, upload);
       const at = now();
@@ -488,6 +566,9 @@ export function coaRoutes(ctx: Ctx): void {
       const coaId = coaIdParam(c);
       const input = await readInput(c);
       if (input.coaId !== undefined) throw badRequest("coaId cannot be changed");
+      if (input.upload && input.stamp) {
+        input.upload = await stamped(input.upload, input.stamp, await verifyBaseOf(p.orgId), coaId);
+      }
       if (input.upload) await store(p.orgId, coaId, input.upload);
       const at = now();
       const result = await ctx.mutate(

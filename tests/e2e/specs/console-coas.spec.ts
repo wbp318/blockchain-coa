@@ -3,6 +3,7 @@
 // from CSV, and submits; an approver approves after a fresh code; the worker records it; and the
 // public verifier, opened from the COA's own link, says it is authentic and current.
 import { expect, test } from "@playwright/test";
+import { coaPdf } from "../pdf.ts";
 import {
   advance,
   code,
@@ -114,4 +115,53 @@ test("from intake to an authentic COA, using only the console and the verifier",
     reader.getByRole("heading", { level: 2, name: "Authentic and current" }),
   ).toBeVisible();
   await expect(reader.getByText("Hemp Gummies 10mg")).toBeVisible();
+});
+
+test("stamped: the service adds a QR code page; the stamped file is the one on record", async ({
+  browser,
+  request,
+}) => {
+  const tag = Date.now().toString(36).toUpperCase();
+  const { page: p } = await signedInAs(browser, request, ["publisher", "approver"], "/coas/new");
+  await p.getByRole("button", { name: "This sample has no intake" }).click();
+  await p.getByLabel("PDF file").setInputFiles({
+    name: `COA-${tag}.pdf`,
+    mimeType: "application/pdf",
+    buffer: Buffer.from(coaPdf([`Certificate of analysis ${tag}`, "Hemp Gummies 25mg"])),
+  });
+  await p
+    .getByRole("radio", { name: "Add a page at the end with the QR code and the link" })
+    .check();
+  await p.getByRole("button", { name: "Create the draft" }).click();
+  await expect(p.getByText("Stamped with its QR code by the service")).toBeVisible();
+
+  await p.getByLabel("Report number").fill(`R-S-${tag}`);
+  await p.getByLabel("Product name").fill("Hemp Gummies 25mg");
+  await p.getByLabel("Lab sample ID").fill(`S-${tag}`);
+  await p.getByLabel("Type of product").selectOption("edible");
+  await p.getByRole("button", { name: "Add a signatory" }).click();
+  await p.getByLabel("Name, row 1").fill("Dana Ruiz");
+  await p.getByLabel("Title, row 1").fill("Laboratory Director");
+  await p.getByRole("button", { name: "Save draft" }).click();
+  await expect(p.getByText("No errors: ready to submit.")).toBeVisible();
+  await p.getByRole("button", { name: "Submit for approval" }).click();
+  await p.getByLabel("Why there is no intake").selectOption("legacy");
+  await p.getByRole("button", { name: "Approve and record" }).click();
+  await expect(p.getByText(/stamped by the service from an original/)).toBeVisible();
+  await settle(request);
+
+  // The stamped file, as a reader might receive it, checks out in the verifier on its own.
+  const coaId = new URL(p.url()).pathname.split("/").pop() as string;
+  const stamped = await (await p.request.get(`/api/v1/coas/${coaId}/file`)).body();
+  const link = (await p.getByRole("link", { name: /\/v\// }).getAttribute("href")) as string;
+  const reader = await (await browser.newContext()).newPage();
+  await reader.goto(new URL(link).origin);
+  await reader.locator('input[type="file"]').setInputFiles({
+    name: "stamped.pdf",
+    mimeType: "application/pdf",
+    buffer: stamped,
+  });
+  await expect(
+    reader.getByRole("heading", { level: 2, name: "Authentic and current" }),
+  ).toBeVisible();
 });

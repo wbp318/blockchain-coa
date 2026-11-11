@@ -101,6 +101,12 @@ export function CoaIssued({
               {coa.file && (
                 <span className="muted">
                   fingerprint <Hash value={coa.file.sha256} />
+                  {coa.file.sourceSha256 && (
+                    <>
+                      , stamped by the service from an original with fingerprint{" "}
+                      <Hash value={coa.file.sourceSha256} />
+                    </>
+                  )}
                 </span>
               )}
             </li>

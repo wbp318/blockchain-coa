@@ -27,7 +27,8 @@ export interface CoaView {
   record: Obj | null;
   recordHash: string | null;
   batchRef: string | null;
-  file: { name: string; size: number; sha256: string } | null;
+  /** `sourceSha256`: stamped mode's original, before the service added the QR code. */
+  file: { name: string; size: number; sha256: string; sourceSha256?: string } | null;
   intakeId: string | null;
   noIntakeReason: string | null;
   supersedesCoaId: string | null;
@@ -243,6 +244,10 @@ export function NewCoa({ api, me }: { api: Api; me: Me }) {
   const [q, setQ] = useState("");
   const [intakeId, setIntakeId] = useState<string | null | undefined>(preset);
   const [file, setFile] = useState<{ file: File; sha256: string }>();
+  // Stamped mode (spec 6.8) by default where the profile says the service adds the code.
+  const [stamp, setStamp] = useState<"" | "page" | "corner">(() =>
+    profile.qrMode.default === "stamped" ? "page" : "",
+  );
   const [reserved, setReserved] = useState<Reserved | undefined>(() =>
     presetReserved
       ? {
@@ -318,6 +323,7 @@ export function NewCoa({ api, me }: { api: Api; me: Me }) {
       form.set("sha256", file.sha256);
       if (intakeId) form.set("intakeId", intakeId);
       if (reserved) form.set("coaId", reserved.coaId);
+      if (stamp) form.set("stamp", stamp);
       const r = await api.post<CoaView>("/api/v1/coas", form);
       navigate(`/coas/${r.coaId}`);
     } catch (err) {
@@ -457,6 +463,35 @@ export function NewCoa({ api, me }: { api: Api; me: Me }) {
               {file.file.name}, {size(file.file.size)}, fingerprint <Hash value={file.sha256} />
             </p>
           )}
+          <fieldset className="checks stamp">
+            <legend>The QR code</legend>
+            {(
+              [
+                ["", "It is already on the PDF, or goes on the packaging separately"],
+                ["page", "Add a page at the end with the QR code and the link"],
+                ["corner", "Add the QR code to the bottom-right corner of the first page"],
+              ] as const
+            ).map(([v, label]) => (
+              <label key={v} className="check">
+                <input
+                  type="radio"
+                  name="stamp"
+                  value={v}
+                  checked={stamp === v}
+                  onChange={() => setStamp(v)}
+                />{" "}
+                {label}
+              </label>
+            ))}
+            {stamp !== "" && (
+              <p className="hint">
+                The service adds the code to the PDF and records the stamped file; the original's
+                fingerprint is kept with it. A locked or digitally signed PDF cannot be stamped.
+                {stamp === "corner" &&
+                  " Check the stamped PDF before approving: the code lands on the COA itself."}
+              </p>
+            )}
+          </fieldset>
         </fieldset>
         <ErrorNote error={error} />
         <div className="buttons">

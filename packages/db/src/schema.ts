@@ -147,6 +147,8 @@ export const coas = pgTable(
     record: jsonb("record"),
     recordHash: text("record_hash"),
     fileSha256: text("file_sha256"),
+    /** Stamped mode: the original's hash, before the service added the QR code (migration 0008). */
+    fileSourceSha256: text("file_source_sha256"),
     fileKey: text("file_key"),
     fileName: text("file_name"),
     fileSize: bigint("file_size", { mode: "number" }),

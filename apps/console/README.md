@@ -43,7 +43,7 @@ The organization's jurisdiction profile (spec 9.9, `@vcoa/core` `PROFILES`, name
 ## Publishing a COA
 
 1. A publisher opens the sample's intake and chooses **Publish a COA for this sample** (or **New COA** and picks the intake). Where the profile expects the COA to carry its own QR code (Texas: `reserved-link`), they reserve the link first and put its QR code on the PDF in their LIMS.
-2. They upload the PDF. The console hashes it; the API hashes it again and refuses a mismatch.
+2. They upload the PDF. The console hashes it; the API hashes it again and refuses a mismatch. If the COA must carry its QR code and the report tool cannot print it, they choose stamped mode: the service adds a page at the end with the QR code and link, or the QR code in the first page's corner, and records the stamped file, keeping the original's fingerprint as `file.sourceSha256`. A locked or digitally signed PDF is refused, with what to do instead.
 3. The draft starts from the intake (sample, tracking, parties, requested panels) and the lab's issuer document (name, licences, accreditations). Saving returns the API's findings: schema problems, what the profile requires and asks for, the link to the intake, and whether the results agree with each other. They appear beside each field and in the checks panel, with the rule cited.
 4. Analytes are typed in or imported from what the LIMS exports: CSV with a header row, or JSON. A row that cannot be read is reported by line, never guessed; a number with an unquoted thousands separator is one such row.
 5. **Preview as readers see it** draws the draft with the verifier's own components.
