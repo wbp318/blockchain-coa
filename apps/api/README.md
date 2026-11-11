@@ -25,8 +25,13 @@ Configuration is in [`.env.example`](.env.example).
 
 1. `POST /api/v1/auth/login` with `{organization, email, password}` sets an HttpOnly session cookie and
    answers `{"secondFactor": "enrol"}` the first time, `"required"` after that.
-2. First time only: `POST /api/v1/auth/totp/enrol` returns the TOTP secret and an `otpauth://` URI.
+2. First time only: `POST /api/v1/auth/totp/enrol` returns the TOTP secret, an `otpauth://` URI,
+   and that URI as a QR code (`qrSvg`) for an authenticator app to scan.
 3. `POST /api/v1/auth/second-factor` with `{code}` completes sign-in.
+
+`GET /api/v1/auth/me` says who is signed in: user id, email, roles, and the organization
+(`org: {id, slug, name}`). The role table is also exported on its own, with no dependencies, as
+`@vcoa/api/roles`, for the console.
 
 Until step 3 a session can do nothing else. A cookie-authenticated request other than `GET` must send
 the header `x-vcoa-csrf: 1`, which a cross-site form cannot set.

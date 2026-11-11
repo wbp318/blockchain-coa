@@ -169,7 +169,7 @@ Companion to [`SPEC.md`](./SPEC.md). The spec says what to build and why. This p
 
 `apps/console` (9.1).
 
-- [ ] **P6.1** Sign-in with second factor; organization context; navigation by role.
+- [x] **P6.1** Sign-in with second factor; organization context; navigation by role.
 - [ ] **P6.2** Intakes: profile-driven form, list, detail, revoke.
 - [ ] **P6.3** COAs: reserve; upload with in-browser hashing; intake picker; panels and status; summary values; analyte import from CSV or JSON; profile validation; preview built from the verifier's own components; submit; approve with step-up; QR artwork and print sheet; bundle download.
 - [ ] **P6.4** Supersede and revoke, with reason and authorization as the profile requires.
@@ -181,6 +181,14 @@ Companion to [`SPEC.md`](./SPEC.md). The spec says what to build and why. This p
 - [ ] **P6.10** End-to-end tests for every flow.
 
 **Done when:** starting from an empty organization, a new user can record an intake, publish a COA, and verify it, using only the console and the verifier. **Owner checkpoint 2.**
+
+Notes:
+
+- P6.1 (done 2026-11-11), as `apps/console/README.md` describes:
+  - The console and the API share an origin, as when deployed; `tests/e2e/lab.ts` serves the built console on the port after the verifier's, so `pnpm present` has it at http://localhost:8801 with a demo login, and the browser tests sign in for real (`specs/console.spec.ts`, desktop Chromium, with accessibility and CSP checks).
+  - The API gained what the console needed: `/auth/me` names the organization; enrolment returns the authenticator QR code; the role table is its own dependency-free module (`@vcoa/api/roles`), which the console imports rather than copies.
+  - Step-up is generic: when the API answers `401` with `stepUp: true`, a dialog asks for a code and the action runs again (`useStepUp`).
+  - `pnpm present --phone` is untested on real phones: GitHub issue #1.
 
 ## Phase 7 — Batch history, complete (M)
 

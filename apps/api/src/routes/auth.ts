@@ -1,7 +1,7 @@
 // Sign-in (spec 9.1): password, then a second factor (TOTP). A user without TOTP enrols first.
 import { randomUUID } from "node:crypto";
 import { memberships, organizations, sessions, users } from "@vcoa/db";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { deleteCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import type { Ctx } from "../app.ts";
@@ -10,6 +10,7 @@ import { SESSION_COOKIE } from "../auth/principal.ts";
 import { newToken, tokenHash } from "../auth/tokens.ts";
 import { base32Decode, newTotpSecret, otpauthUri, verifyTotp } from "../auth/totp.ts";
 import { Problem } from "../http.ts";
+import { qrSvg } from "../qr.ts";
 
 export function authRoutes(ctx: Ctx): void {
   const { app, registry, db, now, config } = ctx;
@@ -106,7 +107,8 @@ export function authRoutes(ctx: Ctx): void {
           subject: `user:${p.userId}`,
         });
       });
-      return c.json({ secret, uri: otpauthUri(secret, p.email, config.totpIssuer) });
+      const uri = otpauthUri(secret, p.email, config.totpIssuer);
+      return c.json({ secret, uri, qrSvg: await qrSvg(uri) });
     },
   );
 
@@ -201,18 +203,22 @@ export function authRoutes(ctx: Ctx): void {
       const p = ctx.principal(c);
       if (p.kind === "apiKey")
         return c.json({ kind: "apiKey", keyId: p.keyId, scopes: p.scopes, organization: p.orgId });
-      const [m] = await db.withOrg(p.orgId, (tx) =>
-        tx
-          .select()
-          .from(memberships)
-          .where(and(eq(memberships.userId, p.userId))),
-      );
+      const [m, org] = await db.withOrg(p.orgId, async (tx) => [
+        (await tx.select().from(memberships).where(eq(memberships.userId, p.userId)))[0],
+        (
+          await tx
+            .select({ id: organizations.id, slug: organizations.slug, name: organizations.name })
+            .from(organizations)
+            .where(eq(organizations.id, p.orgId))
+        )[0],
+      ]);
       return c.json({
         kind: "user",
         userId: p.userId,
         email: p.email,
         roles: m?.roles ?? [],
         organization: p.orgId,
+        org,
       });
     },
   );

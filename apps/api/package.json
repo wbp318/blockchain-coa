@@ -10,6 +10,11 @@
       "source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./roles": {
+      "source": "./src/auth/roles.ts",
+      "types": "./dist/auth/roles.d.ts",
+      "default": "./dist/auth/roles.js"
     }
   },
   "files": [

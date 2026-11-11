@@ -1,5 +1,5 @@
-// Browser tests of the public verifier (plans P5.7, P5.8) on a phone-sized Chromium, against the
-// whole local stack (stack.ts).
+// Browser tests against the whole local stack (stack.ts): the public verifier on a phone-sized
+// Chromium (plans P5.7, P5.8), and the lab console on a desktop one (Phase 6).
 import { defineConfig, devices } from "@playwright/test";
 
 const PORT = Number(process.env["E2E_PORT"] ?? 18800);
@@ -11,7 +11,15 @@ export default defineConfig({
   timeout: 60_000,
   reporter: [["list"]],
   use: { baseURL: `http://localhost:${PORT}`, ...devices["Pixel 7"] },
-  projects: [{ name: "phone", use: { ...devices["Pixel 7"] } }],
+  projects: [
+    { name: "phone", testIgnore: /console\.spec\.ts/, use: { ...devices["Pixel 7"] } },
+    // The lab console, on its own host next to the verifier's.
+    {
+      name: "console",
+      testMatch: /console\.spec\.ts/,
+      use: { ...devices["Desktop Chrome"], baseURL: `http://localhost:${PORT + 1}` },
+    },
+  ],
   webServer: {
     command: "node --conditions=source stack.ts",
     url: `http://localhost:${PORT}/__e2e/ready`,

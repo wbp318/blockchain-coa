@@ -2,7 +2,8 @@
 // blockchain, example COAs for every outcome, and a presenter page at /present with their QR codes,
 // sample PDFs, and a button that issues a new COA live.
 //
-//   pnpm present              laptop only: everything at http://localhost:8800
+//   pnpm present              laptop only: the verifier and presenter page at
+//                             http://localhost:8800, the lab console at http://localhost:8801
 //   pnpm present --phone      also reachable from any phone, through a temporary public HTTPS
 //                             address (a Cloudflare quick tunnel; needs cloudflared installed)
 //   options: --port <n> (default 8800), --no-open (do not open the browser)
@@ -85,6 +86,12 @@ say("");
 say("Verified COA demo is running.");
 say(`  Presenter page: ${presenter}`);
 say(`  Verifier:       ${base}/`);
+say(`  Lab console:    ${lab.console}/`);
+if (lab.login) {
+  say(
+    `    sign in with organization ${lab.login.organization}, email ${lab.login.email}, password ${lab.login.password}`,
+  );
+}
 if (values.phone) {
   say("");
   say(`  Anyone with the address can open the demo while it runs (fictional data only).`);

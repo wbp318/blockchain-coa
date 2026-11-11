@@ -1,20 +1,12 @@
 // Who is calling: a signed-in user or an API key, always inside one organization.
 import { apiKeys, type Database, memberships, organizations, sessions, users } from "@vcoa/db";
 import { and, eq, gt, isNull } from "drizzle-orm";
-import type { Perm } from "../http.ts";
+import { type Perm, ROLE_PERMS, type Role } from "./roles.ts";
 import { tokenHash } from "./tokens.ts";
 
-export type Role = "receiver" | "publisher" | "approver" | "admin" | "auditor";
-export type Scope = "intake:write" | "coa:write" | "coa:publish" | "evidence:write" | "read";
+export { ROLE_PERMS, type Role };
 
-/** What each role may do (spec 9.1). Every role may read. */
-export const ROLE_PERMS: Record<Role, Perm[]> = {
-  receiver: ["intake:write", "read"],
-  publisher: ["coa:write", "read"],
-  approver: ["coa:publish", "read"],
-  admin: ["admin", "read"],
-  auditor: ["read"],
-};
+export type Scope = "intake:write" | "coa:write" | "coa:publish" | "evidence:write" | "read";
 
 export type Principal =
   | {

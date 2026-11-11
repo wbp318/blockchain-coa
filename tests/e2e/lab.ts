@@ -1,6 +1,7 @@
 // A whole lab on one computer: a Hardhat chain with the registry, the API (its public endpoints and
 // issuer document), the anchor worker, and the built verifier served with its real security
-// headers, all from one origin. Two uses:
+// headers, all from one origin; and the built lab console on the next port, with the API behind
+// it on the same origin, as when deployed. Two uses:
 //   - "test": the browser tests (stack.ts). One COA for each verdict, one left unrecorded.
 //   - "present": a demonstration (present.ts). The worker keeps running, and a presenter page at
 //     /present shows example COAs with their QR codes, sample files, and a button that issues a
@@ -8,7 +9,8 @@
 // The browser reaches the chain through /rpc on the same origin, which forwards read calls only:
 // with a public tunnel in front, nobody can send transactions through it.
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
@@ -18,7 +20,9 @@ import { coas } from "@vcoa/db";
 import { AnchorWorker } from "@vcoa/worker";
 import { eq, sql } from "drizzle-orm";
 import { createWalletClient, type Hex, http } from "viem";
+import type { Role } from "../../apps/api/src/auth/roles.ts";
 import { qrContent, qrSvg } from "../../apps/api/src/qr.ts";
+import { createUser } from "../../apps/api/src/users.ts";
 import {
   coaDraft,
   coaForm,
@@ -27,6 +31,7 @@ import {
   pdf,
   signedIn,
 } from "../../apps/api/test/helpers.ts";
+import { consoleHeaders } from "../../apps/console/tooling/headers.ts";
 import { securityHeaders } from "../../apps/verifier/tooling/headers.ts";
 import { startChain } from "../../apps/worker/test/chain.ts";
 
@@ -35,17 +40,33 @@ export interface LabOptions {
   /** Where the lab is reached: http://localhost:<port>, or a public HTTPS address in front of it. */
   base: string;
   mode: "test" | "present";
+  /** The lab console's port; default the next one. */
+  consolePort?: number;
   log?: (message: string) => void;
+}
+
+export interface Login {
+  organization: string;
+  email: string;
+  password: string;
 }
 
 export interface Lab {
   base: string;
+  /** The lab console, http://localhost:<consolePort>. */
+  console: string;
+  /** Present mode: a member of staff with every role, to sign in to the console with. */
+  login?: Login;
   scenarios: Record<string, string>;
   stop(): void;
 }
 
 const verifierDir = fileURLToPath(new URL("../../apps/verifier/", import.meta.url));
 const dist = join(verifierDir, "dist");
+const consoleDir = fileURLToPath(new URL("../../apps/console/", import.meta.url));
+const consoleDist = join(consoleDir, "dist");
+const ROLE_LIST: Role[] = ["receiver", "publisher", "approver", "admin", "auditor"];
+const newPassword = () => randomBytes(12).toString("base64url");
 const nowIso = () => `${new Date().toISOString().slice(0, 19)}Z`;
 
 /** The read calls a verifier makes; everything else is refused by /rpc. */
@@ -121,16 +142,22 @@ export async function startLab(o: LabOptions): Promise<Lab> {
   const base = o.base.replace(/\/+$/, "");
   const https = base.startsWith("https://");
 
-  log("Building the verifier...");
-  const built = spawnSync(
-    process.execPath,
-    [join(verifierDir, "node_modules/vite/bin/vite.js"), "build"],
-    {
-      cwd: verifierDir,
-      encoding: "utf8",
-    },
-  );
-  if (built.status !== 0) throw new Error(`verifier build failed:\n${built.stdout}${built.stderr}`);
+  log("Building the verifier and the lab console...");
+  for (const [name, dir] of [
+    ["verifier", verifierDir],
+    ["console", consoleDir],
+  ] as const) {
+    const built = spawnSync(
+      process.execPath,
+      [join(dir, "node_modules/vite/bin/vite.js"), "build"],
+      {
+        cwd: dir,
+        encoding: "utf8",
+      },
+    );
+    if (built.status !== 0)
+      throw new Error(`${name} build failed:\n${built.stdout}${built.stderr}`);
+  }
 
   log("Starting a local blockchain and deploying the registry...");
   const chain = await startChain();
@@ -313,6 +340,20 @@ export async function startLab(o: LabOptions): Promise<Lab> {
     scenarios["unknownFile"] = Buffer.from(pdf("e2e-never-recorded")).toString("base64");
   }
 
+  // Present mode: a member of staff with every role, to sign in to the console as. The first
+  // sign-in enrols an authenticator app, as for any new user.
+  let login: Login | undefined;
+  if (o.mode === "present") {
+    login = { organization: env.slug, email: "staff@demolab.example", password: newPassword() };
+    await createUser(
+      env.db,
+      env.orgId,
+      { email: login.email, name: "Demo Staff", password: login.password, roles: ROLE_LIST },
+      "operator",
+      env.clock.now(),
+    );
+  }
+
   const live: { coaId: string; product: string; at: string }[] = [];
   let ticking = false;
   let lastReal = Date.now();
@@ -400,25 +441,61 @@ export async function startLab(o: LabOptions): Promise<Lab> {
     !req.headers.has("cf-connecting-ip") &&
     !req.headers.has("x-forwarded-for");
 
+  /** Test controls, on both hosts. */
+  let userCount = 0;
+  const e2e = async (req: Request, url: URL): Promise<Response> => {
+    const path = url.pathname;
+    if (path === "/__e2e/ready" || path === "/__e2e/scenarios") return Response.json(scenarios);
+    if (path === "/__e2e/api") {
+      apiOn = url.searchParams.get("on") !== "0";
+      return Response.json({ apiOn });
+    }
+    // A new member of staff with these roles, not yet enrolled in a second factor.
+    if (path === "/__e2e/user" && req.method === "POST") {
+      const roles = (url.searchParams.get("roles") ?? "").split(",").filter((r) => r !== "");
+      const u: Login = {
+        organization: env.slug,
+        email: `user${++userCount}@demolab.example`,
+        password: newPassword(),
+      };
+      await createUser(
+        env.db,
+        env.orgId,
+        { email: u.email, name: `User ${userCount}`, password: u.password, roles: roles as Role[] },
+        "operator",
+        env.clock.now(),
+      );
+      return Response.json(u);
+    }
+    // The lab's clock, which second-factor codes follow; moving it on gives the next code.
+    if (path === "/__e2e/clock") {
+      const advance = Number(url.searchParams.get("advance") ?? 0);
+      if (req.method === "POST" && advance > 0) env.clock.advance(advance);
+      return Response.json({ now: env.clock.t });
+    }
+    return new Response("no such control", { status: 404 });
+  };
+
+  /** A built file under `root`, or undefined. */
+  const fileIn = (root: string, path: string) => {
+    if (path === "/" || path.includes("..")) return undefined;
+    const file = join(root, path);
+    return existsSync(file) && statSync(file).isFile() ? file : undefined;
+  };
+
   const server = serve({
     port: o.port,
     fetch: async (req) => {
       const url = new URL(req.url);
       const path = url.pathname;
-      if (o.mode === "test") {
-        if (path === "/__e2e/ready" || path === "/__e2e/scenarios") return Response.json(scenarios);
-        if (path === "/__e2e/api") {
-          apiOn = url.searchParams.get("on") !== "0";
-          return Response.json({ apiOn });
-        }
-      }
+      if (o.mode === "test" && path.startsWith("/__e2e/")) return e2e(req, url);
       if (o.mode === "present" && path.startsWith("/present")) {
         // The presenter's controls are for this computer only, never through a tunnel.
         if (!isLocal(req)) return new Response("not here", { status: 404 });
         if (path === "/present" || path === "/present/") {
           return page(
             req,
-            presenterPage(base, scenarios, live),
+            presenterPage(base, scenarios, live, consoleBase, login),
             TYPES[".html"] as string,
             presenterHeaders,
           );
@@ -459,20 +536,53 @@ export async function startLab(o: LabOptions): Promise<Lab> {
       }
       if (path === "/verifier.json")
         return page(req, JSON.stringify(config), TYPES[".json"] as string);
-      const file = join(dist, path);
-      if (path !== "/" && !path.includes("..") && existsSync(file)) {
+      const file = fileIn(dist, path);
+      if (file) {
         return page(req, readFileSync(file), TYPES[extname(file)] ?? "application/octet-stream");
       }
       return page(req, readFileSync(join(dist, "index.html")), TYPES[".html"] as string);
     },
   });
 
+  // ---------------------------------------------------------------- the console host
+
+  const consolePort = o.consolePort ?? o.port + 1;
+  const consoleBase = `http://localhost:${consolePort}`;
+  const cHeaders = consoleHeaders({ https: false });
+  const consoleServer = serve({
+    port: consolePort,
+    fetch: async (req) => {
+      const url = new URL(req.url);
+      const path = url.pathname;
+      if (o.mode === "test" && path.startsWith("/__e2e/")) return e2e(req, url);
+      if (path.startsWith("/api/")) return env.app.fetch(req);
+      const file = fileIn(consoleDist, path);
+      if (file) {
+        return page(
+          req,
+          readFileSync(file),
+          TYPES[extname(file)] ?? "application/octet-stream",
+          cHeaders,
+        );
+      }
+      return page(
+        req,
+        readFileSync(join(consoleDist, "index.html")),
+        TYPES[".html"] as string,
+        cHeaders,
+      );
+    },
+  });
+
   return {
     base,
+    console: consoleBase,
+    ...(login ? { login } : {}),
     scenarios,
     stop: () => {
       if (timer) clearInterval(timer);
       server.close();
+      consoleServer.close();
       chain.stop();
     },
   };
@@ -499,6 +609,8 @@ function presenterPage(
   base: string,
   s: Record<string, string>,
   live: { coaId: string; product: string; at: string }[],
+  consoleBase: string,
+  login: Login | undefined,
 ) {
   const phone = base.startsWith("https://");
   return `<!doctype html>
@@ -542,6 +654,20 @@ function presenterPage(
   </ul>
 </section>
 <section>
+  <h2>The lab's side: the console</h2>
+  <p>Where lab staff record samples and publish COAs. Open <a href="${esc(consoleBase)}/" target="_blank" rel="noopener">${esc(consoleBase)}</a> and sign in with:</p>
+  ${
+    login
+      ? `<dl class="login">
+    <dt>Organization ID</dt><dd><code>${esc(login.organization)}</code></dd>
+    <dt>Email</dt><dd><code>${esc(login.email)}</code></dd>
+    <dt>Password</dt><dd><code>${esc(login.password)}</code></dd>
+  </dl>
+  <p>The first sign-in sets up a second factor: scan the QR code it shows with an authenticator app on your phone. This account has every role. Everything here is fictional and gone when the demo stops.</p>`
+      : ""
+  }
+</section>
+<section>
   <h2>Check it without this site</h2>
   <p>The verifier is open source and runs in the visitor's browser. Its <a href="${esc(base)}/independent" target="_blank" rel="noopener">independent page</a> shows how to check a COA from the command line, or with a separate verifier written in Python.</p>
 </section>
@@ -565,5 +691,7 @@ section { margin-top: 2rem; }
 .expect { color: #0b4a1f; }
 a { color: #0a58ca; overflow-wrap: anywhere; }
 button { font: inherit; font-size: 1.1rem; padding: 0.6rem 1.2rem; border-radius: 0.375rem; border: 0; background: #0b4a1f; color: #fff; cursor: pointer; }
+.login { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1rem; }
+.login dd { margin: 0; }
 @media (max-width: 40rem) { .card { flex-direction: column; align-items: flex-start; } }
 `;

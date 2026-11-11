@@ -82,6 +82,29 @@ describe("sign-in", () => {
     const me = await admin.get("/api/v1/auth/me");
     expect(me.status).toBe(200);
     expect(me.json).toMatchObject({ kind: "user", email: "admin@lab.example", roles: ["admin"] });
+    // The console names the organization the session belongs to.
+    expect(me.json.org).toEqual({ id: env.orgId, slug: "demo-lab", name: "Demo Lab" });
+  });
+
+  test("enrolment gives the secret, its otpauth link, and the link as a QR code to scan", async () => {
+    const env = await makeEnv();
+    const admin = await signedIn(env, "admin@lab.example", ["admin"]);
+    await admin.post("/api/v1/users", {
+      email: "new@lab.example",
+      name: "New",
+      password: PASSWORD,
+      roles: ["receiver"],
+    });
+    const c = new Client(env);
+    await c.post("/api/v1/auth/login", {
+      organization: "demo-lab",
+      email: "new@lab.example",
+      password: PASSWORD,
+    });
+    const enrol = (await c.post("/api/v1/auth/totp/enrol")).json;
+    expect(enrol.uri).toMatch(/^otpauth:\/\/totp\//);
+    expect(enrol.uri).toContain(`secret=${enrol.secret}`);
+    expect(enrol.qrSvg).toMatch(/^<svg[^>]*>/);
   });
 
   test("a wrong password, unknown user, or unknown organization gives the same 401", async () => {

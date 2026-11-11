@@ -4,8 +4,10 @@
 import type { Context, Hono } from "hono";
 import type { z } from "zod";
 import type { Principal } from "./auth/principal.ts";
+import type { Perm } from "./auth/roles.ts";
 
-export type Perm = "intake:write" | "coa:write" | "coa:publish" | "admin" | "read";
+export type { Perm };
+
 /** Who may call: nobody signed in, a session still waiting for its second factor, or a principal. */
 export type Access = "public" | "pending-session" | Perm;
 

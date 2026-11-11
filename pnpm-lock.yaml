@@ -233,6 +233,9 @@ importers:
 
   apps/console:
     dependencies:
+      '@vcoa/api':
+        specifier: workspace:*
+        version: link:../api
       '@vcoa/core':
         specifier: workspace:*
         version: link:../../packages/core

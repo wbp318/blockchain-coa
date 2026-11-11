@@ -8,7 +8,7 @@ import { after, before, test } from "node:test";
 import { chromium, devices } from "@playwright/test";
 import { type Lab, startLab } from "./lab.ts";
 
-const port = Number(process.env["E2E_PRESENT_PORT"] ?? 18801);
+const port = Number(process.env["E2E_PRESENT_PORT"] ?? 18810);
 const base = `http://localhost:${port}`;
 let lab: Lab | undefined;
 before(async () => {

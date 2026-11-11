@@ -6,10 +6,10 @@ import { z } from "zod";
 import type { Ctx } from "../app.ts";
 import { hashPassword, MIN_PASSWORD_LENGTH } from "../auth/password.ts";
 import { actorOf } from "../auth/principal.ts";
+import { ROLES, type Role } from "../auth/roles.ts";
 import { newApiKey, tokenHash } from "../auth/tokens.ts";
 import { Problem } from "../http.ts";
 
-const ROLES = ["receiver", "publisher", "approver", "admin", "auditor"] as const;
 const SCOPES = ["intake:write", "coa:write", "coa:publish", "evidence:write", "read"] as const;
 
 export function adminRoutes(ctx: Ctx): void {
@@ -29,7 +29,7 @@ export function adminRoutes(ctx: Ctx): void {
         email: z.string().email(),
         name: z.string().min(1),
         password: z.string().min(MIN_PASSWORD_LENGTH),
-        roles: z.array(z.enum(ROLES)).min(1),
+        roles: z.array(z.enum(ROLES as [Role, ...Role[]])).min(1),
       }),
     },
     async (c, body) => {
