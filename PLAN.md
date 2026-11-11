@@ -221,18 +221,18 @@ Notes:
   - The console shows each admin call (setting the issuer document, authorizing the signer) in plain words, with the network, the registry address, and the call data to paste into the lab's own wallet, and says when the blockchain has it.
   - The console has no chain access, so the worker now keeps what the chain says about the issuer metadata hash and the service's own signer. When the hash set on-chain is the prepared document's, the worker makes it the active one and audits it, so nobody activates it by hand and there is no window of false critical alerts (spec 9.3 now says so). Manual activation remains in the API.
   - `specs/console-lab.spec.ts` prepares new details, sends the call from the admin's wallet through a lab control (`/__e2e/admin-send`), and sees the console and the public issuer document update.
-- P6.8 (done 2026-11-12):
+- P6.8 (done 2026-11-11):
   - A new permission, `audit`, held by auditors and administrators: the log was readable by any role before, which spec 9.1 does not intend.
   - `GET /api/v1/audit`: newest first, a page at a time (`before`), filtered by action prefix, actor, subject, and time; people named by email; the hash chain checked over the whole log, whatever the page shows.
   - `POST /api/v1/audit/export`: JSON lines (every entry with its hashes, oldest first, so anyone can recompute the chain without the service; the test does) or CSV (RFC 4180 quoting) for a date range. The export is itself audited, after what it exports; it is a POST because it writes.
   - The console's audit page: the chain's state, filters, a person's actions in one click, and both exports. Audit packages by COA, sample, or date range (spec 9.1) are P9.5.
-- P6.9 (done 2026-11-12):
+- P6.9 (done 2026-11-11):
   - `@cantoo/pdf-lib` 2.11.1 (MIT) in the API, stamping in `apps/api/src/coas/stamp.ts`: a verification page at the end (QR code, link, and what it is for; the page is the size of the COA's first page) or the QR code in the bottom-right corner of the first page on a white ground.
   - `stamp=page|corner` on creating a COA or replacing its file. The API checks the browser's hash of the original, stamps it with the COA's own link, stores and records the stamped file, and keeps the original's hash as `file.sourceSha256` (new column, migration 0008).
   - A locked (encrypted) or digitally signed PDF is refused with `422` and a code (`pdf.locked`, `pdf.signed`), saying what to do instead; spec 9.1 now has that rule. The tests build both with the library itself and read the stamped text back with pdf.js to check the link is on the page.
   - In the console, stamped mode is a choice on the new-COA page (the default where a profile's QR mode is `stamped`) and for a replacement file. The browser test downloads a stamped COA and drops it into the verifier: authentic and current, since the stamped file is the one on record.
   - Not done: the corner position ignores page rotation and a crop box smaller than the media box; the lab's QA is asked to check the layout, as the spec says.
-- P6.10 (done 2026-11-12), and with it Phase 6:
+- P6.10 (done 2026-11-11), and with it Phase 6:
   - The done-when, in a browser: `specs/empty-org.spec.ts` starts from an organization as the operator leaves it (its issuer registered on-chain by the lab's admin, and an administrator account; no issuer document, the service's signer not authorized, no staff, no COAs). The administrator signs in and enrols an authenticator app, sets up the lab's public details and authorizes the signer (each from the admin's own wallet through the console's call panels), takes on the receiver, publisher, and approver roles, records an intake, publishes and approves a COA, and the verifier says it is authentic and current, by its link and by the file alone.
   - The test stack now runs two labs: the full one with an example COA for each verdict, and the empty one on the ports 20 above (`lab.ts` `empty` option; it builds the apps once). A Playwright project, `empty`, runs against the empty lab's console.
   - The remaining flows got tests: a reserved link (its QR code before the PDF exists, then the COA under that link) and an issued COA's outputs (QR artwork as PNG and SVG, the proof bundle, the print sheet). Every console flow now has a browser test, each page with accessibility and CSP checks.
@@ -387,7 +387,7 @@ Work that is not code and can run alongside the build.
 | 3 CLI and walking skeleton | Done; owner checkpoint 1 |
 | 4 Service | Done 2026-11-11; the two-worker test passes on CI's PostgreSQL |
 | 5 Public verifier | Done 2026-11-11 |
-| 6 Lab console | Done 2026-11-12; owner checkpoint 2 pending |
+| 6 Lab console | Done 2026-11-11; owner checkpoint 2 pending |
 | 7 Batch history | Next, after owner checkpoint 2 |
 | 8 Test networks, Ethereum seal, policy demo | Not started |
 | 9 Evidence, agent, audit | Not started |

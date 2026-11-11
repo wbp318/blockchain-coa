@@ -40,7 +40,7 @@ On the laptop, open a link and use the browser's device toolbar (F12, then Ctrl+
 
 ## Status
 
-As of 2026-11-12:
+As of 2026-11-11:
 
 - **Done:** the protocol library, the registry contract, the `coa-verify` CLI and a Python verifier, and a walking skeleton that runs the whole flow on a local chain (phases 0 to 3).
 - **Done:** phase 4, the service: the database, sign-in with a second factor, the hash-chained audit log, intakes, COAs (upload, approve, supersede, revoke, QR artwork, proof bundles), the public endpoints, and the anchor worker that records approved records on-chain. End-to-end tests run the API, the worker, a local chain, and `coa-verify` through every scenario, with failures injected.
