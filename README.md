@@ -29,11 +29,11 @@ pnpm demo              # a local chain, a fictional lab, and coa-verify through 
 
 ## Status
 
-As of 2026-11-10:
+As of 2026-11-11:
 
 - **Done:** the protocol library, the registry contract, the `coa-verify` CLI and a Python verifier, and a walking skeleton that runs the whole flow on a local chain (phases 0 to 3).
-- **In progress:** phase 4, the service. The database, sign-in with a second factor, the hash-chained audit log, intakes, COAs (upload, approve, supersede, revoke, QR artwork, proof bundles), and the public endpoints are built (P4.1 to P4.7). Next is the anchor worker that records approved records on-chain (P4.8).
-- **Then:** the public verifier, the lab console, and batch history (phases 5 to 7), before any public test network.
+- **Done:** phase 4, the service: the database, sign-in with a second factor, the hash-chained audit log, intakes, COAs (upload, approve, supersede, revoke, QR artwork, proof bundles), the public endpoints, and the anchor worker that records approved records on-chain. End-to-end tests run the API, the worker, a local chain, and `coa-verify` through every scenario, with failures injected.
+- **Next:** the public verifier web page (phase 5), then the lab console and batch history (phases 6 and 7), before any public test network.
 
 CI runs every test on Windows and Linux, with real PostgreSQL on Linux. See [`PLAN.md`](./PLAN.md) for every task.
 

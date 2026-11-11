@@ -108,7 +108,7 @@ Companion to [`SPEC.md`](./SPEC.md). The spec says what to build and why. This p
 - [x] **P4.8** Worker (9.3): batching, pre-check, one transaction in flight per signer, fee cap with queueing, error isolation, confirmation and finality, re-queue when a block hash changes, balance watch, and alerts on registry events the service did not request.
 - [x] **P4.9** Idempotency keys, problem-details errors, and an OpenAPI document generated from the route schemas.
 - [x] **P4.10** Integration tests over HTTP for scenarios S1, S2, S5, S6, and S8, plus failure injection: chain unreachable then restored; duplicate submission; one bad operation in a batch.
-- [ ] **P4.11** CI job on real PostgreSQL: two workers with one signer never double-send; one organization cannot read another's rows.
+- [x] **P4.11** CI job on real PostgreSQL: two workers with one signer never double-send; one organization cannot read another's rows.
 
 **Done when:** the scenarios pass, and a test that kills the worker mid-batch and restarts it shows nothing lost and nothing recorded twice.
 
@@ -324,8 +324,8 @@ Work that is not code and can run alongside the build.
 | 1 Protocol core | Done |
 | 2 Registry contract | Done |
 | 3 CLI and walking skeleton | Done; owner checkpoint 1 |
-| 4 Service | In progress: P4.1 to P4.10 done; P4.11 (two workers on PostgreSQL) in CI |
-| 5 Public verifier | Not started |
+| 4 Service | Done 2026-11-11; the two-worker test passes on CI's PostgreSQL |
+| 5 Public verifier | Next |
 | 6 Lab console | Not started |
 | 7 Batch history | Not started |
 | 8 Test networks, Ethereum seal, policy demo | Not started |
