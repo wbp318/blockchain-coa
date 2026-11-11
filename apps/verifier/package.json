@@ -15,6 +15,7 @@
   "dependencies": {
     "@vcoa/chain": "workspace:*",
     "@vcoa/core": "workspace:*",
+    "pdfjs-dist": "6.4.299",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "viem": "2.57.17"

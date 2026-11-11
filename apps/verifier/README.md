@@ -53,7 +53,11 @@ run through the browser code path (link and file), the order in which results ar
 never leaving the device, routes, languages, and the result page for every verdict in both
 languages, including that COA text cannot inject markup.
 
-The BLS code behind batch history is a separate chunk, fetched only when a COA has a batch to
-prove; `test/build.test.ts` builds the app and checks it. Still to come in phase 5: the PDF viewer
-loaded only when needed, the CSP and security
-headers, budgets and phone-viewport tests, and the reproducible build.
+The BLS code behind batch history and the PDF viewer (pdf.js) are separate chunks, fetched only
+when needed; `test/build.test.ts` builds the app and checks it. The viewer draws pages onto
+canvases only: no forms, no live links, and no PDF JavaScript, since pdf.js's scripting sandbox is
+never part of the build (the test checks that too). It shows a file from the lab's server only if
+its SHA-256 is the one on record.
+
+Still to come in phase 5: the CSP and security headers, budgets and phone-viewport tests, and the
+reproducible build.

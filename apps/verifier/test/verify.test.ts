@@ -1,7 +1,7 @@
 // Verification in the browser (plan P5.2, P5.4) gives the protocol vectors' verdicts, reports the
 // verdict before the extended checks, and never sends a dropped file anywhere.
 import { describe, expect, test, vi } from "vitest";
-import { browserEnv, type Progress, verifyFile, verifyLink } from "../src/verify.ts";
+import { browserEnv, type Progress, recordedFile, verifyFile, verifyLink } from "../src/verify.ts";
 import { BASE, envFor, hex, vectors } from "./vectors.ts";
 
 async function run(kind: "link" | "file", v: (typeof vectors)[number], apiDown = false) {
@@ -83,5 +83,25 @@ describe("a dropped file", () => {
       expect(c.init?.credentials).toBe("omit");
       expect(c.init?.referrerPolicy).toBe("no-referrer");
     }
+  });
+});
+
+describe("the document shown", () => {
+  test("only the exact file on record: anything else is refused", async () => {
+    const v = vectors.find((x) => x.name === "VALID") as (typeof vectors)[number];
+    const fileVector = vectors.find(
+      (x) => x.name === "VALID-file-only",
+    ) as (typeof vectors)[number];
+    const bundle = v.input.bundle as Parameters<typeof recordedFile>[1];
+    const genuine = hex(fileVector.input.fileHex as string);
+    const serve = (status: number, bytes: Uint8Array) => ({
+      ...envFor(v).env,
+      fetchBytes: async () => ({ status, bytes }),
+    });
+    expect(await recordedFile(serve(200, genuine), bundle)).toEqual({ bytes: genuine });
+    const altered = genuine.slice();
+    altered[0] = 0x20;
+    expect(await recordedFile(serve(200, altered), bundle)).toEqual({ problem: "mismatch" });
+    expect(await recordedFile(serve(404, new Uint8Array()), bundle)).toEqual({ problem: "noFile" });
   });
 });

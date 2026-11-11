@@ -119,6 +119,11 @@ const en = {
     download: "Download the PDF",
     loading: "Loading the viewer…",
     noFile: "The file is not available from the lab's server.",
+    mismatch: "The file the lab's server sent does not match the record, so it is not shown.",
+    unreadable: "This PDF could not be displayed here. Download it to read it.",
+    page: (n: number, total: number) => `Page ${n} of ${total}`,
+    truncated: (shown: number, total: number) =>
+      `Showing the first ${shown} of ${total} pages. Download the PDF for the rest.`,
   },
   limits: {
     title: "What this does not prove",
@@ -298,6 +303,12 @@ const es: Strings = {
     download: "Descargar el PDF",
     loading: "Cargando el visor…",
     noFile: "El archivo no está disponible en el servidor del laboratorio.",
+    mismatch:
+      "El archivo que envió el servidor del laboratorio no coincide con el registro, así que no se muestra.",
+    unreadable: "Este PDF no se pudo mostrar aquí. Descárguelo para leerlo.",
+    page: (n: number, total: number) => `Página ${n} de ${total}`,
+    truncated: (shown: number, total: number) =>
+      `Se muestran las primeras ${shown} de ${total} páginas. Descargue el PDF para ver el resto.`,
   },
   limits: {
     title: "Lo que esto no demuestra",

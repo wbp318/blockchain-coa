@@ -35,8 +35,9 @@ export interface Progress {
   bundle?: CoaBundle;
   /** Why the lab's server could not supply a bundle. */
   failure?: Failure;
-  /** A file checked on this device: its SHA-256. */
+  /** A file checked on this device: its SHA-256, and its bytes, which stay here. */
   fileHash?: string;
+  file?: Uint8Array;
 }
 
 /** Everything verification touches outside itself, so tests can replace it. */
@@ -191,8 +192,10 @@ export async function verifyLink(id: string, env: Env, on: (p: Progress) => void
 export async function verifyFile(
   file: Uint8Array,
   env: Env,
-  on: (p: Progress) => void,
+  report: (p: Progress) => void,
 ): Promise<void> {
+  // The bytes ride along in memory, for the viewer; they are never sent anywhere.
+  const on = (p: Progress) => report({ ...p, file });
   try {
     on({ stage: "hashing" });
     const fileHash = sha256Hex(file);
@@ -242,5 +245,23 @@ export async function verifyFile(
     on({ stage: "done", fileHash, core: coreShown, full, bundle });
   } catch (e) {
     on({ stage: "done", core: errorResult(e instanceof Stop ? e.message : String(e)) });
+  }
+}
+
+/**
+ * The COA's file from the lab's server, only if it is exactly the file on record (6.2.1
+ * file.sha256): what the viewer shows is what the chain vouches for.
+ */
+export async function recordedFile(
+  env: Env,
+  bundle: CoaBundle,
+): Promise<{ bytes: Uint8Array } | { problem: "noFile" | "mismatch" }> {
+  try {
+    const r = await env.fetchBytes(`${env.base}/public/v1/coas/${bundle.record.coaId}/file`);
+    if (r.status !== 200) return { problem: "noFile" };
+    if (sha256Hex(r.bytes) !== bundle.record.file.sha256) return { problem: "mismatch" };
+    return { bytes: r.bytes };
+  } catch {
+    return { problem: "noFile" };
   }
 }

@@ -2,9 +2,12 @@
 // checks finish; extended results fill in beside it, and a failed or warning one is shown as a
 // warning, never left out. Everything from the COA is untrusted input and is rendered as text.
 import type { Check, CoaBundle, CoaRecord, HistoryEntry, VerificationResult } from "@vcoa/core";
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { useT } from "./i18n.ts";
-import type { Env, Progress } from "./verify.ts";
+import { type Env, type Progress, recordedFile } from "./verify.ts";
+
+// pdf.js is fetched only when a reader asks to see the document (plan P5.6).
+const PdfViewer = lazy(() => import("./PdfViewer.tsx"));
 
 const ICON: Record<string, string> = {
   VALID: "✓",
@@ -53,7 +56,7 @@ export function Result({
       {details && bundle && <Match record={bundle.record} />}
       {details && bundle && <Results record={bundle.record} env={env} />}
       {details && <History result={progress.full} pending={progress.stage !== "done"} />}
-      {details && bundle && <Document bundle={bundle} env={env} />}
+      {details && bundle && <Document bundle={bundle} env={env} file={progress.file} />}
       <Limits />
       <Technical result={result} bundle={bundle} env={env} target={target} />
     </>
@@ -343,18 +346,50 @@ function History({
   );
 }
 
-function Document({ bundle, env }: { bundle: CoaBundle; env: Env }) {
+function Document({
+  bundle,
+  env,
+  file,
+}: {
+  bundle: CoaBundle;
+  env: Env;
+  file: Uint8Array | undefined;
+}) {
   const { t } = useT();
+  const [open, setOpen] = useState(false);
+  const [bytes, setBytes] = useState<Uint8Array>();
+  const [problem, setProblem] = useState<"noFile" | "mismatch">();
   const href = `${env.base}/public/v1/coas/${bundle.record.coaId}/file`;
+  const show = async () => {
+    setOpen(true);
+    if (file) {
+      setBytes(file);
+      return;
+    }
+    const got = await recordedFile(env, bundle);
+    if ("bytes" in got) setBytes(got.bytes);
+    else setProblem(got.problem);
+  };
   return (
     <section>
       <h2>{t.document.title}</h2>
       <p>
+        {!open && (
+          <button type="button" onClick={() => void show()}>
+            {t.document.view}
+          </button>
+        )}{" "}
         <a href={href} download={bundle.record.file.name} rel="noopener noreferrer">
           {t.document.download}
         </a>{" "}
         ({bundle.record.file.name})
       </p>
+      {problem && <p className="warn">{t.document[problem]}</p>}
+      {bytes && (
+        <Suspense fallback={<p className="stage">{t.document.loading}</p>}>
+          <PdfViewer bytes={bytes} />
+        </Suspense>
+      )}
     </section>
   );
 }
