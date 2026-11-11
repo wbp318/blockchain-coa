@@ -1,0 +1,55 @@
+// The verifier's HTTP headers (spec 9.4; plan P5.7), per deployment: the Content Security Policy
+// lets the page talk only to its own origin (the lab's API and .well-known document), the
+// configured RPC endpoints, and nothing else. Written as a `_headers` file (Netlify, Cloudflare
+// Pages, and others read it); any other host serves the same headers from `securityHeaders()`.
+import type { VerifierConfig } from "../src/config.ts";
+
+const origin = (url: string) => new URL(url).origin;
+
+export function securityHeaders(
+  config: VerifierConfig,
+  scriptHashes: string[],
+): Record<string, string> {
+  const connect = new Set<string>(["'self'"]);
+  if (config.apiBase) connect.add(origin(config.apiBase));
+  for (const urls of Object.values(config.rpc)) for (const u of urls) connect.add(origin(u));
+  const everyHttps = [...connect].every((c) => c === "'self'" || c.startsWith("https:"));
+  const csp = [
+    "default-src 'none'",
+    ["script-src 'self'", ...scriptHashes.map((h) => `'${h}'`)].join(" "),
+    "style-src 'self'",
+    // pdf.js draws to canvases and may hand fonts and images over as data or blob URLs.
+    "img-src 'self' data: blob:",
+    "font-src 'self' data: blob:",
+    "worker-src 'self'",
+    `connect-src ${[...connect].join(" ")}`,
+    "manifest-src 'self'",
+    "base-uri 'none'",
+    "form-action 'none'",
+    "frame-ancestors 'none'",
+    "object-src 'none'",
+    // Only when every endpoint is HTTPS: it would break a local development chain.
+    ...(everyHttps ? ["upgrade-insecure-requests"] : []),
+  ].join("; ");
+  return {
+    "Content-Security-Policy": csp,
+    "Referrer-Policy": "no-referrer",
+    "X-Robots-Tag": "noindex, nofollow",
+    "X-Content-Type-Options": "nosniff",
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+    "Strict-Transport-Security": "max-age=31536000",
+  };
+}
+
+/** The `_headers` file: every path gets the security headers; hashed assets cache for a year. */
+export function headersFile(config: VerifierConfig, scriptHashes: string[]): string {
+  const lines = ["/*"];
+  for (const [k, v] of Object.entries(securityHeaders(config, scriptHashes)))
+    lines.push(`  ${k}: ${v}`);
+  lines.push("", "/assets/*", "  Cache-Control: public, max-age=31536000, immutable", "");
+  return lines.join("\n");
+}
+
+/** The `_redirects` file: every route is the single page (spec 9.4 routes). */
+export const REDIRECTS = "/assets/*  /assets/:splat  200\n/*  /index.html  200\n";

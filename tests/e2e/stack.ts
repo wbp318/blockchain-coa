@@ -23,7 +23,7 @@ import {
   pdf,
   signedIn,
 } from "../../apps/api/test/helpers.ts";
-import { securityHeaders } from "../../apps/verifier/build/headers.ts";
+import { securityHeaders } from "../../apps/verifier/tooling/headers.ts";
 import { startChain } from "../../apps/worker/test/chain.ts";
 
 const PORT = Number(process.env["E2E_PORT"] ?? 18800);

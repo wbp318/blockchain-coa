@@ -2,10 +2,14 @@
 // not in the chunk every visitor downloads; each is fetched only when needed. And pdf.js's
 // scripting sandbox, which would run a PDF's JavaScript, is never part of the build.
 import { createHash } from "node:crypto";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import { build, type Rollup } from "vite";
 import { expect, test } from "vitest";
+import { buildManifest } from "../tooling/manifest.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 // The BLS signature ciphersuite (spec 6.3): present wherever the BLS code is.
@@ -58,3 +62,22 @@ test("BLS and the PDF viewer are separate chunks, loaded only when needed", asyn
     expect(hash, file).toBe(sri(o?.type === "chunk" ? o.code : (o?.source ?? "")));
   }
 }, 60_000);
+
+test("the build is reproducible: two builds, one hash", async () => {
+  const hashes: string[] = [];
+  for (const n of [1, 2]) {
+    const outDir = mkdtempSync(join(tmpdir(), `vcoa-verifier-${n}-`));
+    await build({
+      root,
+      configFile: `${root}vite.config.ts`,
+      logLevel: "silent",
+      build: { outDir, emptyOutDir: true },
+    });
+    const m = buildManifest(outDir);
+    expect(Object.keys(m.files)).toContain("index.html");
+    expect(Object.keys(m.files)).not.toContain("verifier.json"); // the deployment's, not the build's
+    hashes.push(m.hash);
+  }
+  expect(hashes[0]).toMatch(/^[0-9a-f]{64}$/);
+  expect(hashes[1]).toBe(hashes[0]);
+}, 120_000);

@@ -182,6 +182,13 @@ const en = {
       "Or with the independent Python verifier, which shares no code with this one: python -m pyverify <bundle.json>",
       "Both read the blockchain directly and give the same verdicts as this page.",
     ],
+    buildTitle: "Is this page the published code?",
+    buildBody: [
+      "This page is built from open source, and the build is reproducible: the same source always gives the same files. Its build hash is below. Compare it with the hash published with the release; a match means this site serves exactly the published verifier.",
+      "To check it yourself: clone the repository, check out the release, then run pnpm install --frozen-lockfile and pnpm --filter @vcoa/verifier build. The build prints its hash, and dist/build.json lists every file's SHA-256.",
+    ],
+    buildHash: "Build hash of this page",
+    buildUnknown: "This site does not publish its build hash.",
   },
   notFoundPage: "There is no page here.",
 };
@@ -364,6 +371,13 @@ const es: Strings = {
       "O con el verificador independiente en Python, que no comparte código con este: python -m pyverify <bundle.json>",
       "Ambos leen la blockchain directamente y dan los mismos resultados que esta página.",
     ],
+    buildTitle: "¿Esta página es el código publicado?",
+    buildBody: [
+      "Esta página se compila a partir de código abierto, y la compilación es reproducible: el mismo código siempre da los mismos archivos. Su hash de compilación aparece abajo. Compárelo con el hash publicado con la versión; si coinciden, este sitio sirve exactamente el verificador publicado.",
+      "Para comprobarlo usted mismo: clone el repositorio, cambie a la versión publicada y ejecute pnpm install --frozen-lockfile y pnpm --filter @vcoa/verifier build. La compilación muestra su hash, y dist/build.json lista el SHA-256 de cada archivo.",
+    ],
+    buildHash: "Hash de compilación de esta página",
+    buildUnknown: "Este sitio no publica su hash de compilación.",
   },
   notFoundPage: "Aquí no hay ninguna página.",
 };

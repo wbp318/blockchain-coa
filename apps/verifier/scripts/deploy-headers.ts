@@ -2,8 +2,8 @@
 // build's script hashes. Run after `vite build`, with the deployment's configuration in place:
 //   node scripts/deploy-headers.ts [dist/verifier.json]
 import { readFileSync, writeFileSync } from "node:fs";
-import { headersFile, REDIRECTS } from "../build/headers.ts";
 import type { VerifierConfig } from "../src/config.ts";
+import { headersFile, REDIRECTS } from "../tooling/headers.ts";
 
 const dist = new URL("../dist/", import.meta.url);
 const configPath = process.argv[2] ?? new URL("verifier.json", dist);

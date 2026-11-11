@@ -48,3 +48,7 @@ deployments/31337.json
 
 # pnpm demo output
 demo-output/
+
+# Playwright output (tests/e2e)
+test-results/
+playwright-report/

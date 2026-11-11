@@ -108,12 +108,40 @@ export function About() {
 
 export function Independent() {
   const { t } = useT();
+  const [hash, setHash] = useState<string | null>();
+  useEffect(() => {
+    let live = true;
+    fetch("/build.json", { credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((m: { hash?: unknown } | null) => {
+        if (live)
+          setHash(typeof m?.hash === "string" && /^[0-9a-f]{64}$/.test(m.hash) ? m.hash : null);
+      })
+      .catch(() => live && setHash(null));
+    return () => {
+      live = false;
+    };
+  }, []);
   return (
     <>
       <h1>{t.independent.title}</h1>
       {t.independent.body.map((p) => (
         <p key={p}>{p}</p>
       ))}
+      <h2>{t.independent.buildTitle}</h2>
+      {t.independent.buildBody.map((p) => (
+        <p key={p}>{p}</p>
+      ))}
+      <p>
+        {t.independent.buildHash}:{" "}
+        {hash ? (
+          <code className="hash">{hash}</code>
+        ) : hash === null ? (
+          t.independent.buildUnknown
+        ) : (
+          "…"
+        )}
+      </p>
     </>
   );
 }

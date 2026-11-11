@@ -33,6 +33,12 @@ jobs:
       - run: pnpm test
       - run: pnpm run check:licenses
       - run: pnpm demo
+      # The verifier's build must be the same on every machine (plan P5.9).
+      - run: pnpm --filter @vcoa/verifier build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: verifier-build-windows
+          path: apps/verifier/dist/build.json
 
   linux:
     name: Linux
@@ -71,3 +77,25 @@ jobs:
       - run: pnpm test
       - run: pnpm run check:licenses
       - run: pnpm demo
+      - run: pnpm --filter @vcoa/verifier build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: verifier-build-linux
+          path: apps/verifier/dist/build.json
+
+  reproducible:
+    name: Reproducible verifier build
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+      - name: The same build hash on Windows and Linux
+        run: |
+          a=$(jq -r .hash verifier-build-windows/build.json)
+          b=$(jq -r .hash verifier-build-linux/build.json)
+          echo "Windows $a"
+          echo "Linux   $b"
+          if [ "$a" != "$b" ]; then
+            diff <(jq -S .files verifier-build-windows/build.json) <(jq -S .files verifier-build-linux/build.json) || true
+            exit 1
+          fi

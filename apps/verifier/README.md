@@ -61,7 +61,7 @@ its SHA-256 is the one on record.
 
 ## Security
 
-`build/sri.ts` adds Subresource Integrity at build time: integrity attributes on the entry script
+`tooling/sri.ts` adds Subresource Integrity at build time: integrity attributes on the entry script
 and stylesheet, and an import map whose `integrity` table covers every chunk, including those loaded
 later (browsers apply it to dynamic imports). The import map is the page's only inline script; its
 hash goes to `dist/csp-hashes.json`.
@@ -72,7 +72,7 @@ build`, with the deployment's `dist/verifier.json` in place, `pnpm headers` writ
 only to the site and the configured RPC endpoints, no framing; `Referrer-Policy: no-referrer`,
 `X-Robots-Tag: noindex`, `nosniff`, and more) and `dist/_redirects` (every route to the one page).
 Hosts that read neither file must serve the same headers (`securityHeaders()` in
-`build/headers.ts`) and must compress (gzip or brotli). `robots.txt` disallows everything.
+`tooling/headers.ts`) and must compress (gzip or brotli). `robots.txt` disallows everything.
 
 ## Budgets
 
@@ -92,4 +92,11 @@ off, the PDF viewer, Spanish, the uppercase QR route, and the budget. On every p
 request to any host other than the verification host and the RPC endpoint, on any CSP violation,
 and on any accessibility violation (axe-core, WCAG 2.2 AA).
 
-Still to come in phase 5: the reproducible build and its published hash (P5.9).
+## Reproducible build
+
+`pnpm --filter @vcoa/verifier build` writes `dist/build.json` (every file's SHA-256) and prints the
+build hash: the SHA-256 of the sorted `<sha256>  <path>` lines, as `sha256sum` prints them, leaving
+out what a deployment supplies (`verifier.json`, `_headers`, `_redirects`). The same source and
+lockfile give the same hash on any machine; a test builds twice and compares, and CI compares the
+Windows and Linux builds. The `/independent` page shows the hash of the build a site serves, so
+anyone can compare it with the published one; the hash is published with each release (plan P11).

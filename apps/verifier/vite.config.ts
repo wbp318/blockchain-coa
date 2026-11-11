@@ -1,6 +1,6 @@
 import { defineConfig } from "vitest/config";
 import { shared } from "../../vitest.shared.ts";
-import { sri } from "./build/sri.ts";
+import { sri } from "./tooling/sri.ts";
 
 // The source is written against React's API and types; the page ships Preact, which runs the same
 // code at a fraction of the size, so the verdict reaches a phone sooner (plan P5.8).
