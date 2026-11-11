@@ -178,7 +178,7 @@ Companion to [`SPEC.md`](./SPEC.md). The spec says what to build and why. This p
 - [x] **P6.7** Admin-transaction helper: for signer and metadata changes, show the transaction in plain words with its call data for the lab's own wallet, then confirm the result on-chain.
 - [x] **P6.8** Audit log viewer and export.
 - [x] **P6.9** Stamped mode (6.8) with the maintained pdf-lib fork. Refuse a locked PDF with a clear message.
-- [ ] **P6.10** End-to-end tests for every flow.
+- [x] **P6.10** End-to-end tests for every flow.
 
 **Done when:** starting from an empty organization, a new user can record an intake, publish a COA, and verify it, using only the console and the verifier. **Owner checkpoint 2.**
 
@@ -232,6 +232,12 @@ Notes:
   - A locked (encrypted) or digitally signed PDF is refused with `422` and a code (`pdf.locked`, `pdf.signed`), saying what to do instead; spec 9.1 now has that rule. The tests build both with the library itself and read the stamped text back with pdf.js to check the link is on the page.
   - In the console, stamped mode is a choice on the new-COA page (the default where a profile's QR mode is `stamped`) and for a replacement file. The browser test downloads a stamped COA and drops it into the verifier: authentic and current, since the stamped file is the one on record.
   - Not done: the corner position ignores page rotation and a crop box smaller than the media box; the lab's QA is asked to check the layout, as the spec says.
+- P6.10 (done 2026-11-12), and with it Phase 6:
+  - The done-when, in a browser: `specs/empty-org.spec.ts` starts from an organization as the operator leaves it (its issuer registered on-chain by the lab's admin, and an administrator account; no issuer document, the service's signer not authorized, no staff, no COAs). The administrator signs in and enrols an authenticator app, sets up the lab's public details and authorizes the signer (each from the admin's own wallet through the console's call panels), takes on the receiver, publisher, and approver roles, records an intake, publishes and approves a COA, and the verifier says it is authentic and current, by its link and by the file alone.
+  - The test stack now runs two labs: the full one with an example COA for each verdict, and the empty one on the ports 20 above (`lab.ts` `empty` option; it builds the apps once). A Playwright project, `empty`, runs against the empty lab's console.
+  - The remaining flows got tests: a reserved link (its QR code before the PDF exists, then the COA under that link) and an issued COA's outputs (QR artwork as PNG and SVG, the proof bundle, the print sheet). Every console flow now has a browser test, each page with accessibility and CSP checks.
+  - A new lab with no issuer document could not open the details form; it now can, starting empty.
+  - **Owner checkpoint 2:** the owner tries the console and verifier, e.g. with `pnpm present` (the console at http://localhost:8801 with the login on the presenter page), before Phase 7.
 
 ## Phase 7 — Batch history, complete (M)
 
@@ -381,8 +387,8 @@ Work that is not code and can run alongside the build.
 | 3 CLI and walking skeleton | Done; owner checkpoint 1 |
 | 4 Service | Done 2026-11-11; the two-worker test passes on CI's PostgreSQL |
 | 5 Public verifier | Done 2026-11-11 |
-| 6 Lab console | Next |
-| 7 Batch history | Not started |
+| 6 Lab console | Done 2026-11-12; owner checkpoint 2 pending |
+| 7 Batch history | Next, after owner checkpoint 2 |
 | 8 Test networks, Ethereum seal, policy demo | Not started |
 | 9 Evidence, agent, audit | Not started |
 | 10 Hardening | Not started |

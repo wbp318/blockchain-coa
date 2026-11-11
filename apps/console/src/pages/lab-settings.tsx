@@ -115,7 +115,11 @@ function IssuerDocument({
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<unknown>();
   const active = data?.active;
-  const doc = data?.prepared?.document ?? active?.document;
+  // A new lab has no document yet: the form starts empty.
+  const doc: Pick<IssuerDoc, "name" | "displayName" | "licenses" | "accreditations" | "contact"> =
+    data?.prepared?.document ??
+      active?.document ?? { name: "", licenses: [], accreditations: [], contact: { email: "" } };
+  const first = !active && !data?.prepared;
   const matches = active != null && data?.onChain?.metadataHash === active.metadataHash;
 
   const submit = (e: FormEvent<HTMLFormElement>) => {
@@ -158,8 +162,12 @@ function IssuerDocument({
         <h2 id="doc-title">The lab's public details</h2>
         <div className="actions">
           {!editing && (
-            <button type="button" className="secondary" onClick={() => setEditing(true)}>
-              Change the details
+            <button
+              type="button"
+              className={first ? "" : "secondary"}
+              onClick={() => setEditing(true)}
+            >
+              {first ? "Set up the lab's details" : "Change the details"}
             </button>
           )}
         </div>
@@ -205,7 +213,12 @@ function IssuerDocument({
           </dd>
         </dl>
       )}
-      {!active && !data?.prepared && <p className="muted">No issuer document yet.</p>}
+      {first && (
+        <p className="muted">
+          No issuer document yet. Readers' verifiers need it to show who issued a COA, so set it up
+          before publishing.
+        </p>
+      )}
       {data?.prepared && (
         <AdminTransaction
           title="Set the new details on the blockchain"
@@ -221,7 +234,7 @@ function IssuerDocument({
           waiting
         />
       )}
-      {editing && doc && (
+      {editing && (
         <form className="record-form panel" onSubmit={submit}>
           <h3>The lab's details</h3>
           <label htmlFor="doc-name">Legal name</label>

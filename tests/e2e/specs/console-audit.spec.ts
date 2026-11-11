@@ -20,15 +20,18 @@ test("an auditor reads, filters, and exports the audit log; exports are recorded
   // Only COA actions.
   await page.getByLabel("What").selectOption({ label: "COAs" });
   await page.getByRole("button", { name: "Show", exact: true }).click();
-  await expect(rows.first()).toContainText("coa.");
-  for (const text of await rows.allInnerTexts()) expect(text).toContain("coa.");
+  // The table shows the previous rows until the filtered page arrives: wait for every row.
+  const every = (words: string) => async () =>
+    (await rows.allInnerTexts()).every((text) => text.includes(words));
+  await expect.poll(every("coa.")).toBe(true);
 
   // Only one person's actions: the auditor's own.
   await page.getByLabel("What").selectOption({ label: "Signing in and out" });
   await page.getByRole("button", { name: "Show", exact: true }).click();
+  await expect.poll(every("auth.")).toBe(true);
   await rows.filter({ hasText: "You" }).first().getByRole("button", { name: "You" }).click();
   await expect(page.getByText(/^Only actions by user:/)).toBeVisible();
-  for (const text of await rows.allInnerTexts()) expect(text).toContain("You");
+  await expect.poll(every("You")).toBe(true);
 
   // Exports: a CSV, then JSON lines with every hash; each is recorded.
   const csv = page.waitForEvent("download");
