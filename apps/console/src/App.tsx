@@ -4,6 +4,7 @@ import { type Api, ApiError, createApi } from "./api.ts";
 import { CoaList, CoaPage, NewCoa } from "./pages/coas.tsx";
 import { DashboardPage } from "./pages/dashboard.tsx";
 import { IntakeDetail, IntakeList, NewIntake } from "./pages/intakes.tsx";
+import { SettingsPage } from "./pages/settings.tsx";
 import { ROLE_NAMES, sectionsFor } from "./roles.ts";
 import { type Route, sectionOf, useRoute } from "./router.ts";
 import { type Me, SignIn, StepUpProvider } from "./session.tsx";
@@ -123,6 +124,8 @@ function Content({ api, me, route }: { api: Api; me: Me; route: Route }) {
       return <CoaPage key={route.id} api={api} me={me} id={route.id} />;
     case "dashboard":
       return <DashboardPage api={api} me={me} />;
+    case "settings":
+      return <SettingsPage api={api} me={me} tab={route.tab} />;
     case "missing":
       return (
         <Page title="Page not found">
