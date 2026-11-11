@@ -1,6 +1,7 @@
 // The audit log (plan P4.4): hash-chained, append-only, and written by every state change.
 import {
   type AuditEntry,
+  alerts,
   appendAudit,
   auditLog,
   entryHash,
@@ -182,6 +183,29 @@ describe("every state change writes an audit entry", () => {
       const { id } = (await admin.post("/api/v1/api-keys", { name: "LIMS", scopes: ["read"] }))
         .json;
       return () => admin.del(`/api/v1/api-keys/${id}`);
+    },
+    "PATCH /api/v1/users/:id": async (env) => {
+      const admin = await signedIn(env, "admin-roles@lab.example", ["admin"]);
+      const other = await signedIn(env, "roles-target@lab.example", ["receiver"]);
+      const id = (await other.get("/api/v1/auth/me")).json.userId as string;
+      return () => admin.patch(`/api/v1/users/${id}`, { roles: ["auditor"] });
+    },
+    "POST /api/v1/alerts/:id/acknowledge": async (env) => {
+      const admin = await signedIn(env, "admin-alerts@lab.example", ["admin"]);
+      const [row] = await env.db.withOrg(env.orgId, (tx) =>
+        tx
+          .insert(alerts)
+          .values({
+            orgId: env.orgId,
+            kind: "fee-cap",
+            severity: "warning",
+            message: "test",
+            data: {},
+            createdAt: env.clock.now(),
+          })
+          .returning({ id: alerts.id }),
+      );
+      return () => admin.post(`/api/v1/alerts/${row?.id}/acknowledge`);
     },
     "POST /api/v1/intakes": async (env) => {
       const rx = await signedIn(env, "rx-create@lab.example", ["receiver"]);

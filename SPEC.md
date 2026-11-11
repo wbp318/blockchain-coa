@@ -1177,6 +1177,7 @@ PostgreSQL. Every table has `org_id`, and row-level security enforces it in addi
 | `idempotency_keys` | Key, request hash, response |
 | `alerts` | Kind, severity, message, data, time, acknowledgement. A standing condition (a low balance) is one row, not one a minute. |
 | `chain_cursors` | How far the worker has read each organization's registry events on each chain |
+| `signer_balances` | The signer's balance per chain as the worker last read it, last week's spend, and when: the console's dashboard shows it, since only the worker reads the chain with the signer's address |
 
 **Audit log.** Append-only, enforced by revoking update and delete on the table. Each entry's hash is `SHA-256(JCS({ seq, at, actor, action, subject, data, prevHash }))`. It records every sign-in, every create, edit, submit, approve, supersede, revoke, export, settings change, and key use, with who and when. The hourly checkpoint (9.3) makes it tamper-evident to an outside party, not only to the lab.
 

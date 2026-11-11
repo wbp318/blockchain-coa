@@ -321,6 +321,20 @@ export const alerts = pgTable("alerts", {
   acknowledgedBy: text("acknowledged_by"),
 });
 
+/** The signer's balance as the worker last saw it (migration 0007). */
+export const signerBalances = pgTable(
+  "signer_balances",
+  {
+    orgId: uuid("org_id").notNull(),
+    chainId: integer("chain_id").notNull(),
+    address: text("address").notNull(),
+    balanceWei: numeric("balance_wei").notNull(),
+    weekSpendWei: numeric("week_spend_wei").notNull(),
+    checkedAt: ts("checked_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.chainId] })],
+);
+
 export const chainCursors = pgTable(
   "chain_cursors",
   {

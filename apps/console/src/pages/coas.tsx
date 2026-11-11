@@ -73,7 +73,11 @@ const STATES = [
 // ---------------------------------------------------------------- list
 
 export function CoaList({ api, me }: { api: Api; me: Me }) {
-  const [filters, setFilters] = useState({ q: "", state: "" });
+  // The dashboard links here with ?state=, e.g. the COAs waiting for approval.
+  const [filters, setFilters] = useState(() => ({
+    q: "",
+    state: new URLSearchParams(location.search).get("state") ?? "",
+  }));
   const [more, setMore] = useState<{ items: CoaRow[]; next?: string }>({ items: [] });
   const query = (cursor?: string) => {
     const p = new URLSearchParams();

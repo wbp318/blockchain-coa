@@ -1,0 +1,307 @@
+// The dashboard (spec 9.1): what is waiting on the user's roles, records on their way to the
+// blockchain, the signer's gas, open alerts, and recent activity.
+import { useState } from "react";
+import type { Api } from "../api.ts";
+import { when } from "../labels.ts";
+import { can } from "../roles.ts";
+import type { Me } from "../session.tsx";
+import { ErrorNote, Link, Page, useLoad } from "../ui.tsx";
+
+interface Dashboard {
+  chainOps: Record<string, number>;
+  intakes: Record<string, number>;
+  coas: Record<string, number>;
+  signers: {
+    chainId: number;
+    address: string;
+    balanceWei: string;
+    weekSpendWei: string;
+    daysLeft: number | null;
+    checkedAt: string;
+  }[];
+  alerts: { open: number; critical: number };
+  recent: {
+    seq: number;
+    at: string;
+    actor: string;
+    actorName: string | null;
+    action: string;
+    subject: string | null;
+  }[];
+}
+
+interface Alert {
+  id: number;
+  kind: string;
+  severity: "info" | "warning" | "critical";
+  message: string;
+  createdAt: string;
+  acknowledgedAt: string | null;
+}
+
+const CHAINS: Record<number, string> = {
+  1: "Ethereum",
+  11155111: "Ethereum Sepolia (test)",
+  8453: "Base",
+  84532: "Base Sepolia (test)",
+  31337: "Local test chain",
+};
+
+/** An amount of wei in ether, to four decimals. */
+export function ether(wei: string): string {
+  const w = BigInt(wei.split(".")[0] as string);
+  const tenThousandths = (w + 50_000_000_000_000n) / 100_000_000_000_000n;
+  const whole = tenThousandths / 10_000n;
+  const frac = (tenThousandths % 10_000n).toString().padStart(4, "0");
+  return `${whole}.${frac} ETH`;
+}
+
+/** What happened, in words; an action without words shows as its code. */
+export const ACTIONS: Record<string, string> = {
+  "auth.login": "signed in",
+  "auth.login.failed": "failed to sign in",
+  "auth.logout": "signed out",
+  "auth.second-factor": "confirmed a code",
+  "auth.second-factor.failed": "entered a wrong code",
+  "auth.totp.enrol": "set up an authenticator app",
+  "user.create": "added a user",
+  "api-key.create": "created an API key",
+  "api-key.revoke": "revoked an API key",
+  "intake.create": "recorded an intake",
+  "intake.revoke": "withdrew an intake",
+  "coa.reserve": "reserved a COA link",
+  "coa.create": "started a COA",
+  "coa.update": "edited a COA",
+  "coa.submit": "submitted a COA for approval",
+  "coa.approve": "approved a COA",
+  "coa.supersede": "started a correction",
+  "coa.revoke": "withdrew a COA",
+  "coa.unpublish": "unpublished a COA",
+  "chain.send": "sent records to the blockchain",
+  "alert.acknowledge": "acknowledged an alert",
+  "settings.issuer-metadata.prepare": "prepared the issuer document",
+  "settings.issuer-metadata.activate": "activated the issuer document",
+};
+
+function who(e: Dashboard["recent"][number], me: Me): string {
+  if (e.actor === `user:${me.userId}`) return "You";
+  if (e.actorName) return e.actorName;
+  if (e.actor === "worker") return "The anchor worker";
+  if (e.actor === "operator") return "The service operator";
+  if (e.actor.startsWith("apikey:")) return "An API key";
+  if (e.actor === "anonymous") return "Someone";
+  return e.actor;
+}
+
+function Subject({ subject }: { subject: string | null }) {
+  const m = /^(coa|intake):([0-9A-Z]{26})$/.exec(subject ?? "");
+  if (!m) return null;
+  return (
+    <>
+      {" "}
+      <Link href={`/${m[1]}s/${m[2]}`}>{m[1] === "coa" ? "the COA" : "the intake"}</Link>
+    </>
+  );
+}
+
+function Tile({
+  label,
+  value,
+  tone = "plain",
+  href,
+}: {
+  label: string;
+  value: number;
+  tone?: "plain" | "ok" | "warn" | "bad" | "progress";
+  href?: string;
+}) {
+  const body = (
+    <>
+      <span className="tile-value">{value}</span>
+      <span className="tile-label">{label}</span>
+    </>
+  );
+  return (
+    <li className={`tile tone-${value > 0 ? tone : "plain"}`}>
+      {href ? <Link href={href}>{body}</Link> : body}
+    </li>
+  );
+}
+
+export function DashboardPage({ api, me }: { api: Api; me: Me }) {
+  const dash = useLoad(() => api.get<Dashboard>("/api/v1/dashboard"), []);
+  const alerts = useLoad(() => api.get<{ items: Alert[] }>("/api/v1/alerts"), []);
+  const [error, setError] = useState<unknown>();
+  const d = dash.data;
+  const n = (o: Record<string, number> | undefined, ...keys: string[]) =>
+    keys.reduce((s, k) => s + (o?.[k] ?? 0), 0);
+
+  const acknowledge = async (id: number) => {
+    setError(undefined);
+    try {
+      await api.post(`/api/v1/alerts/${id}/acknowledge`);
+      alerts.reload();
+      dash.reload();
+    } catch (e) {
+      setError(e);
+    }
+  };
+
+  return (
+    <Page
+      title="Dashboard"
+      actions={
+        <>
+          {can(me.roles, "intake:write") && (
+            <Link className="button" href="/intakes/new">
+              Record an intake
+            </Link>
+          )}
+          {can(me.roles, "coa:write") && (
+            <Link className="button" href="/coas/new">
+              New COA
+            </Link>
+          )}
+        </>
+      }
+    >
+      <p className="lead">{me.org.name}</p>
+      <ErrorNote error={dash.error ?? error} />
+      {d && (
+        <>
+          {(can(me.roles, "coa:publish") || can(me.roles, "coa:write")) && (
+            <section aria-labelledby="work">
+              <h2 id="work">Waiting on the lab</h2>
+              <ul className="tiles">
+                {can(me.roles, "coa:publish") && (
+                  <Tile
+                    label="COAs waiting for approval"
+                    value={n(d.coas, "submitted")}
+                    tone="warn"
+                    href="/coas?state=submitted"
+                  />
+                )}
+                {can(me.roles, "coa:write") && (
+                  <Tile label="COA drafts" value={n(d.coas, "draft")} href="/coas?state=draft" />
+                )}
+              </ul>
+            </section>
+          )}
+          <section aria-labelledby="chain">
+            <h2 id="chain">On the blockchain</h2>
+            <ul className="tiles">
+              <Tile
+                label="Being recorded"
+                value={n(d.chainOps, "queued", "submitted")}
+                tone="progress"
+              />
+              <Tile label="Recorded, not yet final" value={n(d.chainOps, "confirmed")} tone="ok" />
+              <Tile label="Final" value={n(d.chainOps, "finalized")} tone="ok" />
+              <Tile label="Failed to record" value={n(d.chainOps, "failed")} tone="bad" />
+            </ul>
+          </section>
+
+          <section aria-labelledby="gas">
+            <h2 id="gas">Gas for recording</h2>
+            {d.signers.length === 0 ? (
+              <p className="muted">The anchor worker has not checked the signer's balance yet.</p>
+            ) : (
+              <table className="list compact">
+                <thead>
+                  <tr>
+                    <th scope="col">Chain</th>
+                    <th scope="col">Signer</th>
+                    <th scope="col">Balance</th>
+                    <th scope="col">Lasts</th>
+                    <th scope="col">Checked</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {d.signers.map((s) => (
+                    <tr key={s.chainId}>
+                      <td>{CHAINS[s.chainId] ?? `Chain ${s.chainId}`}</td>
+                      <td>
+                        <code className="hash" title={s.address}>
+                          {s.address.slice(0, 8)}…{s.address.slice(-6)}
+                        </code>
+                      </td>
+                      <td>{ether(s.balanceWei)}</td>
+                      <td>
+                        {s.daysLeft === null ? (
+                          <span className="muted">no spend in the last week to go by</span>
+                        ) : (
+                          <span
+                            className={`badge tone-${s.daysLeft < 3 ? "bad" : s.daysLeft < 14 ? "warn" : "ok"}`}
+                          >
+                            about {s.daysLeft} days
+                          </span>
+                        )}
+                      </td>
+                      <td>{when(s.checkedAt)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </section>
+        </>
+      )}
+
+      <section aria-labelledby="alerts">
+        <h2 id="alerts">Alerts</h2>
+        <ErrorNote error={alerts.error} />
+        {alerts.data && alerts.data.items.length === 0 ? (
+          <p className="muted">No open alerts.</p>
+        ) : (
+          <ul className="alerts">
+            {(alerts.data?.items ?? []).map((a) => (
+              <li key={a.id} className={`alert sev-${a.severity}`}>
+                <span
+                  className={`badge tone-${a.severity === "critical" ? "bad" : a.severity === "warning" ? "warn" : "plain"}`}
+                >
+                  {a.severity === "critical"
+                    ? "Critical"
+                    : a.severity === "warning"
+                      ? "Warning"
+                      : "Note"}
+                </span>{" "}
+                {a.message} <span className="muted">· {when(a.createdAt)}</span>
+                {can(me.roles, "admin") && (
+                  <button
+                    type="button"
+                    className="secondary small"
+                    onClick={() => acknowledge(a.id)}
+                    aria-label={`Acknowledge: ${a.message}`}
+                  >
+                    Acknowledge
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {d && (
+        <section aria-labelledby="recent">
+          <h2 id="recent">Recent activity</h2>
+          <ul className="activity">
+            {d.recent.map((e) => (
+              <li key={e.seq} className="event">
+                <span className="muted">{when(e.at)}</span> {who(e, me)}{" "}
+                {ACTIONS[e.action] ?? e.action}
+                <Subject subject={e.subject} />
+              </li>
+            ))}
+          </ul>
+          {can(me.roles, "read") &&
+            (me.roles.includes("auditor") || me.roles.includes("admin")) && (
+              <p>
+                <Link href="/audit">The whole audit log</Link>
+              </p>
+            )}
+        </section>
+      )}
+    </Page>
+  );
+}

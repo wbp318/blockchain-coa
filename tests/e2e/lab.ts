@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import { serve } from "@hono/node-server";
 import { LocalKeySigner, signerAccount } from "@vcoa/chain";
-import { coas } from "@vcoa/db";
+import { alerts, coas } from "@vcoa/db";
 import { AnchorWorker } from "@vcoa/worker";
 import { eq, sql } from "drizzle-orm";
 import { createWalletClient, type Hex, http } from "viem";
@@ -473,6 +473,21 @@ export async function startLab(o: LabOptions): Promise<Lab> {
         env.clock.now(),
       );
       return Response.json(u);
+    }
+    // An alert, as the worker would raise one.
+    if (path === "/__e2e/alert" && req.method === "POST") {
+      const message = url.searchParams.get("message") ?? "Test alert";
+      await env.db.withOrg(env.orgId, (tx) =>
+        tx.insert(alerts).values({
+          orgId: env.orgId,
+          kind: "test",
+          severity: url.searchParams.get("severity") ?? "warning",
+          message,
+          data: {},
+          createdAt: env.clock.now(),
+        }),
+      );
+      return Response.json({ ok: true });
     }
     // A new COA, approved and recorded, for a test to change without touching the examples.
     if (path === "/__e2e/coa" && req.method === "POST") {

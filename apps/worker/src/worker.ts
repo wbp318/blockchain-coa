@@ -20,6 +20,7 @@ import {
   organizations,
   type RecordPayload,
   type RevokePayload,
+  signerBalances,
   type Tx,
 } from "@vcoa/db";
 import { and, asc, eq, gte, inArray, lte, sql } from "drizzle-orm";
@@ -926,8 +927,21 @@ export class AnchorWorker {
         ),
     );
     const week = BigInt((spent?.wei ?? "0").split(".")[0] as string);
-    if (week === 0n) return;
     const balance = await port.balance(signer.address);
+    // Kept for the console's dashboard (spec 9.1), which has no chain access of its own.
+    const seen = {
+      address: signer.address,
+      balanceWei: balance.toString(),
+      weekSpendWei: week.toString(),
+      checkedAt: now,
+    };
+    await this.#db.withOrg(org.id, (tx) =>
+      tx
+        .insert(signerBalances)
+        .values({ orgId: org.id, chainId: port.chainId, ...seen })
+        .onConflictDoUpdate({ target: [signerBalances.orgId, signerBalances.chainId], set: seen }),
+    );
+    if (week === 0n) return;
     const days = Number((balance * 7n * 100n) / week) / 100;
     if (days >= this.#cfg.balanceDays) return;
     await this.#db.withOrg(org.id, (tx) =>

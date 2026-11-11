@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { type Api, ApiError, createApi } from "./api.ts";
 import { CoaList, CoaPage, NewCoa } from "./pages/coas.tsx";
+import { DashboardPage } from "./pages/dashboard.tsx";
 import { IntakeDetail, IntakeList, NewIntake } from "./pages/intakes.tsx";
 import { ROLE_NAMES, sectionsFor } from "./roles.ts";
 import { type Route, sectionOf, useRoute } from "./router.ts";
@@ -121,13 +122,7 @@ function Content({ api, me, route }: { api: Api; me: Me; route: Route }) {
     case "coa":
       return <CoaPage key={route.id} api={api} me={me} id={route.id} />;
     case "dashboard":
-      return (
-        <Page title="Dashboard">
-          <p>
-            Signed in to <strong>{me.org.name}</strong> as {me.email}.
-          </p>
-        </Page>
-      );
+      return <DashboardPage api={api} me={me} />;
     case "missing":
       return (
         <Page title="Page not found">

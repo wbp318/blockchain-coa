@@ -173,7 +173,7 @@ Companion to [`SPEC.md`](./SPEC.md). The spec says what to build and why. This p
 - [x] **P6.2** Intakes: profile-driven form, list, detail, revoke.
 - [x] **P6.3** COAs: reserve; upload with in-browser hashing; intake picker; panels and status; summary values; analyte import from CSV or JSON; profile validation; preview built from the verifier's own components; submit; approve with step-up; QR artwork and print sheet; bundle download.
 - [x] **P6.4** Supersede and revoke, with reason and authorization as the profile requires.
-- [ ] **P6.5** Dashboard and alerts.
+- [x] **P6.5** Dashboard and alerts.
 - [ ] **P6.6** Settings: lab profile and the issuer metadata generated from it; users and roles; API keys; jurisdiction profile; branding; retention.
 - [ ] **P6.7** Admin-transaction helper: for signer and metadata changes, show the transaction in plain words with its call data for the lab's own wallet, then confirm the result on-chain.
 - [ ] **P6.8** Audit log viewer and export.
@@ -206,6 +206,11 @@ Notes:
   - Withdrawal takes a reason code and an explanation. Both go through the step-up dialog. A correction already started is opened rather than started twice.
   - `specs/console-corrections.spec.ts` checks the verifier afterwards: the old COA "Authentic, but replaced" with a link to the correction, which is current; a withdrawn COA "Withdrawn by the lab". A browser test cannot reach the authorization fields, since neither built-in profile requires authorization; the API's tests cover that rule.
   - A lab test control (`/__e2e/coa`) issues and records a fresh COA, so these tests never change the examples the verifier's tests rely on.
+- P6.5 (done 2026-11-11):
+  - `GET /api/v1/dashboard`: chain operations, intakes, and COAs by state; the signer's balance per chain with the days it lasts at last week's spend; open alerts by severity; the last ten audit entries, people named by email.
+  - The API has no chain access, so the worker keeps each balance check in a new table, `signer_balances` (migration 0007, spec 9.7), and the dashboard shows it with the time it was read. The worker now reads the balance at every check, not only once there has been spend.
+  - `GET /api/v1/alerts` (open ones, or all) and `POST /api/v1/alerts/:id/acknowledge` (administrators; audited; once).
+  - The console's dashboard: work waiting on the user's roles, linked to the filtered list; records on their way to the chain; gas; alerts with acknowledgement; recent activity in words.
 
 ## Phase 7 — Batch history, complete (M)
 

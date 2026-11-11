@@ -17,6 +17,7 @@ import {
   intakes,
   openDatabase,
   type RecordPayload,
+  signerBalances,
 } from "@vcoa/db";
 import { asc, eq } from "drizzle-orm";
 import { parseTransaction } from "viem";
@@ -435,6 +436,26 @@ describe("revocation, balance, foreign events, isolation", () => {
     ]);
     expect(r.records[0]?.effective).toBe(3);
     expect((await s.onChain(h))?.effective).toBe(3);
+  });
+
+  test("each balance check is kept for the dashboard: balance, last week's spend, when", async () => {
+    const s = await setup();
+    const kept = () => s.db.withOrg(s.orgId, (tx) => tx.select().from(signerBalances));
+    await s.w.tick(); // nothing sent yet: the balance is still worth showing
+    let rows = await kept();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ chainId: chain.chainId, address: s.signer.address });
+    expect(BigInt(rows[0]?.balanceWei ?? "0")).toBeGreaterThan(0n);
+    expect(rows[0]?.weekSpendWei).toBe("0");
+
+    await s.intake();
+    s.clock.advance(5);
+    await s.w.tick(); // sends
+    await s.w.tick(); // mined: now it counts as spend
+    rows = await kept();
+    expect(rows).toHaveLength(1); // one row per chain, replaced each time
+    expect(BigInt(rows[0]?.weekSpendWei ?? "0")).toBeGreaterThan(0n);
+    expect(rows[0]?.checkedAt.getTime()).toBe(s.clock.t);
   });
 
   test("a low balance raises one alert a day", async () => {

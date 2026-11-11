@@ -20,6 +20,7 @@ The console talks only to the API (`apps/api`), on the same origin: the API's se
 | `src/pages/coas.tsx` | COAs: list with search; a new COA from its intake (or none) and its PDF, hashed in the browser; reserving the link and QR code first when the profile expects the COA to carry it |
 | `src/pages/coa-editor.tsx` | The draft editor: report, signatories, sample, lab, parties, results (summary values, panels, analytes typed or imported); the API's findings beside each field; preview; submit; approve |
 | `src/pages/coa-issued.tsx` | An approved COA: link, QR artwork (PNG and SVG), a print sheet, the PDF, the proof bundle, and the record as readers see it |
+| `src/pages/dashboard.tsx` | The dashboard: work waiting on the user's roles, records on their way to the chain, the signer's gas, alerts (acknowledged by an administrator), recent activity |
 | `src/coa-draft.ts` | Drafts by path, a new draft from its intake and the lab's issuer document, and the analyte import from CSV or JSON |
 | `tooling/headers.ts` | The response headers the console's files are served with (CSP and the rest) |
 
