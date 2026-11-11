@@ -244,7 +244,7 @@ Notes:
 The pieces exist from phases 1 and 4. This phase finishes the behaviour and the edge cases.
 
 - [x] **P7.1** VRF key management: generation tool, secret-store interface, encrypted backup export, `vrfKeys` in issuer metadata.
-- [ ] **P7.2** Rotation: `retired` and `lost`. Bundles carry a proof for every key not lost; the verifier takes the union; the `lost` warning from 6.3.
+- [x] **P7.2** Rotation: `retired` and `lost`. Bundles carry a proof for every key not lost; the verifier takes the union; the `lost` warning from 6.3.
 - [ ] **P7.3** Records with no tracking key: console and verifier wording.
 - [ ] **P7.4** Tests for threats T6 and T15: two samples of one batch always share a reference; a tag number alone yields nothing; a COA holder can list the batch from the chain; the counts match.
 - [ ] **P7.5** The timeline: purpose labels, revoked intakes, superseded COAs, and void records shown and marked with the date their key was invalidated. A missing or invalid batch proof shows as a warning in place of the timeline.
@@ -258,6 +258,11 @@ Notes:
   - Encrypted backups, written into spec 10.2 in this task (the spec was silent): the `vrf-key-backup` document, scrypt and AES-256-GCM with every member bound in. An administrator downloads one from the console's settings with a fresh second factor; the operator has `vrf-key:backup` and `vrf-key:restore`. Restoring checks the issuer and the public key and refuses a key declared lost. Both are audited.
   - The generation tool is `vrf-key:create`. `vrfKeys` in the issuer metadata was already built from the keys table (P6.7); P7.2 changes how statuses map during a rotation.
   - Tests: the store (altered, swapped, wrong master key), the backup format (relabelled, wrong or short passphrase), the console route (step-up, roles, audit), and a restore after the store loses a secret; a browser test downloads a backup.
+- P7.2 (done 2026-11-11):
+  - Rotation and loss, written into spec 10.2 in this task. A new key waits as `pending` (migration 0009, which also allows at most one active and one waiting key per organization) while the old one keeps signing; the issuer document prepared with it lists it active and the old one retired, and when that document becomes active (the worker sees its hash on-chain, or an admin activates it) the statuses take effect (`applyPublishedKeyStatuses` in `@vcoa/db`). Declaring a key lost takes effect at once, with a waiting or new key taking over if it was in use, and needs the key's id typed again.
+  - The console: replace the key in use, declare a key lost, and each key's status beside what readers see. The CLI: `vrf-key:rotate` and `vrf-key:lost`. Building the issuer document moved to `apps/api/src/issuer-document.ts`, shared by settings, key changes, and the CLI.
+  - Bundles already carried a proof under every key not lost (P4.5) and core already took the union and warned about a lost key (P1); the verifier's batch history now says in words when a key is lost. The verifier's timeline changes for P7.3 and P7.5 (the wording for no tracking ID; purpose labels, counts of replaced, withdrawn, and void records, and the date a void record's key was invalidated, from core's new `HistoryEntry.voidFrom`) came in the same commit, with their page tests; those tasks finish the rest.
+  - Tests: rotation and loss through the API (which key makes each reference, which proofs a bundle carries), activation by the worker on a real chain, and a browser test that rotates the key from the console and the admin's wallet, after which an earlier COA's bundle proves its batch under both keys and the verifier shows its history.
 
 ## Phase 8 — Public test networks, Ethereum seal, and policy demo (L)
 

@@ -42,6 +42,12 @@ bound in, so a backup cannot be relabelled. If the store ever loses a secret, pu
 `vrf-key:restore --org demo-lab --in k1-backup.json` (same passphrase variable): it checks that the
 backup is this issuer's and gives the key's published public key. Both are in the audit log.
 
+Replacing the key in use (`vrf-key:rotate`, or the console) makes a new key that waits while the
+old one keeps signing, and prepares the issuer document that lists it; it takes over once the issuer
+admin has set that document on-chain. Declaring a key lost (`vrf-key:lost --key-id <id>`) is only
+for a key neither the store nor a backup has: it takes effect at once, with a replacement if it was
+in use. Both print the call the admin sends (spec 10.2).
+
 ## Signing in
 
 1. `POST /api/v1/auth/login` with `{organization, email, password}` sets an HttpOnly session cookie and

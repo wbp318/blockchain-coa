@@ -3,7 +3,7 @@
 // hash change, resend, balance watch, and alerts on registry events the service did not send.
 import { randomBytes } from "node:crypto";
 import { LocalKeySigner, type Signer } from "@vcoa/chain";
-import { recordHash as canonicalHash, generateId26, ZERO_HASH } from "@vcoa/core";
+import { recordHash as canonicalHash, generateId26, generateVrfKey, ZERO_HASH } from "@vcoa/core";
 import {
   alerts,
   auditLog,
@@ -19,6 +19,7 @@ import {
   organizations,
   type RecordPayload,
   signerBalances,
+  vrfKeys,
 } from "@vcoa/db";
 import { asc, eq } from "drizzle-orm";
 import { parseTransaction } from "viem";
@@ -540,6 +541,50 @@ describe("revocation, balance, foreign events, isolation", () => {
       action: "settings.issuer-metadata.activate",
       data: { metadataHash: hash },
     });
+  });
+
+  test("a VRF key waiting for the issuer document becomes active when the chain has it", async () => {
+    const s = await setup();
+    const key = (keyId: string, status: string) => ({
+      orgId: s.orgId,
+      keyId,
+      publicKey: generateVrfKey().publicKey,
+      secretRef: `memory:${keyId}`,
+      status,
+      validFrom: new Date("2026-11-11T00:00:00Z"),
+    });
+    await s.db.asSystem((tx) =>
+      tx.insert(vrfKeys).values([key("k1", "active"), key("k2", "pending")]),
+    );
+    // The document a rotation prepares (spec 10.2): the new key active, the old one retired.
+    const doc = {
+      type: "issuer",
+      v: 1,
+      name: "Lab",
+      vrfKeys: [
+        { id: "k1", status: "retired" },
+        { id: "k2", status: "active" },
+      ],
+      updatedAt: "2026-11-11T00:00:00Z",
+    };
+    await s.db.asSystem((tx) =>
+      tx
+        .update(organizations)
+        .set({ settings: { issuerMetadataPrepared: doc } })
+        .where(eq(organizations.id, s.orgId)),
+    );
+    const statuses = async () =>
+      Object.fromEntries(
+        (
+          await s.db.asSystem((tx) => tx.select().from(vrfKeys).where(eq(vrfKeys.orgId, s.orgId)))
+        ).map((k) => [k.keyId, k.status]),
+      );
+    // Not before the chain has it.
+    await s.w.tick();
+    expect(await statuses()).toEqual({ k1: "active", k2: "pending" });
+    await s.admin.setIssuerMetadata(s.issuerId, canonicalHash(doc), "https://lab.example/x.json");
+    await s.w.tick();
+    expect(await statuses()).toEqual({ k1: "retired", k2: "active" });
   });
 
   test("the service's own signer, as the chain has it, is kept for the console", async () => {

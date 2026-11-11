@@ -1,44 +1,23 @@
 // Settings (spec 9.1): the issuer metadata document (6.5). The admin gives the lab's details; the
-// service builds the document around them (domain, verification base URL, VRF keys, disclosure,
-// time) and returns it with its hash and the setIssuerMetadata call, which the issuer admin sends
-// from their own wallet, since the service never holds that key. When the worker sees that hash
-// on-chain it makes the prepared document the active one, which is served and put in bundles from
-// then on (9.3); an admin may also activate it by hand. The worker alerts if the hash on-chain
-// differs from the active document. The service's signer is shown here too, with the setSigner
-// call the admin sends to authorize it (plan P6.7).
+// service builds the document around them (issuer-document.ts) and returns it with its hash and
+// the setIssuerMetadata call, which the issuer admin sends from their own wallet, since the
+// service never holds that key. When the worker sees that hash on-chain it makes the prepared
+// document the active one, which is served and put in bundles from then on (9.3), and its VRF
+// key statuses take effect (10.2); an admin may also activate it by hand. The worker alerts if
+// the hash on-chain differs from the active document. The service's signer is shown here too,
+// with the setSigner call the admin sends to authorize it (plan P6.7).
 import { prepareSetIssuerMetadata, prepareSetSigner } from "@vcoa/chain";
-import {
-  type IssuerMetadata,
-  IssuerMetadataSchema,
-  recordHash,
-  timestampFromSeconds,
-  validateDocument,
-} from "@vcoa/core";
-import { organizations, signerBalances, vrfKeys } from "@vcoa/db";
-import { asc, eq, sql } from "drizzle-orm";
-import { z } from "zod";
+import { recordHash } from "@vcoa/core";
+import { applyPublishedKeyStatuses, organizations, signerBalances } from "@vcoa/db";
+import { eq, sql } from "drizzle-orm";
 import type { Ctx } from "../app.ts";
 import { actorOf } from "../auth/principal.ts";
 import { Problem } from "../http.ts";
+import { LabDetails, metadataURIOf, prepareIssuerDocument } from "../issuer-document.ts";
 import { orgContext } from "../org.ts";
-
-const iso = (d: Date) => timestampFromSeconds(Math.floor(d.getTime() / 1000));
-
-/** What the admin gives; everything else in the document is the service's. */
-const LabDetails = z.strictObject({
-  name: z.string().min(1),
-  displayName: z.string().min(1).optional(),
-  licenses: z.array(z.unknown()),
-  accreditations: z.array(z.unknown()),
-  /** Default: the organization's own registry (what the console sends). */
-  registries: z.array(z.unknown()).min(1).optional(),
-  contact: z.unknown(),
-});
 
 const summary = (doc: unknown) =>
   doc === undefined ? null : { metadataHash: recordHash(doc), document: doc };
-
-const metadataURIOf = (verifyBaseUrl: string) => `${verifyBaseUrl}/.well-known/coa-issuer.json`;
 
 export function settingsRoutes(ctx: Ctx): void {
   const { app, registry, db, now } = ctx;
@@ -99,92 +78,7 @@ export function settingsRoutes(ctx: Ctx): void {
       const at = now();
       const result = await ctx.mutate(
         p.orgId,
-        async (tx, audit) => {
-          const org = await orgContext(tx, p.orgId);
-          const keys = await tx
-            .select()
-            .from(vrfKeys)
-            .where(eq(vrfKeys.orgId, p.orgId))
-            .orderBy(asc(vrfKeys.validFrom), asc(vrfKeys.keyId));
-          const doc = {
-            type: "issuer",
-            v: 1,
-            name: body.name,
-            ...(body.displayName === undefined ? {} : { displayName: body.displayName }),
-            domain: org.domain,
-            verifyBaseUrl: org.verifyBaseUrl,
-            licenses: body.licenses,
-            accreditations: body.accreditations,
-            registries: body.registries ?? [
-              {
-                chainId: org.issuer.chainId,
-                address: org.issuer.registry,
-                issuerId: org.issuer.issuerId,
-                role: "records",
-                fromBlock: 0,
-              },
-            ],
-            vrfKeys: keys.map((k) => ({
-              id: k.keyId,
-              alg: "bls12381-basic-v1",
-              publicKey: k.publicKey,
-              status: k.status,
-              validFrom: iso(k.validFrom),
-              ...(k.lostAt === null ? {} : { lostAt: iso(k.lostAt) }),
-            })),
-            disclosure: { batchHistory: "count-status" },
-            contact: body.contact,
-            updatedAt: iso(at),
-          };
-          const checked = validateDocument(IssuerMetadataSchema, doc);
-          if (!checked.ok) {
-            throw new Problem(400, "Bad request", "the document would be invalid", {
-              issues: checked.issues,
-            });
-          }
-          const own = (checked.value as IssuerMetadata).registries.some(
-            (r) =>
-              r.role === "records" &&
-              r.chainId === org.issuer.chainId &&
-              r.address === org.issuer.registry &&
-              r.issuerId === org.issuer.issuerId,
-          );
-          if (!own) {
-            throw new Problem(
-              400,
-              "Bad request",
-              "registries must list this organization's registry",
-              {
-                expected: { ...org.issuer, role: "records" },
-              },
-            );
-          }
-          const metadataHash = recordHash(doc);
-          const metadataURI = metadataURIOf(org.verifyBaseUrl);
-          await tx
-            .update(organizations)
-            .set({
-              settings: sql`${organizations.settings} || jsonb_build_object('issuerMetadataPrepared', ${JSON.stringify(doc)}::jsonb)`,
-            })
-            .where(eq(organizations.id, p.orgId));
-          await audit({
-            action: "settings.issuer-metadata.prepare",
-            subject: `org:${p.orgId}`,
-            data: { metadataHash },
-          });
-          return {
-            document: doc,
-            metadataHash,
-            metadataURI,
-            transaction: prepareSetIssuerMetadata({
-              chainId: org.issuer.chainId,
-              registry: org.issuer.registry,
-              issuerId: org.issuer.issuerId,
-              metadataHash,
-              metadataURI,
-            }),
-          };
-        },
+        (tx, audit) => prepareIssuerDocument(tx, p.orgId, body, at, audit),
         actorOf(p),
       );
       return c.json(result);
@@ -219,6 +113,7 @@ export function settingsRoutes(ctx: Ctx): void {
               settings: sql`(${organizations.settings} - 'issuerMetadataPrepared') || jsonb_build_object('issuerMetadata', ${organizations.settings}->'issuerMetadataPrepared')`,
             })
             .where(eq(organizations.id, p.orgId));
+          await applyPublishedKeyStatuses(tx, p.orgId, prepared);
           const metadataHash = recordHash(prepared);
           await audit({
             action: "settings.issuer-metadata.activate",

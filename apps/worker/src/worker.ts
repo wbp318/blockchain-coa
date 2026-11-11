@@ -10,6 +10,7 @@ import { coaRegistryAbi, type Signer } from "@vcoa/chain";
 import { recordHash as canonicalHash, ZERO_HASH } from "@vcoa/core";
 import {
   appendAudit,
+  applyPublishedKeyStatuses,
   chainCursors,
   chainOps,
   chainRecords,
@@ -1017,8 +1018,8 @@ export class AnchorWorker {
    * What the chain now says about this issuer, kept for the console, which has no chain access
    * (spec 9.1; plan P6.7): the issuer metadata hash, and this service's own signer. When the
    * admin has set the hash of the document prepared in the console, that document becomes the
-   * active one: the chain is the confirmation, so nobody has to activate it by hand, and readers
-   * never see a document that disagrees with the chain.
+   * active one, and its VRF key statuses take effect (spec 10.2): the chain is the confirmation, so
+   * nobody has to activate it by hand, and readers never see a document that disagrees with it.
    */
   async #observe(
     tx: Tx,
@@ -1043,6 +1044,8 @@ export class AnchorWorker {
       if (prepared !== undefined && canonicalHash(prepared) === metadataHash) {
         set["issuerMetadata"] = prepared;
         activated = true;
+        // A new VRF key it lists starts making references now, and the one it replaces retires.
+        await applyPublishedKeyStatuses(tx, org.id, prepared);
         await appendAudit(
           tx,
           org.id,

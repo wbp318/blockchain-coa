@@ -216,6 +216,12 @@ function History({
   const history: HistoryEntry[] = result.history ?? [];
   const samples = history.filter((h) => h.kind === 1).length;
   const coas = history.filter((h) => h.kind === 2).length;
+  // Every record counts, whatever became of it (threat T6); the breakdown says what did.
+  const parts = (["superseded", "revoked", "void"] as const).flatMap((s) => {
+    const n = history.filter((h) => h.status === s).length;
+    return n > 0 ? [t.history.counted[s](n)] : [];
+  });
+  const date = (unix: number) => day(new Date(unix * 1000).toISOString());
   return (
     <section>
       <h2>{t.history.title}</h2>
@@ -225,21 +231,34 @@ function History({
           {t.history.proofFailed}
         </p>
       )}
+      {proof?.outcome === "warn" && <p className="warn">{t.history.lostKey}</p>}
       {history.length > 0 && (
         <>
-          <p>{t.history.summary(samples, coas)}</p>
+          <p>
+            {t.history.summary(samples, coas)}
+            {parts.length > 0 ? ` ${t.history.breakdown(parts)}` : ""}
+          </p>
           <ol className="timeline">
             {[...history]
               .sort((a, b) => a.recordedAt - b.recordedAt)
-              .map((h) => (
-                <li key={h.recordHash} className={h.status === "void" ? "void" : ""}>
-                  {day(new Date(h.recordedAt * 1000).toISOString())} ·{" "}
-                  {t.history.kind[h.kind] ?? `kind ${h.kind}`}
-                  {t.history.status[h.status] ? ` · ${t.history.status[h.status]}` : ""}
-                  {h.recordHash === result.recordHash ? ` · ${t.history.thisOne}` : ""}
-                  {h.status === "void" && <span className="note"> {t.history.voidNote}</span>}
-                </li>
-              ))}
+              .map((h) => {
+                const purpose = t.history.purpose[h.purpose];
+                const status = t.history.status[h.status];
+                return (
+                  <li key={h.recordHash} className={h.status === "void" ? "void" : ""}>
+                    {date(h.recordedAt)} · {t.history.kind[h.kind] ?? `kind ${h.kind}`}
+                    {purpose ? ` · ${purpose}` : ""}
+                    {status ? ` · ${status}` : ""}
+                    {h.recordHash === result.recordHash ? ` · ${t.history.thisOne}` : ""}
+                    {h.status === "void" && (
+                      <span className="note">
+                        {" "}
+                        {t.history.voidNote(h.voidFrom === undefined ? "?" : date(h.voidFrom))}
+                      </span>
+                    )}
+                  </li>
+                );
+              })}
           </ol>
         </>
       )}

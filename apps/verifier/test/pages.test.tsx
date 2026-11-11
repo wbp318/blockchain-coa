@@ -1,4 +1,5 @@
 // Routes, languages, and the result page for every verdict (plan P5.1, P5.3).
+import type { HistoryEntry } from "@vcoa/core";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
 import { type Lang, LangContext, pickLang, STRINGS } from "../src/i18n.ts";
@@ -93,6 +94,88 @@ describe("the result page", () => {
     expect(html).not.toContain("<dt>totalDelta9Thc</dt>");
     expect(html).toContain("Cannabinoids: <strong>");
     expect(html).toContain("<dd>Edible</dd>");
+  });
+
+  test("batch history: each record's purpose and fate, void ones dated, a lost key's warning", async () => {
+    const { progress, env } = await finalProgress("VALID");
+    const full = progress.full as NonNullable<Progress["full"]>;
+    const at = (d: string) => Date.parse(d) / 1000;
+    const history: HistoryEntry[] = [
+      {
+        recordHash: "01".repeat(32),
+        kind: 1,
+        purpose: 1,
+        recordedAt: at("2026-11-01T10:00:00Z"),
+        status: "active",
+      },
+      {
+        recordHash: "02".repeat(32),
+        kind: 1,
+        purpose: 3,
+        recordedAt: at("2026-11-02T10:00:00Z"),
+        status: "revoked",
+      },
+      {
+        recordHash: "03".repeat(32),
+        kind: 2,
+        purpose: 1,
+        recordedAt: at("2026-11-03T10:00:00Z"),
+        status: "superseded",
+      },
+      {
+        recordHash: full.recordHash as string,
+        kind: 2,
+        purpose: 1,
+        recordedAt: at("2026-11-04T10:00:00Z"),
+        status: "active",
+      },
+      {
+        recordHash: "04".repeat(32),
+        kind: 2,
+        purpose: 2,
+        recordedAt: at("2026-11-05T10:00:00Z"),
+        status: "void",
+        voidFrom: at("2026-11-05T09:00:00Z"),
+      },
+    ];
+    const withProof = (outcome: "warn" | "skip", h?: HistoryEntry[]) => {
+      const { history: _h, ...rest } = full;
+      return {
+        ...progress,
+        full: {
+          ...rest,
+          ...(h ? { history: h } : {}),
+          extended: full.extended.map((c) => (c.id === "batch.proof" ? { ...c, outcome } : c)),
+        },
+      };
+    };
+    // As a reader reads it: tags and React's text separators gone.
+    const read = (html: string) =>
+      text(html)
+        .replace(/<!-- -->/g, "")
+        .replace(/<[^>]+>/g, "");
+
+    const en = read(render(withProof("warn", history), env));
+    expect(en).toContain(
+      "This lab recorded 2 samples and 3 COAs for this batch. Of these: 1 replaced, 1 withdrawn, 1 void.",
+    );
+    expect(en).toContain("Sample received · compliance");
+    expect(en).toContain("Sample received · retest · withdrawn");
+    expect(en).toContain("COA issued · compliance · replaced");
+    expect(en).toContain("COA issued · compliance · this COA");
+    expect(en).toMatch(
+      /COA issued · R&D · void Void: the lab declared the key that recorded it invalid from 2026-11-05\./,
+    );
+    expect(en).toContain(STRINGS.en.history.lostKey);
+    const es = read(render(withProof("warn", history), env, "es"));
+    expect(es).toContain("De ellos: 1 reemplazado, 1 retirado, 1 anulado.");
+    expect(es).toContain("Muestra recibida · reanálisis · retirado");
+    expect(es).toContain(STRINGS.es.history.lostKey);
+
+    // No tracking ID: the page says the history is unavailable, and why.
+    const none = read(render(withProof("skip"), env));
+    expect(none).toContain(STRINGS.en.history.noTracking);
+    expect(none).not.toContain("This lab recorded");
   });
 
   test("a record not yet final: valid with a note (spec 8.6), not a warning; other warnings stay", async () => {

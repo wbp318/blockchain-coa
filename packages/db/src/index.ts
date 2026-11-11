@@ -31,3 +31,4 @@ export {
   type Storage,
   storageFromEnv,
 } from "./storage.ts";
+export { applyPublishedKeyStatuses } from "./vrf-keys.ts";

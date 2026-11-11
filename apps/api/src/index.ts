@@ -14,11 +14,15 @@ export { batchProofs, resolveBatchRef } from "./batches.ts";
 export { Problem, type RouteInfo } from "./http.ts";
 export { createUser } from "./users.ts";
 export {
-  BackupError,
   backupVrfKey,
   createVrfKey,
+  declareVrfKeyLost,
+  freshKeyId,
+  KeyError,
+  newKeyMaterial,
   openBackup,
   restoreVrfKey,
+  rotateVrfKey,
   sealBackup,
   type VrfKeyBackup,
   VrfKeyBackupSchema,

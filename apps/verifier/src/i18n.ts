@@ -138,10 +138,27 @@ const en = {
     title: "Batch history",
     summary: (samples: number, coas: number) =>
       `This lab recorded ${samples} ${samples === 1 ? "sample" : "samples"} and ${coas} ${coas === 1 ? "COA" : "COAs"} for this batch.`,
-    noTracking: "This COA has no batch tracking ID, so its batch history is not available.",
+    counted: {
+      superseded: (n: number) => `${n} replaced`,
+      revoked: (n: number) => `${n} withdrawn`,
+      void: (n: number) => `${n} void`,
+    },
+    breakdown: (parts: string[]) => `Of these: ${parts.join(", ")}.`,
+    noTracking:
+      "The lab recorded this COA without a batch tracking ID, so its batch history is not available: this page cannot show how many samples and COAs the lab recorded for the batch.",
     proofFailed:
       "Warning: the lab did not supply a valid batch proof, so this batch's history could not be checked.",
+    lostKey:
+      "The lab has declared one of its batch reference keys lost. A lost key can split a batch's history in two, so this list may not be complete.",
     kind: { 1: "Sample received", 2: "COA issued" } as Record<number, string>,
+    purpose: {
+      1: "compliance",
+      2: "R&D",
+      3: "retest",
+      4: "QA",
+      5: "regulatory",
+      255: "other purpose",
+    } as Record<number, string>,
     status: {
       active: "",
       superseded: "replaced",
@@ -150,7 +167,8 @@ const en = {
       none: "",
     } as Record<string, string>,
     thisOne: "this COA",
-    voidNote: "Void: recorded with a key the lab later invalidated.",
+    voidNote: (date: string) =>
+      `Void: the lab declared the key that recorded it invalid from ${date}.`,
   },
   document: {
     title: "The document",
@@ -366,11 +384,27 @@ const es: Strings = {
     title: "Historial del lote",
     summary: (samples: number, coas: number) =>
       `Este laboratorio registró ${samples} ${samples === 1 ? "muestra" : "muestras"} y ${coas} ${coas === 1 ? "COA" : "COA"} para este lote.`,
+    counted: {
+      superseded: (n: number) => `${n} ${n === 1 ? "reemplazado" : "reemplazados"}`,
+      revoked: (n: number) => `${n} ${n === 1 ? "retirado" : "retirados"}`,
+      void: (n: number) => `${n} ${n === 1 ? "anulado" : "anulados"}`,
+    },
+    breakdown: (parts: string[]) => `De ellos: ${parts.join(", ")}.`,
     noTracking:
-      "Este COA no tiene ID de rastreo del lote, así que su historial no está disponible.",
+      "El laboratorio registró este COA sin un ID de rastreo del lote, así que su historial no está disponible: esta página no puede mostrar cuántas muestras y COA registró el laboratorio para el lote.",
     proofFailed:
       "Advertencia: el laboratorio no entregó una prueba de lote válida, así que no se pudo verificar el historial de este lote.",
+    lostKey:
+      "El laboratorio declaró perdida una de sus claves de referencia de lotes. Una clave perdida puede dividir en dos el historial de un lote, así que esta lista podría no estar completa.",
     kind: { 1: "Muestra recibida", 2: "COA emitido" },
+    purpose: {
+      1: "cumplimiento",
+      2: "I+D",
+      3: "reanálisis",
+      4: "control de calidad",
+      5: "regulatorio",
+      255: "otro propósito",
+    },
     status: {
       active: "",
       superseded: "reemplazado",
@@ -379,7 +413,8 @@ const es: Strings = {
       none: "",
     },
     thisOne: "este COA",
-    voidNote: "Anulado: registrado con una clave que el laboratorio invalidó después.",
+    voidNote: (date: string) =>
+      `Anulado: el laboratorio declaró inválida desde el ${date} la clave que lo registró.`,
   },
   document: {
     title: "El documento",

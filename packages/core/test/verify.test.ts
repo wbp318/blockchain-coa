@@ -575,6 +575,22 @@ describe("batch.proof and batch.history", () => {
     expect(check(r, "batch.proof")).toMatchObject({ outcome: "warn" });
     expect(outcome(r, "batch.history")).toBe("pass");
   });
+
+  test("a void record stays in the history, marked with the time its key was invalidated from", async () => {
+    const w = new World();
+    w.push({ name: "SignerSet", signer: S2, validFrom: ISSUED + 100, validUntil: 0 }, ISSUED + 100);
+    const voided = "ab".repeat(32);
+    w.record(voided, KIND.Intake, { batchRef: w.batchRef, at: ISSUED + 200, signer: S2 });
+    w.push({ name: "SignerInvalidated", signer: S2, invalidFrom: ISSUED + 150 }, ISSUED + 400);
+    const r = await verify(w.linkInput(), w.trust(), w.deps());
+    expect(r.verdict).toBe("VALID");
+    expect(r.history?.find((h) => h.recordHash === voided)).toMatchObject({
+      kind: KIND.Intake,
+      status: "void",
+      voidFrom: ISSUED + 150,
+    });
+    expect(r.history?.filter((h) => h.voidFrom !== undefined)).toHaveLength(1);
+  });
 });
 
 describe("intake checks", () => {

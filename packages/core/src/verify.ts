@@ -142,6 +142,8 @@ export interface HistoryEntry {
   purpose: number;
   recordedAt: number;
   status: StatusName | "none";
+  /** For a void record: the time its signer was declared invalid from (7.3), Unix seconds. */
+  voidFrom?: number;
 }
 
 export interface VerificationResult {
@@ -787,12 +789,19 @@ export async function verifyExtended(
     history = [];
     for (const h of hashes) {
       const v = await readRecord(snap, issuerId, h);
+      const status = v === undefined ? "none" : (STATUS_NAMES[v.effective] ?? "none");
+      // A void record stays in the history (7.3), with when its key stopped being the lab's.
+      const voidFrom =
+        v !== undefined && status === "void"
+          ? (await read("getSigner", () => snap.getSigner(issuerId, v.record.signer))).invalidFrom
+          : undefined;
       history.push({
         recordHash: h,
         kind: v?.record.kind ?? KIND.None,
         purpose: v?.record.purpose ?? 0,
         recordedAt: v?.record.recordedAt ?? 0,
-        status: v === undefined ? "none" : (STATUS_NAMES[v.effective] ?? "none"),
+        status,
+        ...(voidFrom === undefined ? {} : { voidFrom }),
       });
     }
     history.sort((a, b) => a.recordedAt - b.recordedAt);

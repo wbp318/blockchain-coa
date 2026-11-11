@@ -6,7 +6,7 @@ import { auditLog, vrfKeys } from "@vcoa/db";
 import { desc, eq } from "drizzle-orm";
 import { describe, expect, test } from "vitest";
 import {
-  BackupError,
+  KeyError,
   openBackup,
   resolveBatchRef,
   restoreVrfKey,
@@ -62,7 +62,7 @@ describe("the backup format", () => {
       { ...backup, createdAt: "2026-11-12T12:00:00Z" },
     ];
     for (const b of relabelled) {
-      await expect(openBackup(b, PASSPHRASE)).rejects.toBeInstanceOf(BackupError);
+      await expect(openBackup(b, PASSPHRASE)).rejects.toBeInstanceOf(KeyError);
     }
   });
 

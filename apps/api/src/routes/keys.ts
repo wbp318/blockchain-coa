@@ -1,15 +1,47 @@
-// The organization's VRF keys in the console (spec 9.1 settings, 10.2; plan P7.1): their status,
-// and an encrypted backup an administrator downloads to keep offline. The download needs a fresh
-// second factor and is recorded in the audit log; the secret itself never leaves unencrypted.
+// The organization's VRF keys in the console (spec 9.1 settings, 10.2; plans P7.1, P7.2): their
+// status, here and in the published issuer document; an encrypted backup an administrator
+// downloads to keep offline; replacing the key in use; and declaring a key lost. Each needs a
+// fresh second factor and is recorded in the audit log, and the key changes prepare the issuer
+// document that tells readers, for the admin to set on-chain from their wallet.
 import { organizations, vrfKeys } from "@vcoa/db";
 import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Ctx } from "../app.ts";
 import { actorOf } from "../auth/principal.ts";
 import { Problem } from "../http.ts";
-import { BackupError, backupVrfKey, KEY_ID_RE } from "../vrf-keys.ts";
+import { prepareAfterKeyChange } from "../issuer-document.ts";
+import { orgContext } from "../org.ts";
+import {
+  backupVrfKey,
+  declareVrfKeyLost,
+  KEY_ID_RE,
+  KeyError,
+  lossNeedsNewKey,
+  newKeyMaterial,
+  rotateVrfKey,
+} from "../vrf-keys.ts";
 
 const BackupBody = z.strictObject({ passphrase: z.string() });
+/** The key's id typed again: declaring a key lost is public and cannot be undone. */
+const LostBody = z.strictObject({ confirm: z.string() });
+
+/** A refusal from the key functions as problem details. */
+async function refusals<T>(work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (e) {
+    if (!(e instanceof KeyError)) throw e;
+    if (e.kind === "missing") throw new Problem(404, "Not found", e.message);
+    if (e.kind === "conflict") throw new Problem(409, "Conflict", e.message);
+    throw new Problem(400, "Bad request", e.message);
+  }
+}
+
+function keyIdOf(param: string | undefined): string {
+  const keyId = param ?? "";
+  if (!KEY_ID_RE.test(keyId)) throw new Problem(404, "Not found", `no VRF key ${keyId}`);
+  return keyId;
+}
 
 export function keyRoutes(ctx: Ctx): void {
   const { app, registry, db, now } = ctx;
@@ -19,25 +51,35 @@ export function keyRoutes(ctx: Ctx): void {
     {
       method: "get",
       path: "/api/v1/settings/vrf-keys",
-      summary: "The organization's VRF keys: id, public key, status, and dates",
+      summary:
+        "The organization's VRF keys: id, public key, status, dates, and the status the active issuer document gives it",
       access: "read",
       mutating: false,
       tags: ["settings"],
     },
     async (c) => {
       const p = ctx.principal(c);
-      const rows = await db.withOrg(p.orgId, (tx) =>
-        tx
+      const { rows, published } = await db.withOrg(p.orgId, async (tx) => {
+        const org = await orgContext(tx, p.orgId);
+        const doc = org.settings["issuerMetadata"] as
+          | { vrfKeys?: { id: string; status: string }[] }
+          | undefined;
+        const rows = await tx
           .select()
           .from(vrfKeys)
           .where(eq(vrfKeys.orgId, p.orgId))
-          .orderBy(asc(vrfKeys.validFrom), asc(vrfKeys.keyId)),
-      );
+          .orderBy(asc(vrfKeys.validFrom), asc(vrfKeys.keyId));
+        return {
+          rows,
+          published: new Map((doc?.vrfKeys ?? []).map((k) => [k.id, k.status])),
+        };
+      });
       return c.json({
         keys: rows.map((k) => ({
           keyId: k.keyId,
           publicKey: k.publicKey,
           status: k.status,
+          published: published.get(k.keyId) ?? null,
           validFrom: k.validFrom.toISOString(),
           lostAt: k.lostAt?.toISOString() ?? null,
         })),
@@ -60,19 +102,11 @@ export function keyRoutes(ctx: Ctx): void {
     },
     async (c, body) => {
       const p = ctx.principal(c);
-      const keyId = c.req.param("keyId") ?? "";
-      if (!KEY_ID_RE.test(keyId)) throw new Problem(404, "Not found", `no VRF key ${keyId}`);
+      const keyId = keyIdOf(c.req.param("keyId"));
       const at = now();
-      let backup: Awaited<ReturnType<typeof backupVrfKey>>;
-      try {
-        backup = await backupVrfKey(db, ctx.secrets, p.orgId, keyId, body.passphrase, at);
-      } catch (e) {
-        if (e instanceof BackupError) {
-          if (e.kind === "missing") throw new Problem(404, "Not found", e.message);
-          throw new Problem(400, "Bad request", e.message);
-        }
-        throw e;
-      }
+      const backup = await refusals(() =>
+        backupVrfKey(db, ctx.secrets, p.orgId, keyId, body.passphrase, at),
+      );
       const slug = await ctx.mutate(
         p.orgId,
         async (tx, audit) => {
@@ -95,6 +129,73 @@ export function keyRoutes(ctx: Ctx): void {
         "content-disposition": `attachment; filename="${name}"`,
         "cache-control": "no-store",
       });
+    },
+  );
+
+  registry.add(
+    app,
+    {
+      method: "post",
+      path: "/api/v1/settings/vrf-keys/rotate",
+      summary:
+        "Replace the VRF key in use: a new key waits, and the old one keeps signing, until the issuer document listing it is on-chain; returns that document's call",
+      access: "admin",
+      stepUp: true,
+      mutating: true,
+      tags: ["settings"],
+    },
+    async (c) => {
+      const p = ctx.principal(c);
+      const at = now();
+      const material = await refusals(() => newKeyMaterial(db, ctx.secrets, p.orgId, at));
+      const result = await refusals(() =>
+        ctx.mutate(
+          p.orgId,
+          async (tx, audit) => {
+            const rotated = await rotateVrfKey(tx, p.orgId, material, at, audit);
+            return { ...rotated, prepared: await prepareAfterKeyChange(tx, p.orgId, at, audit) };
+          },
+          actorOf(p),
+        ),
+      );
+      return c.json(result);
+    },
+  );
+
+  registry.add(
+    app,
+    {
+      method: "post",
+      path: "/api/v1/settings/vrf-keys/:keyId/lost",
+      summary:
+        "Declare a VRF key lost, when neither the store nor a backup has its secret; a replacement takes over at once if it was in use. Returns the issuer document's call",
+      access: "admin",
+      stepUp: true,
+      mutating: true,
+      tags: ["settings"],
+      body: LostBody,
+    },
+    async (c, body) => {
+      const p = ctx.principal(c);
+      const keyId = keyIdOf(c.req.param("keyId"));
+      if (body.confirm !== keyId) {
+        throw new Problem(400, "Bad request", "type the key's id to confirm");
+      }
+      const at = now();
+      const material = (await lossNeedsNewKey(db, p.orgId, keyId))
+        ? await refusals(() => newKeyMaterial(db, ctx.secrets, p.orgId, at))
+        : undefined;
+      const result = await refusals(() =>
+        ctx.mutate(
+          p.orgId,
+          async (tx, audit) => {
+            const lost = await declareVrfKeyLost(tx, p.orgId, keyId, material, at, audit);
+            return { ...lost, prepared: await prepareAfterKeyChange(tx, p.orgId, at, audit) };
+          },
+          actorOf(p),
+        ),
+      );
+      return c.json(result);
     },
   );
 }

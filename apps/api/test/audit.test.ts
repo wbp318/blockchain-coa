@@ -8,8 +8,9 @@ import {
   GENESIS,
   users,
   verifyAuditChain,
+  vrfKeys,
 } from "@vcoa/db";
-import { asc } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { describe, expect, test, vi } from "vitest";
 import { base32Decode, createUser, type RouteInfo, totpAt } from "../src/index.ts";
 import {
@@ -266,6 +267,21 @@ describe("every state change writes an audit entry", () => {
       await admin.req("PUT", "/api/v1/settings/issuer-metadata", labDetails);
       return () => admin.post("/api/v1/settings/issuer-metadata/activate");
     },
+    "POST /api/v1/settings/vrf-keys/rotate": async (env) => {
+      const admin = await signedIn(env, "admin-rotate@lab.example", ["admin"]);
+      return () => admin.post("/api/v1/settings/vrf-keys/rotate");
+    },
+    "POST /api/v1/settings/vrf-keys/:keyId/lost": async (env) => {
+      const admin = await signedIn(env, "admin-lost@lab.example", ["admin"]);
+      // Lose a retired key, so later examples still have one in use: a waiting key (the rotate
+      // example's, or this one's if that has not run) takes k1's place first.
+      await admin.post("/api/v1/settings/vrf-keys/rotate");
+      await env.db.withOrg(env.orgId, async (tx) => {
+        await tx.update(vrfKeys).set({ status: "retired" }).where(eq(vrfKeys.status, "active"));
+        await tx.update(vrfKeys).set({ status: "active" }).where(eq(vrfKeys.status, "pending"));
+      });
+      return () => admin.post("/api/v1/settings/vrf-keys/k1/lost", { confirm: "k1" });
+    },
     "POST /api/v1/settings/vrf-keys/:keyId/backup": async (env) => {
       const admin = await signedIn(env, "admin-backup@lab.example", ["admin"]);
       return () =>
@@ -292,7 +308,8 @@ describe("every state change writes an audit entry", () => {
       expect((await entries(env)).length, key).toBeGreaterThan(before);
     }
     expect(verifyAuditChain(await entries(env))).toEqual({ ok: true });
-  });
+    // Every route in turn, one of them a key backup's deliberately slow scrypt.
+  }, 120_000);
 
   test("a mutating route that changes state without an audit entry is a 500", async () => {
     const env = await makeEnv();

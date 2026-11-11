@@ -1,7 +1,8 @@
 // The lab on the blockchain (plans P6.6, P6.7): the service's signer, authorized; and a change to
 // the lab's public details, prepared in the console, sent from the issuer admin's own wallet, and
 // confirmed when the worker sees it on the blockchain, after which readers get the new details. And
-// an encrypted backup of a batch reference key, for the administrator to keep offline (P7.1).
+// an encrypted backup of a batch reference key, for the administrator to keep offline (P7.1), and
+// replacing the key in use, after which earlier COAs still prove their batch (P7.2).
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { expectAccessible, settle, signedInAs, watchCsp } from "./console-helpers.ts";
@@ -71,5 +72,56 @@ test("an administrator downloads an encrypted backup of a batch reference key", 
   expect(backup).toMatchObject({ type: "vrf-key-backup", v: 1, keyId: "k1" });
   await expect(keys.getByRole("status")).toContainText("Keep it offline");
   await expect(form).toHaveCount(0);
+  expect(csp).toEqual([]);
+});
+
+test("the administrator replaces the batch reference key; earlier COAs still prove their batch", async ({
+  browser,
+  request,
+}) => {
+  const coa = (await (await request.post("/__e2e/coa")).json()) as { coaId: string; link: string };
+  const { page } = await signedInAs(browser, request, ["admin"], "/settings");
+  const csp = watchCsp(page);
+  const keys = page.getByRole("region", { name: "Batch reference keys" });
+  await keys.getByRole("button", { name: "Replace the key in use" }).click();
+  const form = page.getByRole("form", { name: "Replace the key in use" });
+  await expectAccessible(page);
+  await form.getByRole("button", { name: "Make the new key" }).click();
+  const waiting = keys.getByRole("status");
+  await expect(waiting).toContainText("replaces the one in use as soon as the blockchain has");
+  const newKey = (await waiting.locator("code").textContent()) as string;
+  await expect(
+    keys.getByRole("row", { name: new RegExp(`${newKey} New, waiting for the blockchain`) }),
+  ).toBeVisible();
+  await expect(keys.getByRole("row", { name: /k1 In use/ })).toBeVisible();
+
+  // The admin sets the lab's new details on-chain; the new key takes over.
+  const tx = page.getByRole("region", { name: "Set the new details on the blockchain" });
+  const to = (await tx.getByTestId("tx-to").textContent()) as string;
+  const data = (await tx.getByTestId("tx-data").textContent()) as string;
+  expect((await request.post("/__e2e/admin-send", { data: { to, data } })).ok()).toBe(true);
+  await settle(request);
+  await expect(tx).toHaveCount(0, { timeout: 15_000 });
+  await expect(keys.getByRole("row", { name: new RegExp(`${newKey} In use`) })).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(keys.getByRole("row", { name: /k1 Retired/ })).toBeVisible();
+  await expect(waiting).toHaveCount(0);
+
+  // A COA from before: its bundle proves the batch under both keys, and readers see its history.
+  const verifier = `http://localhost:${Number(new URL(page.url()).port) - 1}`;
+  const bundle = (await (await request.get(`${verifier}/public/v1/coas/${coa.coaId}`)).json()) as {
+    batch: { proofs: { keyId: string }[] };
+  };
+  expect(bundle.batch.proofs.map((p) => p.keyId).sort()).toEqual(["k1", newKey].sort());
+  const reader = await (await browser.newContext()).newPage();
+  await reader.goto(coa.link);
+  await expect(
+    reader.getByRole("heading", { level: 2, name: "Authentic and current" }),
+  ).toBeVisible();
+  await expect(
+    reader.getByText("This lab recorded 1 sample and 1 COA for this batch."),
+  ).toBeVisible();
+  await expect(reader.getByText(/did not supply a valid batch proof/)).toHaveCount(0);
   expect(csp).toEqual([]);
 });
