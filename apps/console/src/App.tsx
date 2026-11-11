@@ -42,7 +42,7 @@ export function App({ api: given }: { api?: Api }) {
   if (me === null) return <SignIn api={api} onSignedIn={load} />;
   return (
     <StepUpProvider api={api}>
-      <Shell api={api} me={me} route={route} onSignedOut={() => setMe(null)} />
+      <Shell api={api} me={me} route={route} onSignedOut={() => setMe(null)} onChanged={load} />
     </StepUpProvider>
   );
 }
@@ -52,11 +52,14 @@ export function Shell({
   me,
   route,
   onSignedOut,
+  onChanged = () => {},
 }: {
   api: Api;
   me: Me;
   route: Route;
   onSignedOut: () => void;
+  /** The organization or the user changed: read them again. */
+  onChanged?: () => void;
 }) {
   const sections = sectionsFor(me.roles);
   const current = sectionOf(route);
@@ -102,13 +105,23 @@ export function Shell({
         </ul>
       </nav>
       <main id="main" className="content">
-        <Content api={api} me={me} route={route} />
+        <Content api={api} me={me} route={route} onChanged={onChanged} />
       </main>
     </div>
   );
 }
 
-function Content({ api, me, route }: { api: Api; me: Me; route: Route }) {
+function Content({
+  api,
+  me,
+  route,
+  onChanged,
+}: {
+  api: Api;
+  me: Me;
+  route: Route;
+  onChanged: () => void;
+}) {
   switch (route.name) {
     case "intakes":
       return <IntakeList api={api} me={me} />;
@@ -125,7 +138,7 @@ function Content({ api, me, route }: { api: Api; me: Me; route: Route }) {
     case "dashboard":
       return <DashboardPage api={api} me={me} />;
     case "settings":
-      return <SettingsPage api={api} me={me} tab={route.tab} />;
+      return <SettingsPage api={api} me={me} tab={route.tab} onChanged={onChanged} />;
     case "missing":
       return (
         <Page title="Page not found">

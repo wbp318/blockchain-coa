@@ -1,6 +1,6 @@
 // The public verifier (spec 9.4): a static single-page application. Every check runs here.
 import { useEffect, useMemo, useState } from "react";
-import { loadConfig, type VerifierConfig } from "./config.ts";
+import { accentColor, loadConfig, type VerifierConfig } from "./config.ts";
 import { type Lang, LangContext, pickLang, STRINGS } from "./i18n.ts";
 import { About, Home, Independent, Missing, Verify } from "./pages.tsx";
 import { navigate, parseRoute, usePath } from "./router.ts";
@@ -24,6 +24,11 @@ export function App({ env: given }: { env?: Env }) {
   useEffect(() => {
     document.documentElement.lang = lang;
   }, [lang]);
+
+  useEffect(() => {
+    const c = config && accentColor(config);
+    if (c) document.documentElement.style.setProperty("--brand", c);
+  }, [config]);
 
   const setLang = (l: Lang) => {
     setLangState(l);

@@ -30,6 +30,7 @@ interface Key {
 const TABS = [
   ["users", "Users"],
   ["api-keys", "API keys"],
+  ["organization", "Organization"],
 ] as const;
 
 export const SCOPES = [
@@ -74,7 +75,17 @@ function useAction() {
   return { act, error, busy };
 }
 
-export function SettingsPage({ api, me, tab }: { api: Api; me: Me; tab: string }) {
+export function SettingsPage({
+  api,
+  me,
+  tab,
+  onChanged = () => {},
+}: {
+  api: Api;
+  me: Me;
+  tab: string;
+  onChanged?: () => void;
+}) {
   if (!can(me.roles, "admin")) {
     return (
       <Page title="Settings">
@@ -94,6 +105,7 @@ export function SettingsPage({ api, me, tab }: { api: Api; me: Me; tab: string }
       </nav>
       {current === "users" && <Users api={api} me={me} />}
       {current === "api-keys" && <Keys api={api} />}
+      {current === "organization" && <Organization api={api} onChanged={onChanged} />}
     </Page>
   );
 }
@@ -490,6 +502,140 @@ function Keys({ api }: { api: Api }) {
           </tbody>
         </table>
       )}
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------- organization
+
+interface OrgSettings {
+  name: string;
+  slug: string;
+  profile: string;
+  profiles: { id: string; name: string }[];
+  retentionYears: number;
+  minimumRetentionYears: number;
+  autoPublish: boolean;
+  branding: { accentColor?: string };
+}
+
+function Organization({ api, onChanged }: { api: Api; onChanged: () => void }) {
+  const org = useLoad(() => api.get<OrgSettings>("/api/v1/settings/organization"), []);
+  const { act, error, busy } = useAction();
+  const [saved, setSaved] = useState(false);
+  const [accent, setAccent] = useState<string>();
+  const o = org.data;
+  if (!o) return <ErrorNote error={org.error} />;
+  const colour = accent ?? o.branding.accentColor ?? "";
+
+  const save = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const change: Record<string, unknown> = {};
+    const profile = String(f.get("profile"));
+    if (profile !== o.profile) change["profile"] = profile;
+    const years = Number(f.get("retentionYears"));
+    if (years !== o.retentionYears) change["retentionYears"] = years;
+    const auto = f.get("autoPublish") === "on";
+    if (auto !== o.autoPublish) change["autoPublish"] = auto;
+    if (colour !== (o.branding.accentColor ?? "")) {
+      change["branding"] = colour ? { accentColor: colour } : {};
+    }
+    setSaved(false);
+    if (Object.keys(change).length === 0) {
+      setSaved(true);
+      return;
+    }
+    void act(async () => {
+      await api.send("PUT", "/api/v1/settings/organization", change);
+      setSaved(true);
+      setAccent(undefined);
+      org.reload();
+      onChanged();
+    });
+  };
+
+  return (
+    <section aria-labelledby="org-title">
+      <h2 id="org-title">{o.name}</h2>
+      <p className="lead">
+        Organization ID <code>{o.slug}</code>, which staff enter to sign in.
+      </p>
+      <form className="record-form" onSubmit={save}>
+        <fieldset>
+          <legend>Rules</legend>
+          <label htmlFor="org-profile">Jurisdiction profile</label>
+          <p className="hint">
+            What the console asks for on intakes and COAs, and the rules it cites. Issued COAs are
+            not changed.
+          </p>
+          <select id="org-profile" name="profile" defaultValue={o.profile}>
+            {o.profiles.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+          <label htmlFor="org-retention">Keep records for (years)</label>
+          <p className="hint">
+            At least {o.minimumRetentionYears} years. It can be lengthened, never shortened.
+          </p>
+          <input
+            id="org-retention"
+            name="retentionYears"
+            type="number"
+            min={Math.max(o.retentionYears, o.minimumRetentionYears)}
+            max={100}
+            step={1}
+            defaultValue={o.retentionYears}
+            required
+          />
+        </fieldset>
+        <fieldset>
+          <legend>Automatic publishing</legend>
+          <label className="check">
+            <input type="checkbox" name="autoPublish" defaultChecked={o.autoPublish} /> Let an API
+            key with the "Approve COAs" scope approve COAs without a person
+          </label>
+          <p className="hint">
+            For a lab whose LIMS already enforces approval. The audit log records the key as the
+            approver.
+          </p>
+        </fieldset>
+        <fieldset>
+          <legend>Verification page</legend>
+          <label htmlFor="org-accent">Accent colour</label>
+          <p className="hint">
+            A stripe across the top of the page readers see. The colours of a verdict never change.
+          </p>
+          <div className="inline">
+            <input
+              id="org-accent"
+              type="color"
+              className="colour"
+              value={colour || "#0b3a75"}
+              onChange={(e) => setAccent(e.currentTarget.value)}
+            />
+            <code>{colour || "none"}</code>
+            {colour && (
+              <button type="button" className="secondary small" onClick={() => setAccent("")}>
+                No accent colour
+              </button>
+            )}
+          </div>
+        </fieldset>
+        <ErrorNote error={error} />
+        {saved && (
+          <p className="ok-note" role="status">
+            Saved.
+          </p>
+        )}
+        <div className="buttons">
+          <button type="submit" disabled={busy}>
+            {busy ? "Saving…" : "Save"}
+          </button>
+        </div>
+      </form>
     </section>
   );
 }

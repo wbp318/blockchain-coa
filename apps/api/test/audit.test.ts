@@ -184,6 +184,10 @@ describe("every state change writes an audit entry", () => {
         .json;
       return () => admin.del(`/api/v1/api-keys/${id}`);
     },
+    "PUT /api/v1/settings/organization": async (env) => {
+      const admin = await signedIn(env, "admin-org@lab.example", ["admin"]);
+      return () => admin.req("PUT", "/api/v1/settings/organization", { autoPublish: true });
+    },
     "PATCH /api/v1/users/:id": async (env) => {
       const admin = await signedIn(env, "admin-roles@lab.example", ["admin"]);
       const other = await signedIn(env, "roles-target@lab.example", ["receiver"]);

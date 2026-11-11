@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import { serve } from "@hono/node-server";
 import { LocalKeySigner, signerAccount } from "@vcoa/chain";
-import { alerts, coas } from "@vcoa/db";
+import { alerts, coas, organizations } from "@vcoa/db";
 import { AnchorWorker } from "@vcoa/worker";
 import { eq, sql } from "drizzle-orm";
 import { createWalletClient, type Hex, http } from "viem";
@@ -575,8 +575,21 @@ export async function startLab(o: LabOptions): Promise<Lab> {
         if (!apiOn) return new Response("switched off for the test", { status: 503 });
         return env.app.fetch(req);
       }
-      if (path === "/verifier.json")
-        return page(req, JSON.stringify(config), TYPES[".json"] as string);
+      if (path === "/verifier.json") {
+        // The lab's accent colour, as its console last set it (deployments write it the same way).
+        const [o] = await env.db.asSystem((tx) =>
+          tx
+            .select({ settings: organizations.settings })
+            .from(organizations)
+            .where(eq(organizations.id, env.orgId)),
+        );
+        const branding = (o?.settings as { branding?: unknown } | undefined)?.branding;
+        return page(
+          req,
+          JSON.stringify({ ...config, ...(branding ? { branding } : {}) }),
+          TYPES[".json"] as string,
+        );
+      }
       const file = fileIn(dist, path);
       if (file) {
         return page(req, readFileSync(file), TYPES[extname(file)] ?? "application/octet-stream");

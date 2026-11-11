@@ -105,3 +105,45 @@ test("an API key, shown once, works for a LIMS until it is revoked", async ({
   await expect(page.getByRole("row", { name: /LIMS export/ })).toContainText("Revoked");
   expect((await intake({ authorization: `Bearer ${key}` })).status()).toBe(401);
 });
+
+test("organization: the profile changes what forms ask for; the accent colour reaches the verifier", async ({
+  browser,
+  request,
+}) => {
+  const { page } = await signedInAs(
+    browser,
+    request,
+    ["admin", "receiver"],
+    "/settings/organization",
+  );
+  const verifierConfig = async () => {
+    const consoleUrl = new URL(test.info().project.use.baseURL as string);
+    const verifier = `http://localhost:${Number(consoleUrl.port) - 1}/verifier.json`;
+    return (await (await request.get(verifier)).json()) as { branding?: { accentColor?: string } };
+  };
+  const save = async () => {
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByRole("status")).toHaveText("Saved.");
+  };
+  await expectAccessible(page);
+  try {
+    await page.getByLabel("Jurisdiction profile").selectOption({ label: "Texas consumable hemp" });
+    await page.getByLabel("Accent colour").fill("#0b6b2e");
+    await save();
+    expect((await verifierConfig()).branding).toEqual({ accentColor: "#0b6b2e" });
+
+    // The intake form now follows the Texas profile: a lot number is required, in the state.
+    await page.goto("/intakes/new");
+    const scheme = page.getByLabel("Scheme");
+    await expect(scheme.locator("option")).toHaveText(["Lot number"]);
+    await expect(page.getByText("The Texas consumable hemp profile requires it.")).toBeVisible();
+    await expect(page.getByLabel("Jurisdiction")).toHaveCount(0);
+  } finally {
+    // The lab is shared with the other tests: put it back.
+    await page.goto("/settings/organization");
+    await page.getByLabel("Jurisdiction profile").selectOption({ label: "Generic" });
+    await page.getByRole("button", { name: "No accent colour" }).click();
+    await save();
+  }
+  expect((await verifierConfig()).branding).toEqual({});
+});

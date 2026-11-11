@@ -16,6 +16,15 @@ export interface VerifierConfig {
   explorers?: Record<string, string>;
   /** Where the lab's API is; by default this page's own origin, the verification host. */
   apiBase?: string;
+  /** The lab's accent colour, set in its console: a stripe across the top of the page, never the
+   * colours of a verdict. */
+  branding?: { accentColor?: string };
+}
+
+/** The accent colour, if it is exactly #rrggbb; anything else is ignored, never put in CSS. */
+export function accentColor(cfg: Pick<VerifierConfig, "branding">): string | undefined {
+  const c = cfg.branding?.accentColor;
+  return typeof c === "string" && /^#[0-9a-fA-F]{6}$/.test(c) ? c : undefined;
 }
 
 export async function loadConfig(fetchFn: typeof fetch = fetch): Promise<VerifierConfig> {

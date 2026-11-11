@@ -22,6 +22,7 @@ import { authRoutes } from "./routes/auth.ts";
 import { coaRoutes } from "./routes/coas.ts";
 import { dashboardRoutes } from "./routes/dashboard.ts";
 import { intakeRoutes } from "./routes/intakes.ts";
+import { organizationRoutes } from "./routes/organization.ts";
 import { isPublicPath, publicRoutes } from "./routes/public.ts";
 import { settingsRoutes } from "./routes/settings.ts";
 
@@ -245,6 +246,7 @@ export function createApp(deps: AppDeps): { app: Hono<Env>; routes: RouteInfo[];
   coaRoutes(ctx);
   settingsRoutes(ctx);
   dashboardRoutes(ctx);
+  organizationRoutes(ctx);
   publicRoutes(ctx);
 
   // The document describes every route registered above, itself included.

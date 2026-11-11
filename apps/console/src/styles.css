@@ -925,3 +925,8 @@ code.secret {
   gap: 0.5rem;
   align-items: center;
 }
+input.colour {
+  width: 3.5rem;
+  height: 2.4rem;
+  padding: 0.15rem;
+}
