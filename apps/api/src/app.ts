@@ -2,6 +2,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import type { JsonObject } from "@vcoa/core";
+import type { SecretStore } from "@vcoa/db";
 import { type AuditInput, appendAudit, type Database, type Storage, type Tx } from "@vcoa/db";
 import { type Context, Hono } from "hono";
 import { getCookie } from "hono/cookie";
@@ -20,7 +21,6 @@ import { coaRoutes } from "./routes/coas.ts";
 import { intakeRoutes } from "./routes/intakes.ts";
 import { isPublicPath, publicRoutes } from "./routes/public.ts";
 import { settingsRoutes } from "./routes/settings.ts";
-import type { SecretStore } from "./secrets.ts";
 
 export interface AppConfig {
   /** Secure cookies (HTTPS). Off only for local development and tests. */

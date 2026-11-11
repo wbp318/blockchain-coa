@@ -29,3 +29,23 @@ export function prepareSetIssuerMetadata(p: {
     }),
   };
 }
+
+/** `setSigner(issuerId, signer, validFrom, validUntil)`: authorize a signing key (7.3). */
+export function prepareSetSigner(p: {
+  chainId: number;
+  registry: Address;
+  issuerId: number;
+  signer: Address;
+  validFrom?: number;
+  validUntil?: number;
+}): PreparedCall {
+  return {
+    chainId: p.chainId,
+    to: p.registry,
+    data: encodeFunctionData({
+      abi: coaRegistryAbi,
+      functionName: "setSigner",
+      args: [BigInt(p.issuerId), p.signer as Hex, p.validFrom ?? 0, p.validUntil ?? 0],
+    }),
+  };
+}

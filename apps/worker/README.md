@@ -1,0 +1,66 @@
+# @vcoa/worker
+
+The anchor worker (spec 9.3): it turns the outbox (`chain_ops`) into registry transactions, and it
+is the only component that uses the signing key. Proprietary (spec section 12).
+
+## Run it
+
+```powershell
+$env:PGLITE_DIR = ".data/pglite"            # or DATABASE_URL
+$env:CHAINS = "31337=http://127.0.0.1:8545"  # chain id = RPC URL, comma-separated
+pnpm --filter @vcoa/worker signer:create --org demo-lab   # development key; prints the setSigner call
+pnpm --filter @vcoa/worker start
+```
+
+Also `FEE_CAP_GWEI` (`8453=0.5`), `EVENTS_FROM_BLOCK` (the registry's deployment block per chain),
+`SECRETS_DIR`, and `INTERVAL_MS` (default 2000). `signer:create` keeps a development key in the
+secret store; the issuer admin must authorize it on-chain with the printed call before anything is
+sent. Production keys live in the cloud key service (plan P8.1).
+
+## What one tick does, per organization
+
+1. **Confirm.** For the transaction in flight: a receipt settles it (and any earlier transaction at
+   the same nonce becomes `replaced`). A transaction the node has never seen is broadcast again
+   from its stored signed bytes, so a crash between signing and sending loses nothing. One not
+   mined within `resendAfterSeconds` is re-signed at the same nonce with a fee at least 25% higher,
+   within the cap. If the signer's nonce was used by some other transaction, the batch is re-queued
+   and a critical alert raised.
+2. **Watch confirmed blocks.** If a confirmed operation's block hash has changed, the operations are
+   re-queued, their `chain_records` rows removed, and intakes and COAs moved back
+   (`recorded → queued` or `approved`); they are sent again. Once the chain's finalized block
+   passes them, they become `finalized`.
+3. **Send.** Under a database lock, with nothing in flight for this signer: take queued operations
+   in order (record operations together, up to 50 and up to the first revocation; a revocation
+   alone) once the oldest has waited 5 seconds or the batch is full. Then:
+   - pre-check each against the chain, confirming any already recorded identically without a
+     transaction, and failing one recorded differently;
+   - check the fee against the cap; above it, everything waits and a `fee-cap` alert is raised;
+   - simulate; if the batch would revert, add the operations one at a time, in order, to find each
+     one that causes it, and mark only those `failed` (`InvalidSupersedes`, `AlreadyRecorded`, ...).
+     A signer the issuer has not authorized is a setup problem, not a failure: operations wait;
+   - check the balance can pay; then sign with the nonce read from the chain, store the
+     transaction in `chain_txs`, mark the operations `submitted`, write the audit entry, commit,
+     and broadcast.
+4. **Balance.** Alert when the signer's balance covers fewer than 14 days at the trailing 7-day
+   spend.
+5. **Registry events.** Read the issuer's events since the last block read; alert on any record,
+   revocation, re-attestation, signer, admin, or metadata change in a transaction the service did
+   not send. A metadata change whose hash does not match the active document is critical.
+
+A failure in one organization is logged and never stops the others. Every transaction signed is an
+audit entry (`chain.send`); so are failures (`chain.op.fail`) and re-queues (`chain.op.requeue`).
+Business states move only with conditional updates, so a revocation requested while a record is in
+flight is never overwritten.
+
+## Tables
+
+`chain_txs` (every signed transaction, including replacements), `alerts` (deduplicated: a standing
+condition is one row a day), and `chain_cursors` (how far registry events have been read). Spec 9.7.
+
+## Tests
+
+`pnpm --filter @vcoa/worker test` starts a Hardhat node, deploys the registry, and runs the worker
+against it: batching, one transaction in flight, the pre-check, isolating a failing operation, an
+unauthorized signer, the fee cap, a lost broadcast and a restarted worker, a same-nonce resend, a
+reorganization, revocation, the balance watch, foreign events, and one organization failing while
+another carries on.

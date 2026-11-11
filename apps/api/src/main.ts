@@ -1,8 +1,7 @@
 // The API server. Configuration from the environment; see .env.example.
 import { serve } from "@hono/node-server";
-import { FileStorage, openDatabase, S3Storage, type Storage } from "@vcoa/db";
+import { FileSecretStore, FileStorage, openDatabase, S3Storage, type Storage } from "@vcoa/db";
 import { createApp } from "./app.ts";
-import { FileSecretStore } from "./secrets.ts";
 
 const env = process.env;
 const db = await openDatabase({

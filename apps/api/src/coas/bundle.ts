@@ -8,13 +8,13 @@ import {
   timestampFromSeconds,
   validateDocument,
 } from "@vcoa/core";
+import type { SecretStore } from "@vcoa/db";
 import { chainRecords, type coas, type Tx } from "@vcoa/db";
 import { and, eq } from "drizzle-orm";
 import { batchProofs } from "../batches.ts";
 import { Problem } from "../http.ts";
 import { publishedIssuerMetadata } from "../issuer.ts";
 import { orgContext } from "../org.ts";
-import type { SecretStore } from "../secrets.ts";
 
 export async function coaBundle(
   tx: Tx,

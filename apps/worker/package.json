@@ -2,7 +2,7 @@
   "name": "@vcoa/worker",
   "version": "0.0.0",
   "private": true,
-  "description": "Anchor worker, evidence batcher, and checkpoints",
+  "description": "Anchor worker: sends the outbox to the registry; the only holder of the signing key",
   "license": "UNLICENSED",
   "type": "module",
   "exports": {
@@ -18,11 +18,15 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "start": "node --conditions=source src/main.ts",
+    "signer:create": "node --conditions=source src/cli.ts signer:create"
   },
   "dependencies": {
-    "@vcoa/core": "workspace:*",
     "@vcoa/chain": "workspace:*",
-    "@vcoa/db": "workspace:*"
+    "@vcoa/core": "workspace:*",
+    "@vcoa/db": "workspace:*",
+    "drizzle-orm": "0.45.4",
+    "viem": "2.57.17"
   }
 }

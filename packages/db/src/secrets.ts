@@ -1,4 +1,4 @@
-// Secrets the service holds itself (spec 10.2): for now, VRF keys. A secret is stored once under a
+// Secrets the service holds itself (spec 10.2): VRF keys, and development signing keys. A secret is stored once under a
 // name and read back by the reference `put` returns, which is what the database keeps. P7.1 adds
 // the production store and encrypted backup behind this interface.
 import { mkdir, readFile, writeFile } from "node:fs/promises";

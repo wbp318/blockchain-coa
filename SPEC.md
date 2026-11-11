@@ -1085,6 +1085,7 @@ Turns approved records into on-chain records. It is the only component allowed t
 - **Audit-log checkpoint.** Every hour, an evidence leaf of kind `audit-log` commits the head of the organization's audit-log hash chain.
 - **Ethereum seal.** Daily per organization: read the registry's finalized logs for the issuer since the last seal, build the seal (8.5), record it on mainnet, store the seal and its leaf list, and add a seal proof to each affected bundle.
 - **Balance watch.** Alert when the signer's balance covers fewer than 14 days at the trailing 7-day spend.
+- **Alerts** are rows in `alerts` (9.7), shown on the console dashboard (9.1) and written to the structured log; delivery to the operator by email or pager is configured per deployment.
 - **Target.** 95% of approvals confirmed within 60 seconds under normal chain conditions.
 
 ### 9.4 Public verifier
@@ -1168,11 +1169,14 @@ PostgreSQL. Every table has `org_id`, and row-level security enforces it in addi
 | `intakes` | `intakeId`, record JSON, `recordHash`, `batchRef`, purpose, received time, state |
 | `coas` | `coaId`, state, draft JSON, frozen record JSON, `recordHash`, file hash, file location, intake, superseded COA, approver, times |
 | `chain_ops` | Outbox: operation, payload, state, transaction hash, attempts, next attempt, error |
+| `chain_txs` | Every transaction the worker signs: signer, nonce, hash, the signed bytes for rebroadcast, fees, state, block, gas used. A resend at the same nonce is a new row. The record of every use of the signing key. |
 | `chain_records` | `recordHash`, kind, transaction, block number and hash, recorded time, finalized time, effective status as last read |
 | `evidence_leaves`, `evidence_batches` | Leaf JSON and hash, batch, index, proof; batch root, size, state |
 | `seals`, `seal_leaves` | Seal document and hash, block range, mainnet transaction; each sealed log with its index |
 | `audit_log` | Per-organization sequence, time, actor, action, subject, data, previous hash, hash |
 | `idempotency_keys` | Key, request hash, response |
+| `alerts` | Kind, severity, message, data, time, acknowledgement. A standing condition (a low balance) is one row, not one a minute. |
+| `chain_cursors` | How far the worker has read each organization's registry events on each chain |
 
 **Audit log.** Append-only, enforced by revoking update and delete on the table. Each entry's hash is `SHA-256(JCS({ seq, at, actor, action, subject, data, prevHash }))`. It records every sign-in, every create, edit, submit, approve, supersede, revoke, export, settings change, and key use, with who and when. The hourly checkpoint (9.3) makes it tamper-evident to an outside party, not only to the lab.
 

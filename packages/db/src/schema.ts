@@ -5,6 +5,7 @@ import {
   boolean,
   integer,
   jsonb,
+  numeric,
   pgTable,
   primaryKey,
   text,
@@ -183,6 +184,7 @@ export const chainOps = pgTable("chain_ops", {
   error: text("error"),
   createdAt: ts("created_at").notNull(),
   updatedAt: ts("updated_at").notNull(),
+  txId: bigint("tx_id", { mode: "number" }),
 });
 
 export const chainRecords = pgTable(
@@ -286,6 +288,50 @@ export const idempotencyKeys = pgTable(
   (t) => [primaryKey({ columns: [t.orgId, t.key] })],
 );
 
+export const chainTxs = pgTable("chain_txs", {
+  id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+  orgId: uuid("org_id").notNull(),
+  chainId: integer("chain_id").notNull(),
+  signer: text("signer").notNull(),
+  nonce: bigint("nonce", { mode: "number" }).notNull(),
+  txHash: text("tx_hash").notNull(),
+  raw: text("raw").notNull(),
+  maxFeePerGas: numeric("max_fee_per_gas").notNull(),
+  maxPriorityFeePerGas: numeric("max_priority_fee_per_gas").notNull(),
+  state: text("state").notNull(),
+  sentAt: ts("sent_at").notNull(),
+  blockNumber: bigint("block_number", { mode: "number" }),
+  blockHash: text("block_hash"),
+  gasUsed: numeric("gas_used"),
+  effectiveGasPrice: numeric("effective_gas_price"),
+  createdAt: ts("created_at").notNull(),
+  updatedAt: ts("updated_at").notNull(),
+});
+
+export const alerts = pgTable("alerts", {
+  id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+  orgId: uuid("org_id").notNull(),
+  kind: text("kind").notNull(),
+  severity: text("severity").notNull(),
+  message: text("message").notNull(),
+  data: jsonb("data").$type<Record<string, unknown>>().notNull(),
+  dedupeKey: text("dedupe_key"),
+  createdAt: ts("created_at").notNull(),
+  acknowledgedAt: ts("acknowledged_at"),
+  acknowledgedBy: text("acknowledged_by"),
+});
+
+export const chainCursors = pgTable(
+  "chain_cursors",
+  {
+    orgId: uuid("org_id").notNull(),
+    chainId: integer("chain_id").notNull(),
+    name: text("name").notNull(),
+    blockNumber: bigint("block_number", { mode: "number" }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.chainId, t.name] })],
+);
+
 export const schema = {
   organizations,
   users,
@@ -305,4 +351,7 @@ export const schema = {
   sealLeaves,
   auditLog,
   idempotencyKeys,
+  chainTxs,
+  alerts,
+  chainCursors,
 };

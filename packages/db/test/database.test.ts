@@ -92,6 +92,9 @@ describe.each(drivers)("%s", (_, open) => {
       "seal_leaves",
       "audit_log",
       "idempotency_keys",
+      "chain_txs",
+      "alerts",
+      "chain_cursors",
     ]) {
       expect(byName.get(t), t).toBe(true);
     }

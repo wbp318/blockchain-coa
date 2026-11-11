@@ -1,0 +1,1013 @@
+// The anchor worker (spec 9.3): turns the outbox (chain_ops) into registry transactions. It is the
+// only component that uses the signing key. Each tick, per organization:
+//   1. confirm: settle the transaction in flight (receipt, rebroadcast, resend at a higher fee);
+//   2. watch confirmed blocks: re-queue on a changed block hash, finalize once final;
+//   3. send: the next batch, after a pre-check, a simulation that isolates any failing operation,
+//      the fee cap, and a balance check, with one transaction in flight per signer;
+//   4. watch the gas balance; 5. alert on registry events the service did not send.
+// A failure in one organization is logged and never stops the others.
+import { coaRegistryAbi, type Signer } from "@vcoa/chain";
+import { recordHash as canonicalHash, ZERO_HASH } from "@vcoa/core";
+import {
+  appendAudit,
+  chainCursors,
+  chainOps,
+  chainRecords,
+  chainTxs,
+  coas,
+  type Database,
+  intakes,
+  organizations,
+  type RecordPayload,
+  type RevokePayload,
+  type Tx,
+} from "@vcoa/db";
+import { and, asc, eq, gte, inArray, lte, sql } from "drizzle-orm";
+import { encodeFunctionData, type Hex, keccak256, parseTransaction } from "viem";
+import { raiseAlert } from "./alerts.ts";
+import { CallReverted, type ChainPort, type Receipt, type RegistryEvent } from "./chain.ts";
+import type { SignerFor, WorkerOrg } from "./signers.ts";
+
+export interface WorkerConfig {
+  /** Most operations in one recordBatch (spec 9.3: 50). */
+  maxBatch: number;
+  /** Send a smaller batch once its oldest operation has waited this long (spec 9.3: 5 s). */
+  batchWaitSeconds: number;
+  /** Resend at a higher fee, same nonce, when not mined in this long. */
+  resendAfterSeconds: number;
+  /** Fee increase for a resend; nodes need at least 10% to replace a transaction. */
+  feeBumpPercent: number;
+  gasHeadroomPercent: number;
+  /** Fee cap per chain, wei per gas; above it, operations wait (spec 8.6). */
+  maxFeePerGas: Record<number, bigint>;
+  /** Alert when the balance covers fewer days than this at the trailing 7-day spend. */
+  balanceDays: number;
+  /** Where to start reading registry events, per chain: the registry's deployment block. */
+  eventsFromBlock: Record<number, bigint>;
+  eventsMaxRange: bigint;
+}
+
+export const DEFAULT_WORKER_CONFIG: WorkerConfig = {
+  maxBatch: 50,
+  batchWaitSeconds: 5,
+  resendAfterSeconds: 60,
+  feeBumpPercent: 25,
+  gasHeadroomPercent: 20,
+  maxFeePerGas: {},
+  balanceDays: 14,
+  eventsFromBlock: {},
+  eventsMaxRange: 5000n,
+};
+
+export interface WorkerDeps {
+  db: Database;
+  chains: ReadonlyMap<number, ChainPort>;
+  signerFor: SignerFor;
+  config?: Partial<WorkerConfig>;
+  now?: () => Date;
+  log?: (level: "info" | "warn" | "error", message: string, data?: Record<string, unknown>) => void;
+}
+
+type Op = typeof chainOps.$inferSelect;
+type TxRow = typeof chainTxs.$inferSelect;
+
+const ACTOR = "worker";
+/** Errors that mean the signer or issuer is not set up, not that an operation is bad. */
+const SETUP_ERRORS = new Set(["NotAuthorizedSigner", "UnknownIssuer", "SignerIsInvalidated"]);
+const h32 = (h: string) => `0x${h}` as Hex;
+const day = (d: Date) => d.toISOString().slice(0, 10);
+const minBig = (a: bigint, b: bigint) => (a < b ? a : b);
+const maxBig = (a: bigint, b: bigint) => (a > b ? a : b);
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+function callData(ops: Op[], issuerId: number): Hex {
+  const first = ops[0] as Op;
+  if (first.op === "revoke") {
+    const p = first.payload as RevokePayload;
+    return encodeFunctionData({
+      abi: coaRegistryAbi,
+      functionName: "revoke",
+      args: [BigInt(issuerId), h32(first.recordHash), p.reasonCode, h32(p.reasonHash)],
+    });
+  }
+  return encodeFunctionData({
+    abi: coaRegistryAbi,
+    functionName: "recordBatch",
+    args: [
+      BigInt(issuerId),
+      ops.map((o) => {
+        const p = o.payload as RecordPayload;
+        return {
+          kind: p.kind,
+          purpose: p.purpose,
+          recordHash: h32(o.recordHash),
+          batchRef: h32(p.batchRef),
+          fileHash: h32(p.fileHash),
+          supersedes: h32(p.supersedes),
+        };
+      }),
+    ],
+  });
+}
+
+export class AnchorWorker {
+  readonly #db: Database;
+  readonly #chains: ReadonlyMap<number, ChainPort>;
+  readonly #signerFor: SignerFor;
+  readonly #cfg: WorkerConfig;
+  readonly #now: () => Date;
+  readonly #log: NonNullable<WorkerDeps["log"]>;
+
+  constructor(deps: WorkerDeps) {
+    this.#db = deps.db;
+    this.#chains = deps.chains;
+    this.#signerFor = deps.signerFor;
+    this.#cfg = { ...DEFAULT_WORKER_CONFIG, ...deps.config };
+    this.#now = deps.now ?? (() => new Date());
+    this.#log =
+      deps.log ?? ((level, msg, data) => console[level](JSON.stringify({ level, msg, ...data })));
+  }
+
+  /** One pass over every organization whose chain this worker serves. */
+  async tick(): Promise<void> {
+    const orgs = await this.#db.asSystem((tx) => tx.select().from(organizations));
+    for (const o of orgs) {
+      const port = this.#chains.get(o.chainId);
+      if (port === undefined) continue;
+      const org: WorkerOrg = {
+        id: o.id,
+        slug: o.slug,
+        chainId: o.chainId,
+        registry: o.registry as Hex,
+        issuerId: o.issuerId,
+        settings: o.settings,
+      };
+      try {
+        await this.runOrg(org, port);
+      } catch (e) {
+        this.#log("error", "organization failed this tick", { org: o.slug, error: message(e) });
+      }
+    }
+  }
+
+  async runOrg(org: WorkerOrg, port: ChainPort): Promise<void> {
+    const signer = await this.#signerFor(org);
+    await this.#confirm(org, port, signer);
+    await this.#watchConfirmed(org, port);
+    if (signer) {
+      await this.#send(org, port, signer);
+      await this.#watchBalance(org, port, signer);
+    }
+    await this.#watchEvents(org, port, signer?.address);
+  }
+
+  // ---------------------------------------------------------------- 1. confirm
+
+  async #confirm(org: WorkerOrg, port: ChainPort, signer: Signer | undefined) {
+    const open = await this.#db.withOrg(org.id, (tx) =>
+      tx
+        .select()
+        .from(chainTxs)
+        .where(and(eq(chainTxs.chainId, port.chainId), eq(chainTxs.state, "sent"))),
+    );
+    for (const sent of open) await this.#settleNonce(org, port, sent, signer);
+  }
+
+  /** Every transaction at this nonce: the newest is "sent", any earlier ones "replaced". */
+  async #settleNonce(org: WorkerOrg, port: ChainPort, sent: TxRow, signer: Signer | undefined) {
+    const now = this.#now();
+    const siblings = await this.#db.withOrg(org.id, (tx) =>
+      tx
+        .select()
+        .from(chainTxs)
+        .where(
+          and(
+            eq(chainTxs.chainId, port.chainId),
+            eq(chainTxs.signer, sent.signer),
+            eq(chainTxs.nonce, sent.nonce),
+            inArray(chainTxs.state, ["sent", "replaced"]),
+          ),
+        ),
+    );
+    for (const s of siblings) {
+      const r = await port.receipt(s.txHash as Hex);
+      if (r) {
+        const ts = (await port.block(r.blockNumber))?.timestamp;
+        await this.#db.withOrg(org.id, (tx) =>
+          this.#settle(tx, org, s, siblings, r, ts ?? Math.floor(now.getTime() / 1000), now),
+        );
+        return;
+      }
+    }
+    // Nothing at this nonce is mined.
+    if ((await port.nonce(sent.signer as Hex, "latest")) > sent.nonce) {
+      // Something else used the signer's nonce: the batch was never recorded.
+      await this.#db.withOrg(org.id, async (tx) => {
+        const ids = siblings.map((s) => s.id);
+        await tx
+          .update(chainTxs)
+          .set({ state: "dropped", updatedAt: now })
+          .where(inArray(chainTxs.id, ids));
+        const ops = await tx.select().from(chainOps).where(inArray(chainOps.txId, ids));
+        await this.#requeue(
+          tx,
+          org,
+          ops,
+          "the signer's nonce was used by another transaction",
+          now,
+        );
+        await raiseAlert(
+          tx,
+          org.id,
+          {
+            kind: "nonce-used-elsewhere",
+            severity: "critical",
+            message: `Signer ${sent.signer} used nonce ${sent.nonce} in a transaction the service did not send.`,
+            data: { signer: sent.signer, nonce: sent.nonce },
+            dedupeKey: `nonce-used-elsewhere:${sent.signer}:${sent.nonce}`,
+          },
+          now,
+        );
+      });
+      return;
+    }
+    if (!(await port.knows(sent.txHash as Hex))) {
+      // Signed and stored but never reached the node, or dropped from its pool: send it again.
+      await this.#broadcast(port, sent.raw as Hex);
+      return;
+    }
+    if (now.getTime() - sent.sentAt.getTime() >= this.#cfg.resendAfterSeconds * 1000) {
+      await this.#resend(org, port, sent, signer, now);
+    }
+  }
+
+  async #settle(
+    tx: Tx,
+    org: WorkerOrg,
+    mined: TxRow,
+    siblings: TxRow[],
+    r: Receipt,
+    blockTimestamp: number,
+    now: Date,
+  ) {
+    const others = siblings.filter((s) => s.id !== mined.id).map((s) => s.id);
+    if (others.length > 0) {
+      await tx
+        .update(chainTxs)
+        .set({ state: "replaced", updatedAt: now })
+        .where(inArray(chainTxs.id, others));
+    }
+    await tx
+      .update(chainTxs)
+      .set({
+        state: r.status === "success" ? "mined" : "reverted",
+        blockNumber: Number(r.blockNumber),
+        blockHash: r.blockHash,
+        gasUsed: r.gasUsed.toString(),
+        effectiveGasPrice: r.effectiveGasPrice.toString(),
+        updatedAt: now,
+      })
+      .where(eq(chainTxs.id, mined.id));
+    const ops = await tx
+      .select()
+      .from(chainOps)
+      .where(
+        inArray(
+          chainOps.txId,
+          siblings.map((s) => s.id),
+        ),
+      );
+    if (r.status === "success") {
+      await this.#confirmOps(
+        tx,
+        org,
+        ops,
+        mined.txHash,
+        r.blockNumber,
+        r.blockHash,
+        blockTimestamp,
+        now,
+      );
+    } else {
+      // Simulated first, so a revert means the chain changed in between; isolate next time.
+      await this.#requeue(tx, org, ops, "the transaction reverted", now);
+    }
+  }
+
+  async #resend(
+    org: WorkerOrg,
+    port: ChainPort,
+    sent: TxRow,
+    signer: Signer | undefined,
+    now: Date,
+  ) {
+    if (signer === undefined || signer.address !== sent.signer) return; // the signer changed; wait
+    const t = parseTransaction(sent.raw as Hex);
+    const { baseFee, priorityFee } = await port.fees();
+    const bump = (x: bigint) => (x * BigInt(100 + this.#cfg.feeBumpPercent)) / 100n;
+    const oldFee = BigInt(sent.maxFeePerGas);
+    let prio = maxBig(bump(BigInt(sent.maxPriorityFeePerGas)), priorityFee);
+    let fee = maxBig(bump(oldFee), 2n * baseFee + prio);
+    const cap = this.#cfg.maxFeePerGas[port.chainId];
+    if (cap !== undefined && fee > cap) {
+      fee = cap;
+      if (fee < bump(oldFee)) return; // cannot outbid the stuck transaction within the cap; wait
+    }
+    prio = minBig(prio, fee);
+    const raw = await signer.signTransaction({
+      type: "eip1559",
+      chainId: port.chainId,
+      nonce: sent.nonce,
+      to: t.to as Hex,
+      data: t.data as Hex,
+      gas: t.gas as bigint,
+      maxFeePerGas: fee,
+      maxPriorityFeePerGas: prio,
+      value: 0n,
+    });
+    const hash = keccak256(raw);
+    await this.#db.withOrg(org.id, async (tx) => {
+      const [row] = await tx
+        .insert(chainTxs)
+        .values({
+          orgId: org.id,
+          chainId: port.chainId,
+          signer: signer.address,
+          nonce: sent.nonce,
+          txHash: hash,
+          raw,
+          maxFeePerGas: fee.toString(),
+          maxPriorityFeePerGas: prio.toString(),
+          state: "sent",
+          sentAt: now,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .returning({ id: chainTxs.id });
+      await tx
+        .update(chainTxs)
+        .set({ state: "replaced", updatedAt: now })
+        .where(eq(chainTxs.id, sent.id));
+      await tx
+        .update(chainOps)
+        .set({ txId: row?.id, txHash: hash, updatedAt: now })
+        .where(eq(chainOps.txId, sent.id));
+      await appendAudit(
+        tx,
+        org.id,
+        {
+          actor: ACTOR,
+          action: "chain.send",
+          subject: `tx:${hash}`,
+          data: {
+            nonce: sent.nonce,
+            signer: signer.address,
+            replaces: sent.txHash,
+            maxFeePerGas: fee.toString(),
+          },
+        },
+        now,
+      );
+    });
+    await this.#broadcast(port, raw);
+  }
+
+  // ---------------------------------------------------------------- 2. confirmed blocks
+
+  async #watchConfirmed(org: WorkerOrg, port: ChainPort) {
+    const confirmed = await this.#db.withOrg(org.id, (tx) =>
+      tx.select().from(chainOps).where(eq(chainOps.state, "confirmed")),
+    );
+    if (confirmed.length === 0) return;
+    const finalized = await port.finalizedBlock();
+    const byBlock = new Map<number, Op[]>();
+    for (const op of confirmed) {
+      const n = op.blockNumber as number;
+      byBlock.set(n, [...(byBlock.get(n) ?? []), op]);
+    }
+    const now = this.#now();
+    for (const [n, ops] of byBlock) {
+      const b = await port.block(BigInt(n));
+      await this.#db.withOrg(org.id, async (tx) => {
+        if (b === undefined || b.hash !== ops[0]?.blockHash) {
+          await tx
+            .update(chainTxs)
+            .set({ state: "reorged", updatedAt: now })
+            .where(and(eq(chainTxs.blockNumber, n), eq(chainTxs.state, "mined")));
+          await this.#requeue(tx, org, ops, `block ${n} changed (reorganization)`, now);
+          await raiseAlert(
+            tx,
+            org.id,
+            {
+              kind: "reorg",
+              severity: "warning",
+              message: `Block ${n} was replaced; ${ops.length} operations were re-queued and will be sent again.`,
+              data: { block: n, operations: ops.length },
+              dedupeKey: `reorg:${port.chainId}:${n}:${ops[0]?.blockHash}`,
+            },
+            now,
+          );
+        } else if (BigInt(n) <= finalized) {
+          await this.#finalize(tx, ops, now);
+        }
+      });
+    }
+  }
+
+  async #finalize(tx: Tx, ops: Op[], now: Date) {
+    await tx
+      .update(chainOps)
+      .set({ state: "finalized", updatedAt: now })
+      .where(
+        inArray(
+          chainOps.id,
+          ops.map((o) => o.id),
+        ),
+      );
+    const records = ops.filter((o) => o.op === "record").map((o) => o.recordHash);
+    if (records.length === 0) return;
+    await tx
+      .update(chainRecords)
+      .set({ finalizedAt: now, updatedAt: now })
+      .where(inArray(chainRecords.recordHash, records));
+    await tx
+      .update(intakes)
+      .set({ state: "finalized" })
+      .where(and(inArray(intakes.recordHash, records), eq(intakes.state, "recorded")));
+  }
+
+  // ---------------------------------------------------------------- 3. send
+
+  async #send(org: WorkerOrg, port: ChainPort, signer: Signer) {
+    const now = this.#now();
+    const cfg = this.#cfg;
+    const raw = await this.#db.withOrg(org.id, async (tx): Promise<Hex | undefined> => {
+      // One transaction in flight per signer, even with several workers (spec 9.3).
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtextextended(${`worker:${org.id}:${port.chainId}`}, 0))`,
+      );
+      const [inFlight] = await tx
+        .select({ id: chainTxs.id })
+        .from(chainTxs)
+        .where(and(eq(chainTxs.chainId, port.chainId), eq(chainTxs.state, "sent")))
+        .limit(1);
+      if (inFlight) return undefined;
+      const queued = await tx
+        .select()
+        .from(chainOps)
+        .where(and(eq(chainOps.state, "queued"), lte(chainOps.nextAttemptAt, now)))
+        .orderBy(asc(chainOps.id))
+        .limit(cfg.maxBatch);
+      const first = queued[0];
+      if (first === undefined) return undefined;
+      // A revocation goes alone; record operations go together, up to the first revocation, so
+      // nothing is revoked before it is recorded.
+      const stop = queued.findIndex((o) => o.op !== "record");
+      const batch =
+        first.op === "revoke" ? [first] : queued.slice(0, stop === -1 ? undefined : stop);
+      const waited = now.getTime() - first.createdAt.getTime();
+      if (batch.length < cfg.maxBatch && waited < cfg.batchWaitSeconds * 1000) return undefined;
+
+      // Pre-check: drop what the chain already has identically (spec 9.3).
+      const pending: Op[] = [];
+      for (const op of batch) if (!(await this.#precheck(tx, org, port, op, now))) pending.push(op);
+      if (pending.length === 0) return undefined;
+
+      // Fees and the cap: above it, everything waits (spec 8.6).
+      const { baseFee, priorityFee } = await port.fees();
+      const cap = cfg.maxFeePerGas[port.chainId];
+      if (cap !== undefined && baseFee + priorityFee > cap) {
+        await raiseAlert(
+          tx,
+          org.id,
+          {
+            kind: "fee-cap",
+            severity: "warning",
+            message: `Gas fees (${baseFee + priorityFee} wei per gas) are above the cap of ${cap}; ${pending.length} operations are waiting.`,
+            data: {
+              baseFee: baseFee.toString(),
+              priorityFee: priorityFee.toString(),
+              cap: cap.toString(),
+            },
+            dedupeKey: `fee-cap:${port.chainId}:${day(now)}`,
+          },
+          now,
+        );
+        return undefined;
+      }
+      const maxFee =
+        cap === undefined ? 2n * baseFee + priorityFee : minBig(2n * baseFee + priorityFee, cap);
+      const maxPrio = minBig(priorityFee, maxFee);
+
+      // Simulate; on a revert, find the operations that cause it, one at a time, in order.
+      let survivors = pending;
+      let gas: bigint;
+      try {
+        gas = await port.estimate(signer.address, org.registry, callData(survivors, org.issuerId));
+      } catch (e) {
+        if (!(e instanceof CallReverted)) throw e;
+        if (e.errorName && SETUP_ERRORS.has(e.errorName)) {
+          await this.#setupAlert(tx, org, signer, e.errorName, now);
+          return undefined;
+        }
+        survivors = [];
+        for (const op of pending) {
+          try {
+            await port.estimate(
+              signer.address,
+              org.registry,
+              callData([...survivors, op], org.issuerId),
+            );
+            survivors.push(op);
+          } catch (e2) {
+            if (!(e2 instanceof CallReverted)) throw e2;
+            await this.#fail(tx, org, op, e2.errorName ?? "reverted", now);
+          }
+        }
+        if (survivors.length === 0) return undefined;
+        gas = await port.estimate(signer.address, org.registry, callData(survivors, org.issuerId));
+      }
+      const gasLimit = (gas * BigInt(100 + cfg.gasHeadroomPercent)) / 100n;
+
+      const balance = await port.balance(signer.address);
+      if (balance < gasLimit * maxFee) {
+        await raiseAlert(
+          tx,
+          org.id,
+          {
+            kind: "out-of-gas",
+            severity: "critical",
+            message: `Signer ${signer.address} cannot pay for the next transaction; ${survivors.length} operations are waiting. Top up its balance.`,
+            data: { balance: balance.toString(), needed: (gasLimit * maxFee).toString() },
+            dedupeKey: `out-of-gas:${port.chainId}:${day(now)}`,
+          },
+          now,
+        );
+        return undefined;
+      }
+
+      const data = callData(survivors, org.issuerId);
+      const nonce = await port.nonce(signer.address, "pending");
+      const signed = await signer.signTransaction({
+        type: "eip1559",
+        chainId: port.chainId,
+        nonce,
+        to: org.registry,
+        data,
+        gas: gasLimit,
+        maxFeePerGas: maxFee,
+        maxPriorityFeePerGas: maxPrio,
+        value: 0n,
+      });
+      const hash = keccak256(signed);
+      const [row] = await tx
+        .insert(chainTxs)
+        .values({
+          orgId: org.id,
+          chainId: port.chainId,
+          signer: signer.address,
+          nonce,
+          txHash: hash,
+          raw: signed,
+          maxFeePerGas: maxFee.toString(),
+          maxPriorityFeePerGas: maxPrio.toString(),
+          state: "sent",
+          sentAt: now,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .returning({ id: chainTxs.id });
+      await tx
+        .update(chainOps)
+        .set({
+          state: "submitted",
+          txId: row?.id,
+          txHash: hash,
+          nonce,
+          attempts: sql`${chainOps.attempts} + 1`,
+          updatedAt: now,
+        })
+        .where(
+          inArray(
+            chainOps.id,
+            survivors.map((o) => o.id),
+          ),
+        );
+      // Every use of the signing key is in the audit log (spec 9.7).
+      await appendAudit(
+        tx,
+        org.id,
+        {
+          actor: ACTOR,
+          action: "chain.send",
+          subject: `tx:${hash}`,
+          data: {
+            nonce,
+            signer: signer.address,
+            call: first.op === "revoke" ? "revoke" : "recordBatch",
+            operations: survivors.length,
+          },
+        },
+        now,
+      );
+      return signed;
+    });
+    // After the commit: if this fails or the process dies here, the next tick sends it again.
+    if (raw) await this.#broadcast(port, raw);
+  }
+
+  /** True when the operation needs no transaction: done already, or failed. */
+  async #precheck(tx: Tx, org: WorkerOrg, port: ChainPort, op: Op, now: Date): Promise<boolean> {
+    const on = await port.record(org.registry, org.issuerId, op.recordHash);
+    if (op.op === "record") {
+      if (on === undefined || on.effective === 4) return false; // absent, or void: send (re-attests)
+      const p = op.payload as RecordPayload;
+      const same =
+        on.kind === p.kind &&
+        on.purpose === p.purpose &&
+        on.batchRef === p.batchRef &&
+        on.fileHash === p.fileHash &&
+        on.supersedes === p.supersedes;
+      if (!same) {
+        await this.#fail(tx, org, op, "AlreadyRecorded", now);
+        return true;
+      }
+      return this.#confirmFromLog(tx, org, port, op, "Recorded", now);
+    }
+    const p = op.payload as RevokePayload;
+    if (on?.effective === 3 && on.reasonCode === p.reasonCode && on.reasonHash === p.reasonHash) {
+      return this.#confirmFromLog(tx, org, port, op, "Revoked", now);
+    }
+    return false;
+  }
+
+  async #confirmFromLog(tx: Tx, org: WorkerOrg, port: ChainPort, op: Op, event: string, now: Date) {
+    const from = this.#cfg.eventsFromBlock[port.chainId] ?? 0n;
+    const latest = await port.latestBlock();
+    const ev = (
+      await port.events(org.registry, org.issuerId, from, latest, op.recordHash)
+    ).findLast((e) => e.name === event);
+    if (ev === undefined) return false; // cannot place it; sending again is harmless (7.4)
+    const ts = (await port.block(ev.blockNumber))?.timestamp ?? Math.floor(now.getTime() / 1000);
+    await this.#confirmOps(tx, org, [op], ev.txHash, ev.blockNumber, ev.blockHash, ts, now);
+    return true;
+  }
+
+  async #confirmOps(
+    tx: Tx,
+    org: WorkerOrg,
+    ops: Op[],
+    txHash: string,
+    blockNumber: bigint,
+    blockHash: string,
+    blockTimestamp: number,
+    now: Date,
+  ) {
+    const recordedAt = new Date(blockTimestamp * 1000);
+    for (const op of ops) {
+      await tx
+        .update(chainOps)
+        .set({
+          state: "confirmed",
+          txHash,
+          blockNumber: Number(blockNumber),
+          blockHash,
+          error: null,
+          updatedAt: now,
+        })
+        .where(eq(chainOps.id, op.id));
+      if (op.op === "record") {
+        const p = op.payload as RecordPayload;
+        const values = {
+          kind: p.kind,
+          txHash,
+          blockNumber: Number(blockNumber),
+          blockHash,
+          recordedAt,
+          finalizedAt: null,
+          effective: 1,
+          updatedAt: now,
+        };
+        await tx
+          .insert(chainRecords)
+          .values({ orgId: org.id, recordHash: op.recordHash, ...values })
+          .onConflictDoUpdate({
+            target: [chainRecords.orgId, chainRecords.recordHash],
+            set: values,
+          });
+        await tx
+          .update(intakes)
+          .set({ state: "recorded" })
+          .where(and(eq(intakes.recordHash, op.recordHash), eq(intakes.state, "queued")));
+        await tx
+          .update(coas)
+          .set({ state: "recorded", updatedAt: now })
+          .where(and(eq(coas.recordHash, op.recordHash), eq(coas.state, "approved")));
+      } else {
+        await tx
+          .update(chainRecords)
+          .set({ effective: 3, updatedAt: now })
+          .where(eq(chainRecords.recordHash, op.recordHash));
+      }
+    }
+  }
+
+  /** Back to the queue: after a reorganization, a revert, or a dropped nonce. */
+  async #requeue(tx: Tx, org: WorkerOrg, ops: Op[], reason: string, now: Date) {
+    if (ops.length === 0) return;
+    await tx
+      .update(chainOps)
+      .set({
+        state: "queued",
+        txId: null,
+        txHash: null,
+        nonce: null,
+        blockNumber: null,
+        blockHash: null,
+        nextAttemptAt: now,
+        error: reason,
+        updatedAt: now,
+      })
+      .where(
+        inArray(
+          chainOps.id,
+          ops.map((o) => o.id),
+        ),
+      );
+    const records = ops.filter((o) => o.op === "record").map((o) => o.recordHash);
+    if (records.length > 0) {
+      await tx.delete(chainRecords).where(inArray(chainRecords.recordHash, records));
+      await tx
+        .update(intakes)
+        .set({ state: "queued" })
+        .where(
+          and(
+            inArray(intakes.recordHash, records),
+            inArray(intakes.state, ["recorded", "finalized"]),
+          ),
+        );
+      await tx
+        .update(coas)
+        .set({ state: "approved", updatedAt: now })
+        .where(and(inArray(coas.recordHash, records), eq(coas.state, "recorded")));
+    }
+    const revokes = ops.filter((o) => o.op === "revoke").map((o) => o.recordHash);
+    if (revokes.length > 0) {
+      await tx
+        .update(chainRecords)
+        .set({ effective: 1, updatedAt: now })
+        .where(and(inArray(chainRecords.recordHash, revokes), eq(chainRecords.effective, 3)));
+    }
+    await appendAudit(
+      tx,
+      org.id,
+      {
+        actor: ACTOR,
+        action: "chain.op.requeue",
+        subject: `org:${org.id}`,
+        data: { reason, operations: ops.map((o) => o.id) },
+      },
+      now,
+    );
+  }
+
+  /** An operation the registry will never accept. It never blocks the others (spec 9.3). */
+  async #fail(tx: Tx, org: WorkerOrg, op: Op, error: string, now: Date) {
+    await tx
+      .update(chainOps)
+      .set({ state: "failed", error, updatedAt: now })
+      .where(eq(chainOps.id, op.id));
+    if (op.op === "record") {
+      await tx
+        .update(intakes)
+        .set({ state: "failed" })
+        .where(and(eq(intakes.recordHash, op.recordHash), eq(intakes.state, "queued")));
+      await tx
+        .update(coas)
+        .set({ state: "failed", updatedAt: now })
+        .where(and(eq(coas.recordHash, op.recordHash), eq(coas.state, "approved")));
+      // A failed successor does not supersede: its predecessor stands (6.2.4).
+      const p = op.payload as RecordPayload;
+      if (p.supersedes !== ZERO_HASH) {
+        const [onChain] = await tx
+          .select({ h: chainRecords.recordHash })
+          .from(chainRecords)
+          .where(eq(chainRecords.recordHash, p.supersedes));
+        await tx
+          .update(coas)
+          .set({ state: onChain ? "recorded" : "approved", updatedAt: now })
+          .where(and(eq(coas.recordHash, p.supersedes), eq(coas.state, "superseded")));
+      }
+    }
+    await raiseAlert(
+      tx,
+      org.id,
+      {
+        kind: "operation-failed",
+        severity: "critical",
+        message: `The registry refused to ${op.op} ${op.recordHash} (${error}). Nothing else was held up.`,
+        data: { operation: op.id, op: op.op, recordHash: op.recordHash, error },
+        dedupeKey: `operation-failed:${op.id}`,
+      },
+      now,
+    );
+    await appendAudit(
+      tx,
+      org.id,
+      {
+        actor: ACTOR,
+        action: "chain.op.fail",
+        subject: `record:${op.recordHash}`,
+        data: { operation: op.id, op: op.op, error },
+      },
+      now,
+    );
+    this.#log("warn", "operation failed", { org: org.slug, operation: op.id, error });
+  }
+
+  async #setupAlert(tx: Tx, org: WorkerOrg, signer: Signer, error: string, now: Date) {
+    await raiseAlert(
+      tx,
+      org.id,
+      {
+        kind: "signer-not-authorized",
+        severity: "critical",
+        message: `The registry refuses signer ${signer.address} for issuer ${org.issuerId} (${error}). The issuer admin must authorize it; operations are waiting, none has failed.`,
+        data: { signer: signer.address, issuerId: org.issuerId, error },
+        dedupeKey: `signer-not-authorized:${signer.address}:${day(now)}`,
+      },
+      now,
+    );
+  }
+
+  async #broadcast(port: ChainPort, raw: Hex) {
+    try {
+      await port.sendRaw(raw);
+    } catch (e) {
+      // Already known, or the node is unreachable: the next tick looks again.
+      this.#log("warn", "broadcast failed; will retry", { error: message(e) });
+    }
+  }
+
+  // ---------------------------------------------------------------- 4. balance
+
+  async #watchBalance(org: WorkerOrg, port: ChainPort, signer: Signer) {
+    const now = this.#now();
+    const since = new Date(now.getTime() - 7 * 86_400_000);
+    const [spent] = await this.#db.withOrg(org.id, (tx) =>
+      tx
+        .select({
+          wei: sql<string>`coalesce(sum(${chainTxs.gasUsed} * ${chainTxs.effectiveGasPrice}), 0)::text`,
+        })
+        .from(chainTxs)
+        .where(
+          and(
+            eq(chainTxs.chainId, port.chainId),
+            inArray(chainTxs.state, ["mined", "reverted"]),
+            gte(chainTxs.sentAt, since),
+          ),
+        ),
+    );
+    const week = BigInt((spent?.wei ?? "0").split(".")[0] as string);
+    if (week === 0n) return;
+    const balance = await port.balance(signer.address);
+    const days = Number((balance * 7n * 100n) / week) / 100;
+    if (days >= this.#cfg.balanceDays) return;
+    await this.#db.withOrg(org.id, (tx) =>
+      raiseAlert(
+        tx,
+        org.id,
+        {
+          kind: "low-balance",
+          severity: days < 3 ? "critical" : "warning",
+          message: `Signer ${signer.address} has gas for about ${days.toFixed(1)} days at last week's spend. Top it up.`,
+          data: { balance: balance.toString(), weekSpend: week.toString(), days },
+          dedupeKey: `low-balance:${port.chainId}:${day(now)}`,
+        },
+        now,
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------- 5. registry events
+
+  async #watchEvents(org: WorkerOrg, port: ChainPort, ownSigner: string | undefined) {
+    const name = "registry-events";
+    const [cursor] = await this.#db.withOrg(org.id, (tx) =>
+      tx
+        .select()
+        .from(chainCursors)
+        .where(and(eq(chainCursors.chainId, port.chainId), eq(chainCursors.name, name))),
+    );
+    const from = cursor
+      ? BigInt(cursor.blockNumber) + 1n
+      : (this.#cfg.eventsFromBlock[port.chainId] ?? 0n);
+    const latest = await port.latestBlock();
+    if (from > latest) return;
+    const to = minBig(latest, from + this.#cfg.eventsMaxRange - 1n);
+    const events = await port.events(org.registry, org.issuerId, from, to);
+    const now = this.#now();
+    await this.#db.withOrg(org.id, async (tx) => {
+      const hashes = [...new Set(events.map((e) => e.txHash.toLowerCase()))];
+      const ours = new Set(
+        hashes.length === 0
+          ? []
+          : (
+              await tx
+                .select({ h: chainTxs.txHash })
+                .from(chainTxs)
+                .where(inArray(chainTxs.txHash, hashes))
+            ).map((r) => r.h),
+      );
+      for (const ev of events) {
+        if (ours.has(ev.txHash.toLowerCase())) continue;
+        const alert = this.#eventAlert(org, ev, ownSigner);
+        if (alert) {
+          await raiseAlert(
+            tx,
+            org.id,
+            { ...alert, dedupeKey: `event:${ev.txHash}:${ev.logIndex}` },
+            now,
+          );
+        }
+      }
+      await tx
+        .insert(chainCursors)
+        .values({ orgId: org.id, chainId: port.chainId, name, blockNumber: Number(to) })
+        .onConflictDoUpdate({
+          target: [chainCursors.orgId, chainCursors.chainId, chainCursors.name],
+          set: { blockNumber: Number(to) },
+        });
+    });
+  }
+
+  /** Registry changes the service did not make (spec 9.3). */
+  #eventAlert(org: WorkerOrg, ev: RegistryEvent, ownSigner: string | undefined) {
+    const a = ev.args;
+    const where = { txHash: ev.txHash, block: Number(ev.blockNumber) };
+    const lower = (v: unknown) => String(v).toLowerCase();
+    switch (ev.name) {
+      case "Recorded":
+        return {
+          kind: "foreign-record",
+          severity: "critical" as const,
+          message: `A record (${lower(a["recordHash"])}) was added for this issuer by ${lower(a["signer"])}, not by the service.`,
+          data: { ...where, recordHash: lower(a["recordHash"]), signer: lower(a["signer"]) },
+        };
+      case "Revoked":
+        return {
+          kind: "foreign-revocation",
+          severity: "critical" as const,
+          message: `Record ${lower(a["recordHash"])} was revoked by ${lower(a["by"])}, not by the service.`,
+          data: { ...where, recordHash: lower(a["recordHash"]), by: lower(a["by"]) },
+        };
+      case "Reattested":
+        return {
+          kind: "foreign-reattestation",
+          severity: "warning" as const,
+          message: `Record ${lower(a["recordHash"])} was re-attested by ${lower(a["signer"])}, not by the service.`,
+          data: { ...where, recordHash: lower(a["recordHash"]) },
+        };
+      case "SignerSet": {
+        // Authorizing this service's own signer is expected setup: recorded, not a warning.
+        const own = ownSigner !== undefined && lower(a["signer"]) === ownSigner.toLowerCase();
+        return {
+          kind: "signer-changed",
+          severity: own ? ("info" as const) : ("warning" as const),
+          message: `The issuer admin set ${own ? "this service's signer" : "signer"} ${lower(a["signer"])} (valid from ${a["validFrom"]}, until ${a["validUntil"] || "no end"}).`,
+          data: { ...where, signer: lower(a["signer"]), own },
+        };
+      }
+      case "SignerInvalidated":
+        return {
+          kind: "signer-invalidated",
+          severity: "critical" as const,
+          message: `Signer ${lower(a["signer"])} was invalidated from ${a["invalidFrom"]}: its records from then are void.`,
+          data: { ...where, signer: lower(a["signer"]) },
+        };
+      case "IssuerAdminTransferStarted":
+      case "IssuerAdminTransferred":
+        return {
+          kind: "admin-changed",
+          severity: "critical" as const,
+          message: `The issuer's admin is changing (${ev.name}) to ${lower(a["newAdmin"])}.`,
+          data: { ...where, newAdmin: lower(a["newAdmin"]) },
+        };
+      case "IssuerMetadataUpdated": {
+        const onChain = lower(a["metadataHash"]).replace(/^0x/, "");
+        const active = org.settings["issuerMetadata"];
+        const matches = active !== undefined && canonicalHash(active) === onChain;
+        return {
+          kind: "metadata-changed",
+          severity: matches ? ("info" as const) : ("critical" as const),
+          message: matches
+            ? "The issuer metadata hash on-chain was updated and matches the active document."
+            : "The issuer metadata hash on-chain does not match the active document: verifiers will fail the issuer binding until the right document is active.",
+          data: { ...where, metadataHash: onChain },
+        };
+      }
+      default:
+        return undefined;
+    }
+  }
+}

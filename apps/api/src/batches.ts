@@ -10,10 +10,10 @@ import {
   type Tracking,
   vrfPublicKey,
 } from "@vcoa/core";
+import type { SecretStore } from "@vcoa/db";
 import { appendAudit, batches, type Database, type Tx, vrfKeys } from "@vcoa/db";
 import { and, eq, ne } from "drizzle-orm";
 import { Problem } from "./http.ts";
-import type { SecretStore } from "./secrets.ts";
 
 const trackingKey = (orgId: string, scheme: string, jurisdiction: string, normalizedId: string) =>
   and(

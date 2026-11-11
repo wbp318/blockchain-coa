@@ -1,5 +1,5 @@
 export { coaRegistryAbi } from "./abi.ts";
-export { type PreparedCall, prepareSetIssuerMetadata } from "./admin.ts";
+export { type PreparedCall, prepareSetIssuerMetadata, prepareSetSigner } from "./admin.ts";
 export { ChainReadError, MultiEndpointReader, type ReaderOptions } from "./reader.ts";
 export { LocalKeySigner, type Signer, signerAccount } from "./signer.ts";
 export {

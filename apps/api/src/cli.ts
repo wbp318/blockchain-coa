@@ -6,11 +6,10 @@
 //                  Development: the secret goes to SECRETS_DIR (default .data/secrets).
 import { randomBytes } from "node:crypto";
 import { parseArgs } from "node:util";
-import { openDatabase, organizations } from "@vcoa/db";
+import { FileSecretStore, openDatabase, organizations } from "@vcoa/db";
 import { eq } from "drizzle-orm";
 import type { Role } from "./auth/principal.ts";
 import { createVrfKey } from "./batches.ts";
-import { FileSecretStore } from "./secrets.ts";
 import { createUser } from "./users.ts";
 
 const USAGE = `usage:

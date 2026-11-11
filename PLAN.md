@@ -105,14 +105,14 @@ Companion to [`SPEC.md`](./SPEC.md). The spec says what to build and why. This p
 - [x] **P4.5** Intake endpoints. Building the record, computing the batch reference through the `batches` table, and inserting the outbox row all happen in one transaction.
 - [x] **P4.6** COA endpoints (9.2): reserve, upload with hash check, edit, profile validation, submit, approve (freeze, hash, outbox), supersede, revoke, QR artwork, bundle.
 - [x] **P4.7** Public endpoints with rate limits, CORS, and `Cache-Control: private`: bundle by `coaId`, by record hash, and by file hash; the file; issuer metadata; `404` and `410`; bundles without an anchor while pending.
-- [ ] **P4.8** Worker (9.3): batching, pre-check, one transaction in flight per signer, fee cap with queueing, error isolation, confirmation and finality, re-queue when a block hash changes, balance watch, and alerts on registry events the service did not request.
+- [x] **P4.8** Worker (9.3): batching, pre-check, one transaction in flight per signer, fee cap with queueing, error isolation, confirmation and finality, re-queue when a block hash changes, balance watch, and alerts on registry events the service did not request.
 - [ ] **P4.9** Idempotency keys, problem-details errors, and an OpenAPI document generated from the route schemas.
 - [ ] **P4.10** Integration tests over HTTP for scenarios S1, S2, S5, S6, and S8, plus failure injection: chain unreachable then restored; duplicate submission; one bad operation in a batch.
 - [ ] **P4.11** CI job on real PostgreSQL: two workers with one signer never double-send; one organization cannot read another's rows.
 
 **Done when:** the scenarios pass, and a test that kills the worker mid-batch and restarts it shows nothing lost and nothing recorded twice.
 
-**Phase 4 notes (2026-11-10), for whoever picks up P4.8.** `apps/api/README.md` describes every endpoint built so far.
+**Phase 4 notes (2026-11-10).** `apps/api/README.md` describes every endpoint built so far.
 
 - Decisions made where the spec was silent, all recorded in code and the API README:
   - A profile's tracking rules apply to intakes (`validateIntakeDraft`); written into spec 9.9.
@@ -128,12 +128,15 @@ Companion to [`SPEC.md`](./SPEC.md). The spec says what to build and why. This p
   - After a VRF key rotation a bundle could lack a proof under the new key, which fails `batch.proof`. Bundles now compute it; reading a bundle stores nothing.
   - The body was validated before the access check, so a caller without access got schema errors instead of `403`.
   - A list test depended on the order of equal timestamps.
-- P4.8 must:
-  - Move business states only with conditional updates (`queued → recorded` while still `queued`), since a revocation can be requested while the record operation is in flight (comment in `packages/db/src/chain-ops.ts`).
-  - Not put a COA in the same transaction as its intake: the same block gives the same `recordedAt`, and the verifier warns on `intake.timing`.
-  - Decide what happens to an old COA marked `superseded` at approval if its successor's operation fails.
-  - Cross-check the active issuer metadata against the on-chain `metadataHash` and alert on a difference.
-- Alerts need a home. Spec 9.7 lists no table for them, though 9.1's dashboard shows alerts and section 11 says alerts reach the operator. The plan is an `alerts` table (organization, kind, message, data, time, acknowledged), written into spec 9.7 when P4.8 adds it, with an `Alerter` interface that also logs.
+- P4.8 (done 2026-11-10), as `apps/worker/README.md` describes:
+  - Business states move only with conditional updates, so a revocation requested while its record is in flight is never overwritten.
+  - A COA whose successor's operation fails is restored from `superseded` to `recorded` or `approved`.
+  - Every metadata change on-chain is compared with the active document; a mismatch is a critical alert.
+  - Tables added and written into spec 9.7: `chain_txs` (every signed transaction, the record of key use), `alerts` (deduplicated), `chain_cursors`. Spec 9.3 says where alerts go.
+  - Authorizing the service's own signer raises an `info` alert; any other signer change is a warning.
+- Still open for later tasks:
+  - The worker does not yet keep a COA out of the same transaction as its intake. The same block gives them the same `recordedAt`, and the verifier warns on `intake.timing`. Intake should be recorded long before results, so this matters only for a lab entering both at once. Revisit in P4.10.
+  - Alerts have no API or console view yet (P6.1 dashboard).
 - Still development-only: `FileSecretStore` for VRF secrets (P7.1 replaces it) and the in-memory public rate limiter (per instance).
 
 ## Phase 5 — Public verifier (M)
@@ -315,7 +318,7 @@ Work that is not code and can run alongside the build.
 | 1 Protocol core | Done |
 | 2 Registry contract | Done |
 | 3 CLI and walking skeleton | Done; owner checkpoint 1 |
-| 4 Service | In progress: P4.1 to P4.7 done; P4.8 (worker) next |
+| 4 Service | In progress: P4.1 to P4.8 done; P4.9 (idempotency, OpenAPI) next |
 | 5 Public verifier | Not started |
 | 6 Lab console | Not started |
 | 7 Batch history | Not started |
