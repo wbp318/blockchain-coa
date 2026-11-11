@@ -47,10 +47,22 @@ sent. Production keys live in the cloud key service (plan P8.1).
    revocation, re-attestation, signer, admin, or metadata change in a transaction the service did
    not send. A metadata change whose hash does not match the active document is critical.
 
+Several worker processes may run against one database: sending and resending take the same
+transaction-scoped advisory lock per organization and chain, so there is never more than one
+transaction in flight per signer; a nonce is declared dropped only after a second look for a
+receipt; and re-queues touch only rows still in flight, so two workers never act twice.
+
 A failure in one organization is logged and never stops the others. Every transaction signed is an
 audit entry (`chain.send`); so are failures (`chain.op.fail`) and re-queues (`chain.op.requeue`).
 Business states move only with conditional updates, so a revocation requested while a record is in
 flight is never overwritten.
+
+## Re-attestation after a key compromise (scenario S8)
+
+After the issuer admin invalidates a signer and authorizes a new one, `queueReattestation(db,
+orgId, recordHashes, actor)` queues the genuine records again (decided from the service's database
+and audit log, not from the chain). The worker sees each on-chain record is void and sends it; the
+registry re-attests it, and it keeps its original `recordedAt` and anchor.
 
 ## Tables
 
@@ -60,7 +72,12 @@ condition is one row a day), and `chain_cursors` (how far registry events have b
 ## Tests
 
 `pnpm --filter @vcoa/worker test` starts a Hardhat node, deploys the registry, and runs the worker
-against it: batching, one transaction in flight, the pre-check, isolating a failing operation, an
+against it. `test/scenarios.test.ts` runs the API over HTTP, the worker, and the real `coa-verify`
+together through scenarios S1, S2, S5, S6, and S8, and with failures injected (the chain unreachable
+then restored, a duplicate submission, one bad operation in a batch, the worker killed mid-batch and
+restarted), checking the verdict a reader gets each time. `test/postgres.test.ts` runs only with
+`DATABASE_URL` set (CI's Linux job): two workers, two connection pools, one signer, never a double
+send. `test/worker.test.ts` covers batching, one transaction in flight, the pre-check, isolating a failing operation, an
 unauthorized signer, the fee cap, a lost broadcast and a restarted worker, a same-nonce resend, a
 reorganization, revocation, the balance watch, foreign events, and one organization failing while
 another carries on.

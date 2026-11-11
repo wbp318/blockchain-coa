@@ -47,27 +47,33 @@ export async function openDatabase(options: OpenOptions = {}): Promise<Database>
   let drz: Tx;
   let close: () => Promise<void>;
   let kind: Database["kind"];
-  let rawExec: (text: string) => Promise<void>;
-
   if (options.url) {
     const pool = new pg.Pool({ connectionString: options.url, max: 10 });
     drz = drizzleNodePg(pool, { schema }) as unknown as Tx;
     close = () => pool.end();
     kind = "postgres";
-    rawExec = async (text) => {
-      await pool.query(text);
-    };
+    if (options.migrate !== false) {
+      const client = await pool.connect();
+      try {
+        await client.query("select pg_advisory_lock(hashtextextended('vcoa:migrations', 0))");
+        await migrate(async (text) => (await client.query(text)).rows ?? []);
+      } finally {
+        await client.query("select pg_advisory_unlock(hashtextextended('vcoa:migrations', 0))");
+        client.release();
+      }
+    }
   } else {
     const client = options.dataDir ? new PGlite(options.dataDir) : new PGlite();
     drz = drizzlePglite(client, { schema }) as unknown as Tx;
     close = () => client.close();
     kind = "pglite";
-    rawExec = async (text) => {
-      await client.exec(text);
-    };
+    if (options.migrate !== false) {
+      await migrate(async (text) => {
+        const results = await client.exec(text);
+        return (results.at(-1)?.rows ?? []) as { name: string }[];
+      });
+    }
   }
-
-  if (options.migrate !== false) await migrate(rawExec, drz);
 
   return {
     kind,
@@ -80,21 +86,27 @@ export async function openDatabase(options: OpenOptions = {}): Promise<Database>
 const MIGRATIONS = new URL("../migrations/", import.meta.url);
 
 /** Apply every migrations/*.sql not yet applied, in name order, each in its own transaction. */
-async function migrate(rawExec: (text: string) => Promise<void>, drz: Tx): Promise<void> {
-  await rawExec(
+/** A raw connection to run migrations on: plain SQL in, rows out. */
+type MigrationConn = (text: string) => Promise<{ name: string }[]>;
+
+/**
+ * Apply every migrations/*.sql not yet applied, in name order, each in its own transaction. On
+ * PostgreSQL several processes may start at once (API, worker, CI test files), so the caller
+ * holds an advisory lock on one connection around this, and the applied set is read under it.
+ */
+async function migrate(conn: MigrationConn): Promise<void> {
+  await conn(
     "create table if not exists schema_migrations (name text primary key, applied_at timestamptz not null default now())",
   );
-  const result = (await drz.execute(sql`select name from schema_migrations`)) as unknown as {
-    rows: { name: string }[];
-  };
-  const applied = new Set(result.rows.map((r) => r.name));
+  const applied = new Set((await conn("select name from schema_migrations")).map((r) => r.name));
   for (const name of readdirSync(MIGRATIONS)
     .filter((f) => f.endsWith(".sql"))
     .sort()) {
     if (applied.has(name)) continue;
     const text = readFileSync(new URL(name, MIGRATIONS), "utf8");
-    await rawExec(
-      `begin;\n${text}\ninsert into schema_migrations (name) values ('${name}');\ncommit;`,
-    );
+    await conn(`begin;
+${text}
+insert into schema_migrations (name) values ('${name}');
+commit;`);
   }
 }

@@ -189,25 +189,33 @@ export class AnchorWorker {
           ),
         ),
     );
-    for (const s of siblings) {
-      const r = await port.receipt(s.txHash as Hex);
-      if (r) {
-        const ts = (await port.block(r.blockNumber))?.timestamp;
-        await this.#db.withOrg(org.id, (tx) =>
-          this.#settle(tx, org, s, siblings, r, ts ?? Math.floor(now.getTime() / 1000), now),
-        );
-        return;
+    const settleIfMined = async () => {
+      for (const s of siblings) {
+        const r = await port.receipt(s.txHash as Hex);
+        if (r) {
+          const ts = (await port.block(r.blockNumber))?.timestamp;
+          await this.#db.withOrg(org.id, (tx) =>
+            this.#settle(tx, org, s, siblings, r, ts ?? Math.floor(now.getTime() / 1000), now),
+          );
+          return true;
+        }
       }
-    }
+      return false;
+    };
+    if (await settleIfMined()) return;
     // Nothing at this nonce is mined.
     if ((await port.nonce(sent.signer as Hex, "latest")) > sent.nonce) {
+      // Another worker may have broadcast it just after the first look: look once more.
+      if (await settleIfMined()) return;
       // Something else used the signer's nonce: the batch was never recorded.
       await this.#db.withOrg(org.id, async (tx) => {
         const ids = siblings.map((s) => s.id);
-        await tx
+        const dropped = await tx
           .update(chainTxs)
           .set({ state: "dropped", updatedAt: now })
-          .where(inArray(chainTxs.id, ids));
+          .where(and(inArray(chainTxs.id, ids), inArray(chainTxs.state, ["sent", "replaced"])))
+          .returning({ id: chainTxs.id });
+        if (dropped.length === 0) return; // another worker settled it meanwhile
         const ops = await tx.select().from(chainOps).where(inArray(chainOps.txId, ids));
         await this.#requeue(
           tx,
@@ -302,31 +310,39 @@ export class AnchorWorker {
     now: Date,
   ) {
     if (signer === undefined || signer.address !== sent.signer) return; // the signer changed; wait
-    const t = parseTransaction(sent.raw as Hex);
-    const { baseFee, priorityFee } = await port.fees();
-    const bump = (x: bigint) => (x * BigInt(100 + this.#cfg.feeBumpPercent)) / 100n;
-    const oldFee = BigInt(sent.maxFeePerGas);
-    let prio = maxBig(bump(BigInt(sent.maxPriorityFeePerGas)), priorityFee);
-    let fee = maxBig(bump(oldFee), 2n * baseFee + prio);
-    const cap = this.#cfg.maxFeePerGas[port.chainId];
-    if (cap !== undefined && fee > cap) {
-      fee = cap;
-      if (fee < bump(oldFee)) return; // cannot outbid the stuck transaction within the cap; wait
-    }
-    prio = minBig(prio, fee);
-    const raw = await signer.signTransaction({
-      type: "eip1559",
-      chainId: port.chainId,
-      nonce: sent.nonce,
-      to: t.to as Hex,
-      data: t.data as Hex,
-      gas: t.gas as bigint,
-      maxFeePerGas: fee,
-      maxPriorityFeePerGas: prio,
-      value: 0n,
-    });
-    const hash = keccak256(raw);
-    await this.#db.withOrg(org.id, async (tx) => {
+    const raw = await this.#db.withOrg(org.id, async (tx): Promise<Hex | undefined> => {
+      // Under the send lock, and only while it is still the one in flight, so two workers never
+      // both replace it.
+      await this.#lock(tx, org, port);
+      const [current] = await tx
+        .select({ state: chainTxs.state })
+        .from(chainTxs)
+        .where(eq(chainTxs.id, sent.id));
+      if (current?.state !== "sent") return undefined;
+      const t = parseTransaction(sent.raw as Hex);
+      const { baseFee, priorityFee } = await port.fees();
+      const bump = (x: bigint) => (x * BigInt(100 + this.#cfg.feeBumpPercent)) / 100n;
+      const oldFee = BigInt(sent.maxFeePerGas);
+      let prio = maxBig(bump(BigInt(sent.maxPriorityFeePerGas)), priorityFee);
+      let fee = maxBig(bump(oldFee), 2n * baseFee + prio);
+      const cap = this.#cfg.maxFeePerGas[port.chainId];
+      if (cap !== undefined && fee > cap) {
+        fee = cap;
+        if (fee < bump(oldFee)) return undefined; // cannot outbid it within the cap; wait
+      }
+      prio = minBig(prio, fee);
+      const signed = await signer.signTransaction({
+        type: "eip1559",
+        chainId: port.chainId,
+        nonce: sent.nonce,
+        to: t.to as Hex,
+        data: t.data as Hex,
+        gas: t.gas as bigint,
+        maxFeePerGas: fee,
+        maxPriorityFeePerGas: prio,
+        value: 0n,
+      });
+      const hash = keccak256(signed);
       const [row] = await tx
         .insert(chainTxs)
         .values({
@@ -335,7 +351,7 @@ export class AnchorWorker {
           signer: signer.address,
           nonce: sent.nonce,
           txHash: hash,
-          raw,
+          raw: signed,
           maxFeePerGas: fee.toString(),
           maxPriorityFeePerGas: prio.toString(),
           state: "sent",
@@ -368,8 +384,16 @@ export class AnchorWorker {
         },
         now,
       );
+      return signed;
     });
-    await this.#broadcast(port, raw);
+    if (raw) await this.#broadcast(port, raw);
+  }
+
+  /** One sender per organization and chain at a time, across every worker process (9.3). */
+  async #lock(tx: Tx, org: WorkerOrg, port: ChainPort) {
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtextextended(${`worker:${org.id}:${port.chainId}`}, 0))`,
+    );
   }
 
   // ---------------------------------------------------------------- 2. confirmed blocks
@@ -443,9 +467,7 @@ export class AnchorWorker {
     const cfg = this.#cfg;
     const raw = await this.#db.withOrg(org.id, async (tx): Promise<Hex | undefined> => {
       // One transaction in flight per signer, even with several workers (spec 9.3).
-      await tx.execute(
-        sql`select pg_advisory_xact_lock(hashtextextended(${`worker:${org.id}:${port.chainId}`}, 0))`,
-      );
+      await this.#lock(tx, org, port);
       const [inFlight] = await tx
         .select({ id: chainTxs.id })
         .from(chainTxs)
@@ -691,9 +713,11 @@ export class AnchorWorker {
         await tx
           .insert(chainRecords)
           .values({ orgId: org.id, recordHash: op.recordHash, ...values })
+          // A row already there means a re-attestation (7.3): the record keeps its original
+          // anchor and time; only its status changes.
           .onConflictDoUpdate({
             target: [chainRecords.orgId, chainRecords.recordHash],
-            set: values,
+            set: { effective: 1, updatedAt: now },
           });
         await tx
           .update(intakes)
@@ -713,9 +737,10 @@ export class AnchorWorker {
   }
 
   /** Back to the queue: after a reorganization, a revert, or a dropped nonce. */
-  async #requeue(tx: Tx, org: WorkerOrg, ops: Op[], reason: string, now: Date) {
-    if (ops.length === 0) return;
-    await tx
+  async #requeue(tx: Tx, org: WorkerOrg, candidates: Op[], reason: string, now: Date) {
+    if (candidates.length === 0) return;
+    // Only rows still submitted or confirmed: another worker may have re-queued them already.
+    const changed = await tx
       .update(chainOps)
       .set({
         state: "queued",
@@ -729,11 +754,18 @@ export class AnchorWorker {
         updatedAt: now,
       })
       .where(
-        inArray(
-          chainOps.id,
-          ops.map((o) => o.id),
+        and(
+          inArray(
+            chainOps.id,
+            candidates.map((o) => o.id),
+          ),
+          inArray(chainOps.state, ["submitted", "confirmed"]),
         ),
-      );
+      )
+      .returning({ id: chainOps.id });
+    const ids = new Set(changed.map((r) => r.id));
+    const ops = candidates.filter((o) => ids.has(o.id));
+    if (ops.length === 0) return;
     const records = ops.filter((o) => o.op === "record").map((o) => o.recordHash);
     if (records.length > 0) {
       await tx.delete(chainRecords).where(inArray(chainRecords.recordHash, records));

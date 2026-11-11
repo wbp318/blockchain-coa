@@ -301,6 +301,13 @@ importers:
       viem:
         specifier: 2.57.17
         version: 2.57.17(typescript@7.0.2)(zod@4.6.7)
+    devDependencies:
+      '@vcoa/api':
+        specifier: workspace:*
+        version: link:../api
+      '@vcoa/cli':
+        specifier: workspace:*
+        version: link:../../packages/cli
 
   packages/chain:
     dependencies:

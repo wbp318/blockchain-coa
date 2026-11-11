@@ -107,7 +107,7 @@ Companion to [`SPEC.md`](./SPEC.md). The spec says what to build and why. This p
 - [x] **P4.7** Public endpoints with rate limits, CORS, and `Cache-Control: private`: bundle by `coaId`, by record hash, and by file hash; the file; issuer metadata; `404` and `410`; bundles without an anchor while pending.
 - [x] **P4.8** Worker (9.3): batching, pre-check, one transaction in flight per signer, fee cap with queueing, error isolation, confirmation and finality, re-queue when a block hash changes, balance watch, and alerts on registry events the service did not request.
 - [x] **P4.9** Idempotency keys, problem-details errors, and an OpenAPI document generated from the route schemas.
-- [ ] **P4.10** Integration tests over HTTP for scenarios S1, S2, S5, S6, and S8, plus failure injection: chain unreachable then restored; duplicate submission; one bad operation in a batch.
+- [x] **P4.10** Integration tests over HTTP for scenarios S1, S2, S5, S6, and S8, plus failure injection: chain unreachable then restored; duplicate submission; one bad operation in a batch.
 - [ ] **P4.11** CI job on real PostgreSQL: two workers with one signer never double-send; one organization cannot read another's rows.
 
 **Done when:** the scenarios pass, and a test that kills the worker mid-batch and restarts it shows nothing lost and nothing recorded twice.
@@ -134,6 +134,12 @@ Companion to [`SPEC.md`](./SPEC.md). The spec says what to build and why. This p
   - Every metadata change on-chain is compared with the active document; a mismatch is a critical alert.
   - Tables added and written into spec 9.7: `chain_txs` (every signed transaction, the record of key use), `alerts` (deduplicated), `chain_cursors`. Spec 9.3 says where alerts go.
   - Authorizing the service's own signer raises an `info` alert; any other signer change is a warning.
+- P4.10 and P4.11 (done 2026-11-11):
+  - The end-to-end scenarios run the real `coa-verify` in-process against the API and a local chain, so each scenario ends in the verdict a reader would see.
+  - Re-attestation after S8 is an operator step, `queueReattestation`; a re-attested record keeps its original anchor in `chain_records`.
+  - Writing the two-worker test found three races, now fixed: a dropped-nonce verdict raced with another worker's broadcast; two workers could both resend; both could re-queue the same reorganized operations.
+  - Migrations now run under a PostgreSQL advisory lock, since the API, the worker, and CI's test files can start at once.
+  - A db test finds every table with `org_id` and requires row-level security and the org policy on it, so a new table cannot skip isolation.
 - Still open for later tasks:
   - The worker does not yet keep a COA out of the same transaction as its intake. The same block gives them the same `recordedAt`, and the verifier warns on `intake.timing`. Intake should be recorded long before results, so this matters only for a lab entering both at once. Revisit in P4.10.
   - Alerts have no API or console view yet (P6.1 dashboard).
@@ -318,7 +324,7 @@ Work that is not code and can run alongside the build.
 | 1 Protocol core | Done |
 | 2 Registry contract | Done |
 | 3 CLI and walking skeleton | Done; owner checkpoint 1 |
-| 4 Service | In progress: P4.1 to P4.9 done; P4.10 (end-to-end scenarios) next |
+| 4 Service | In progress: P4.1 to P4.10 done; P4.11 (two workers on PostgreSQL) in CI |
 | 5 Public verifier | Not started |
 | 6 Lab console | Not started |
 | 7 Batch history | Not started |

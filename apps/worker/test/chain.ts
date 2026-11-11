@@ -59,7 +59,7 @@ export interface LocalChain {
   issuer(
     signer: LocalKeySigner,
     authorize?: boolean,
-  ): Promise<{ issuerId: number; admin: RegistryWriter }>;
+  ): Promise<{ issuerId: number; admin: RegistryWriter; adminSigner: LocalKeySigner }>;
   writer(signer: LocalKeySigner): RegistryWriter;
   stop(): void;
 }
@@ -163,7 +163,7 @@ export async function startChain(): Promise<LocalChain> {
         }),
       );
       if (authorize) await adminWriter.setSigner(issuerId, signer.address);
-      return { issuerId, admin: adminWriter };
+      return { issuerId, admin: adminWriter, adminSigner: admin };
     },
     stop: () => {
       node.kill();

@@ -100,6 +100,39 @@ describe.each(drivers)("%s", (_, open) => {
     }
   });
 
+  test("every table with org_id, now or added later, has row-level security and the org policy", async () => {
+    const tables = rows<{ table_name: string }>(
+      await db.asSystem((tx) =>
+        tx.execute(
+          sql`select table_name from information_schema.columns where table_schema = 'public' and column_name = 'org_id'`,
+        ),
+      ),
+    ).map((r) => r.table_name);
+    expect(tables.length).toBeGreaterThan(15);
+    const secured = new Map(
+      rows<{ relname: string; relrowsecurity: boolean }>(
+        await db.asSystem((tx) =>
+          tx.execute(
+            sql`select relname, relrowsecurity from pg_class where relnamespace = 'public'::regnamespace`,
+          ),
+        ),
+      ).map((r) => [r.relname, r.relrowsecurity]),
+    );
+    const policies = new Map(
+      rows<{ tablename: string; qual: string }>(
+        await db.asSystem((tx) =>
+          tx.execute(
+            sql`select tablename, qual from pg_policies where policyname = 'org_isolation'`,
+          ),
+        ),
+      ).map((r) => [r.tablename, r.qual]),
+    );
+    for (const t of tables) {
+      expect(secured.get(t), `${t}: row-level security`).toBe(true);
+      expect(policies.get(t), `${t}: org_isolation policy`).toMatch(/current_org\(\)/);
+    }
+  });
+
   test("every column in the typed schema exists in the database", async () => {
     const cols = rows<{ table_name: string; column_name: string }>(
       await db.asSystem((tx) =>

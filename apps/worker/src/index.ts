@@ -7,6 +7,7 @@ export {
   type RegistryEvent,
   ViemChainPort,
 } from "./chain.ts";
+export { queueReattestation } from "./operator.ts";
 export { createDevSigner, type SignerFor, secretStoreSigners, type WorkerOrg } from "./signers.ts";
 export {
   AnchorWorker,

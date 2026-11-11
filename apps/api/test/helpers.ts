@@ -107,6 +107,15 @@ export interface Env {
 
 export interface EnvOptions {
   profile?: string;
+  /** The organization's chain, registry, issuer, and hosts, for tests against a real chain. */
+  org?: {
+    slug?: string;
+    chainId?: number;
+    registry?: string;
+    issuerId?: number;
+    domain?: string;
+    verifyBaseUrl?: string;
+  };
   config?: Partial<AppConfig>;
   /** Create an active VRF key (default true). */
   vrfKey?: boolean;
@@ -115,17 +124,17 @@ export interface EnvOptions {
 export async function makeEnv(opts: EnvOptions = {}): Promise<Env> {
   const db = await openDatabase();
   const clock = new Clock();
-  const slug = "demo-lab";
+  const slug = opts.org?.slug ?? "demo-lab";
   const orgId = await createOrganization(
     db,
     {
       slug,
       name: "Demo Lab",
-      chainId: 31337,
-      registry: `0x${"11".repeat(20)}`,
-      issuerId: 1,
-      domain: "verify.demolab.example",
-      verifyBaseUrl: "https://verify.demolab.example",
+      chainId: opts.org?.chainId ?? 31337,
+      registry: opts.org?.registry ?? `0x${"11".repeat(20)}`,
+      issuerId: opts.org?.issuerId ?? 1,
+      domain: opts.org?.domain ?? "verify.demolab.example",
+      verifyBaseUrl: opts.org?.verifyBaseUrl ?? "https://verify.demolab.example",
       profile: opts.profile ?? "generic",
     },
     clock.now(),

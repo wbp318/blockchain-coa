@@ -28,5 +28,9 @@
     "@vcoa/db": "workspace:*",
     "drizzle-orm": "0.45.4",
     "viem": "2.57.17"
+  },
+  "devDependencies": {
+    "@vcoa/api": "workspace:*",
+    "@vcoa/cli": "workspace:*"
   }
 }
