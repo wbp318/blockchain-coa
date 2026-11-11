@@ -155,8 +155,8 @@ Companion to [`SPEC.md`](./SPEC.md). The spec says what to build and why. This p
 - [x] **P5.4** File drop: hash locally, look up by file hash. The file is never uploaded, and a test proves it.
 - [x] **P5.5** Batch history, with the BLS code loaded only when needed.
 - [x] **P5.6** PDF viewer, loaded only when needed, scripting disabled.
-- [ ] **P5.7** Security headers, CSP, SRI, `noindex`. A test fails on any request to a host that is not the API, an RPC endpoint, or the issuer's domain.
-- [ ] **P5.8** Budgets for bundle size and time-to-verdict; accessibility checks; a phone-viewport test for every verdict.
+- [x] **P5.7** Security headers, CSP, SRI, `noindex`. A test fails on any request to a host that is not the API, an RPC endpoint, or the issuer's domain.
+- [x] **P5.8** Budgets for bundle size and time-to-verdict; accessibility checks; a phone-viewport test for every verdict.
 - [ ] **P5.9** Reproducible build with a published hash; the `/independent` page.
 
 **Done when:** every verdict passes end-to-end at a phone viewport, budgets are met, and the file check works with the API switched off.
@@ -325,7 +325,7 @@ Work that is not code and can run alongside the build.
 | 2 Registry contract | Done |
 | 3 CLI and walking skeleton | Done; owner checkpoint 1 |
 | 4 Service | Done 2026-11-11; the two-worker test passes on CI's PostgreSQL |
-| 5 Public verifier | In progress: P5.1 to P5.6 done |
+| 5 Public verifier | In progress: P5.1 to P5.8 done; P5.9 (reproducible build) next |
 | 6 Lab console | Not started |
 | 7 Batch history | Not started |
 | 8 Test networks, Ethereum seal, policy demo | Not started |

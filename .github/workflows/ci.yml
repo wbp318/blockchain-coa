@@ -26,6 +26,8 @@ jobs:
           python-version: "3.13"
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
+      # Chromium for the verifier's browser tests (tests/e2e).
+      - run: pnpm --filter @vcoa/e2e exec playwright install chromium
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
@@ -62,6 +64,8 @@ jobs:
           python-version: "3.13"
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
+      # Chromium and the system libraries it needs, for the verifier's browser tests (tests/e2e).
+      - run: pnpm --filter @vcoa/e2e exec playwright install --with-deps chromium
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test

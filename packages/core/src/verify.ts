@@ -187,10 +187,15 @@ async function readRecord(
 ): Promise<RecordView | undefined> {
   const view = await read("getRecord", () => snap.getRecord(issuerId, hash));
   if (view === undefined || view.record.kind === KIND.None) return undefined;
-  const signers = new Map<string, SignerState>();
-  for (const a of [view.record.signer, view.change.by, view.reattest.signer]) {
-    if (!signers.has(a)) signers.set(a, await read("getSigner", () => snap.getSigner(issuerId, a)));
-  }
+  // Each distinct signer once, all at the same time: on a phone each sequential read is a round
+  // trip, and the verdict waits for them (spec 11, plan P5.8).
+  const distinct = [...new Set([view.record.signer, view.change.by, view.reattest.signer])];
+  const states = await Promise.all(
+    distinct.map((a) => read("getSigner", () => snap.getSigner(issuerId, a))),
+  );
+  const signers = new Map<string, SignerState>(
+    distinct.map((a, i) => [a, states[i] as SignerState]),
+  );
   const recomputed = effectiveStatus(
     { ...view.record, change: view.change, reattest: view.reattest },
     (a) => signers.get(a) ?? { validFrom: 0, validUntil: 0, invalidFrom: 0 },

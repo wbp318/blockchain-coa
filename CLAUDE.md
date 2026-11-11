@@ -33,6 +33,7 @@ Run from the repository root.
 | `pnpm lint` | Biome lint and format check. `pnpm format` fixes what it can. |
 | `pnpm typecheck` | `tsc --noEmit` in every package. In `contracts` it compiles first, because contract types are generated. |
 | `pnpm build` | Build every package (`tsc` for libraries, Vite for the two web apps, Hardhat for contracts) |
+| `pnpm --filter @vcoa/e2e browsers` | Once per machine: download the Chromium the verifier's browser tests use (`tests/e2e`) |
 | `pnpm check:licenses` | Fail if any dependency's licence is not allowed by `license-policy.json` |
 | `pnpm dev` | Dev servers (the web apps for now) |
 | `pnpm demo` | The walking skeleton: a local chain, the registry, a fictional lab, and `coa-verify` through every change of state. Fails if any verdict is unexpected. Output in `demo-output/`. |
@@ -52,8 +53,9 @@ packages/db          schema and migrations (proprietary)
 apps/api             API (proprietary)
 apps/worker          anchor worker (proprietary)
 apps/console         lab console, React + Vite (proprietary)
-apps/verifier        public verifier, React + Vite (open source)
+apps/verifier        public verifier, React API on Preact + Vite (open source)
 apps/agent           coa-agent (proprietary)
+tests/e2e            browser tests of the verifier against the whole local stack (proprietary)
 tools/pyverify       independent verifier in Python, standard library only (open source)
 scripts/             repository scripts (licence check, demo)
 ```

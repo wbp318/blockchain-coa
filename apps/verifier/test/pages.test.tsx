@@ -8,9 +8,15 @@ import { type Progress, verifyFile, verifyLink } from "../src/verify.ts";
 import { envFor, hex, vectors } from "./vectors.ts";
 
 const ID = "3N8KQ2T7VWXYZ0123456789ABC";
-/** As React writes text into HTML. */
-const escaped = (s: string) =>
-  s.replaceAll("&", "&amp;").replaceAll("'", "&#x27;").replaceAll("<", "&lt;");
+/** Text as a reader sees it: the HTML with its character references decoded, whichever the
+ * renderer chose (&#x27; or &#39; for an apostrophe). */
+const text = (html: string) =>
+  html
+    .replace(/&#x27;|&#39;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&");
 
 describe("routes", () => {
   test("the QR landing in either case, with the id normalized", () => {
@@ -64,13 +70,13 @@ describe("the result page", () => {
       const { progress, env } = await finalProgress(v.name);
       const html = render(progress, env);
       const verdict = (progress.full ?? progress.core)?.verdict as keyof typeof STRINGS.en.verdict;
-      expect(html).toContain(escaped(STRINGS.en.verdict[verdict][0]));
-      expect(html).toContain(escaped(STRINGS.en.limits.title));
-      expect(html).toContain(escaped(STRINGS.en.technical.title));
+      expect(text(html)).toContain(STRINGS.en.verdict[verdict][0]);
+      expect(text(html)).toContain(STRINGS.en.limits.title);
+      expect(text(html)).toContain(STRINGS.en.technical.title);
       const shown =
         ["VALID", "VALID_SUPERSEDED", "REVOKED", "PENDING"].includes(verdict) && progress.bundle;
       // The lab's details appear only beside a verdict that checked them.
-      expect(html.includes(STRINGS.en.match.title)).toBe(Boolean(shown));
+      expect(text(html).includes(STRINGS.en.match.title)).toBe(Boolean(shown));
     });
   }
 
@@ -79,8 +85,8 @@ describe("the result page", () => {
     const html = render(progress, env);
     expect(html).toContain("Hemp Gummies 25mg");
     expect(html).toContain("LOT-42");
-    expect(html).toContain(escaped(STRINGS.en.match.warning));
-    expect(html).toContain(escaped(STRINGS.en.history.title));
+    expect(text(html)).toContain(STRINGS.en.match.warning);
+    expect(text(html)).toContain(STRINGS.en.history.title);
     expect(html).toMatch(/This lab recorded \d+ samples? and \d+ COAs? for this batch/);
   });
 

@@ -1,0 +1,28 @@
+{
+  "name": "@vcoa/e2e",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Browser tests of the public verifier against the whole local stack",
+  "license": "UNLICENSED",
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "stack": "node --conditions=source stack.ts",
+    "browsers": "playwright install chromium",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.0",
+    "@playwright/test": "1.64.1",
+    "@vcoa/api": "workspace:*",
+    "@vcoa/chain": "workspace:*",
+    "@vcoa/core": "workspace:*",
+    "@vcoa/db": "workspace:*",
+    "@vcoa/verifier": "workspace:*",
+    "@vcoa/worker": "workspace:*",
+    "@hono/node-server": "2.1.6",
+    "drizzle-orm": "0.45.4",
+    "hono": "4.13.17",
+    "viem": "2.57.17"
+  }
+}

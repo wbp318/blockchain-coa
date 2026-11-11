@@ -10,6 +10,7 @@ import {
   IssuerMetadataSchema,
   type IssuerRef,
   parseJsonBytes,
+  type RegistrySnapshot,
   sha256Hex,
   type TrustConfig,
   type VerificationResult,
@@ -19,7 +20,8 @@ import {
   verifyCore,
   verifyExtended,
 } from "@vcoa/core";
-import { createPublicClient, http, type PublicClient } from "viem";
+import { createClient, http, type PublicClient } from "viem";
+import { getBlock, getBlockNumber, readContract } from "viem/actions";
 import type { VerifierConfig } from "./config.ts";
 
 export type Stage = "resolving" | "fetching" | "hashing" | "checking" | "extended" | "done";
@@ -54,26 +56,56 @@ export function browserEnv(config: VerifierConfig): Env {
   return {
     config,
     base: (config.apiBase ?? window.location.origin).replace(/\/+$/, ""),
-    fetchBytes: async (url) => {
-      // No cookies, no referrer, nothing cached between checks (9.4).
-      const r = await fetch(url, {
-        credentials: "omit",
-        referrerPolicy: "no-referrer",
-        cache: "no-store",
-      });
-      return { status: r.status, bytes: new Uint8Array(await r.arrayBuffer()) };
+    fetchBytes: (url) => {
+      const early = prefetched.get(url);
+      prefetched.delete(url);
+      return early ?? request(url);
     },
     chain: (endpoints, allowSingle) => {
       const clients: Record<number, PublicClient[]> = {};
       for (const [id, urls] of Object.entries(endpoints)) {
-        clients[Number(id)] = urls.map(
-          (url) => createPublicClient({ transport: http(url) }) as PublicClient,
-        );
+        clients[Number(id)] = urls.map((url) => slimClient(url));
       }
       return new MultiEndpointReader({ endpoints: clients, allowSingleEndpoint: allowSingle });
     },
     now: () => Math.floor(Date.now() / 1000),
   };
+}
+
+/**
+ * A chain client with only the three reads the registry reader makes. createPublicClient would
+ * bring every public action into the page; this keeps the download small (plan P5.8). Calls made
+ * together go as one batch: fewer round trips before the verdict.
+ */
+function slimClient(url: string): PublicClient {
+  const client = createClient({ transport: http(url, { batch: true }) });
+  return {
+    getBlockNumber: (args?: Parameters<typeof getBlockNumber>[1]) => getBlockNumber(client, args),
+    readContract: (args: Parameters<typeof readContract>[1]) => readContract(client, args),
+    getBlock: (args?: Parameters<typeof getBlock>[1]) => getBlock(client, args),
+  } as unknown as PublicClient;
+}
+
+/** How the verifier fetches: no cookies, no referrer, nothing cached between checks (9.4). */
+async function request(url: string): Promise<{ status: number; bytes: Uint8Array }> {
+  const r = await fetch(url, {
+    credentials: "omit",
+    referrerPolicy: "no-referrer",
+    cache: "no-store",
+  });
+  return { status: r.status, bytes: new Uint8Array(await r.arrayBuffer()) };
+}
+
+const prefetched = new Map<string, Promise<{ status: number; bytes: Uint8Array }>>();
+
+/**
+ * Start fetching a URL before the page needs it (the QR landing's bundle, as soon as the script
+ * runs); the first fetchBytes of that URL takes the answer.
+ */
+export function prefetch(url: string): void {
+  const p = request(url);
+  p.catch(() => {});
+  prefetched.set(url, p);
 }
 
 const errorResult = (error: string): VerificationResult => ({
@@ -126,11 +158,28 @@ async function trustFor(env: Env): Promise<TrustConfig> {
   return { issuer, resolvedFromDomain: true, allowDevelopmentHosts: dev };
 }
 
+/** One snapshot per registry for a whole verification, so it can be started early and shared. */
+function sharedSnapshots(chain: ChainAccess): ChainAccess {
+  const cache = new Map<string, Promise<RegistrySnapshot>>();
+  return {
+    snapshot(chainId, registry) {
+      const key = `${chainId}:${registry}`;
+      let snap = cache.get(key);
+      if (snap === undefined) {
+        snap = chain.snapshot(chainId, registry);
+        cache.set(key, snap);
+        snap.catch(() => cache.delete(key));
+      }
+      return snap;
+    },
+  };
+}
+
 function depsFor(env: Env, chainId: number): VerifyDeps {
   const rpc = env.config.rpc[String(chainId)] ?? [];
   if (rpc.length === 0) throw new Stop(`this verifier has no RPC endpoints for chain ${chainId}`);
   return {
-    chain: env.chain({ [chainId]: rpc }, env.config.allowSingleRpc === true),
+    chain: sharedSnapshots(env.chain({ [chainId]: rpc }, env.config.allowSingleRpc === true)),
     now: env.now,
     fetchDocument: async (url) => {
       const r = await env.fetchBytes(url);
@@ -154,6 +203,9 @@ export async function verifyLink(id: string, env: Env, on: (p: Progress) => void
     on({ stage: "resolving" });
     const trust = await trustFor(env);
     on({ stage: "fetching" });
+    // Pin the chain's block while the bundle is on its way: neither needs the other.
+    const deps = depsFor(env, trust.issuer.chainId);
+    deps.chain.snapshot(trust.issuer.chainId, trust.issuer.registry).catch(() => {});
     const url = `${env.base}/public/v1/coas/${id}`;
     let r: { status: number; bytes: Uint8Array };
     try {
@@ -173,7 +225,6 @@ export async function verifyLink(id: string, env: Env, on: (p: Progress) => void
     }
     const bundle = asBundle(r.bytes);
     const input: VerifyInput = { mode: "link", id, baseUrl: env.base, bundle };
-    const deps = depsFor(env, trust.issuer.chainId);
     on({ stage: "checking", ...(bundle ? { bundle } : {}) });
     const core = await verifyCore(input, trust, deps);
     const { context: _c, ...shown } = core;

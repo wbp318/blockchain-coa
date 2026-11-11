@@ -19,7 +19,8 @@ export interface VerifierConfig {
 }
 
 export async function loadConfig(fetchFn: typeof fetch = fetch): Promise<VerifierConfig> {
-  const r = await fetchFn("/verifier.json", { credentials: "omit", cache: "no-store" });
+  // Matches the <link rel="preload"> in index.html, so the browser reuses that early response.
+  const r = await fetchFn("/verifier.json");
   if (!r.ok) throw new Error(`/verifier.json: HTTP ${r.status}`);
   const cfg = (await r.json()) as VerifierConfig;
   // A visitor may bring their own endpoints (9.4): ?rpc=<url>&rpc=<url> replace the configured ones

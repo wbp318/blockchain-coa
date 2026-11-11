@@ -1,7 +1,9 @@
 // The production build (plans P5.5, P5.6): the BLS code behind batch history and the PDF viewer are
 // not in the chunk every visitor downloads; each is fetched only when needed. And pdf.js's
 // scripting sandbox, which would run a PDF's JavaScript, is never part of the build.
+import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
 import { build, type Rollup } from "vite";
 import { expect, test } from "vitest";
 
@@ -22,6 +24,10 @@ test("BLS and the PDF viewer are separate chunks, loaded only when needed", asyn
   const entry = chunks.find((c) => c.isEntry);
   expect(entry).toBeDefined();
   expect(entry?.code.includes(BLS)).toBe(false);
+  // The budget (P5.8): what every visitor downloads before a verdict, gzipped as any host serves it.
+  // 92 KB when set; the margin is for growth, not for a framework or a library's full API.
+  const ENTRY_BUDGET_KB = 110;
+  expect(gzipSync(entry?.code ?? "").length / 1024).toBeLessThan(ENTRY_BUDGET_KB);
   const lazy = chunks.filter((c) => c.isDynamicEntry && c.code.includes(BLS));
   expect(lazy).toHaveLength(1);
 
@@ -29,4 +35,26 @@ test("BLS and the PDF viewer are separate chunks, loaded only when needed", asyn
   expect(entry?.code.includes("pdf.worker")).toBe(false);
   expect(chunks.filter((c) => c.isDynamicEntry && c.code.includes("pdf.worker"))).toHaveLength(1);
   expect(chunks.some((c) => c.code.includes("pdf.sandbox"))).toBe(false);
+
+  // Subresource Integrity (P5.7): every hash in the page matches the code as finally emitted.
+  const all = (Array.isArray(result) ? result : [result]).flatMap((r) => r.output);
+  const html = String((all.find((o) => o.fileName === "index.html") as Rollup.OutputAsset).source);
+  const sri = (data: string | Uint8Array) =>
+    `sha384-${createHash("sha384").update(data).digest("base64")}`;
+  const map = JSON.parse(/<script type="importmap">(.*?)<\/script>/s.exec(html)?.[1] ?? "{}") as {
+    integrity: Record<string, string>;
+  };
+  const scripts = all.filter((o) => /\.m?js$/.test(o.fileName));
+  expect(Object.keys(map.integrity).sort()).toEqual(scripts.map((o) => `/${o.fileName}`).sort());
+  for (const o of scripts) {
+    expect(map.integrity[`/${o.fileName}`], o.fileName).toBe(
+      sri(o.type === "chunk" ? o.code : o.source),
+    );
+  }
+  const tags = [...html.matchAll(/(?:src|href)="\/([^"]+)" integrity="([^"]+)"/g)];
+  expect(tags.length).toBeGreaterThanOrEqual(2); // the entry script and the stylesheet
+  for (const [, file, hash] of tags) {
+    const o = all.find((x) => x.fileName === file);
+    expect(hash, file).toBe(sri(o?.type === "chunk" ? o.code : (o?.source ?? "")));
+  }
 }, 60_000);

@@ -16,6 +16,8 @@
   "exceptions": {
     "lightningcss": "MPL-2.0, weak file-level copyleft. Build-time CSS tool used by Vite; unmodified and not shipped in our code.",
     "lightningcss-win32-x64-msvc": "Platform binary of lightningcss; same reasoning.",
-    "lightningcss-linux-x64-gnu": "Platform binary of lightningcss; same reasoning."
+    "lightningcss-linux-x64-gnu": "Platform binary of lightningcss; same reasoning.",
+    "axe-core": "MPL-2.0, weak file-level copyleft. Accessibility checker used only by the browser tests (tests/e2e); unmodified and never shipped.",
+    "@axe-core/playwright": "MPL-2.0; same reasoning as axe-core: a test-only wrapper, unmodified and never shipped."
   }
 }

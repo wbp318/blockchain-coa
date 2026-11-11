@@ -59,5 +59,37 @@ canvases only: no forms, no live links, and no PDF JavaScript, since pdf.js's sc
 never part of the build (the test checks that too). It shows a file from the lab's server only if
 its SHA-256 is the one on record.
 
-Still to come in phase 5: the CSP and security headers, budgets and phone-viewport tests, and the
-reproducible build.
+## Security
+
+`build/sri.ts` adds Subresource Integrity at build time: integrity attributes on the entry script
+and stylesheet, and an import map whose `integrity` table covers every chunk, including those loaded
+later (browsers apply it to dynamic imports). The import map is the page's only inline script; its
+hash goes to `dist/csp-hashes.json`.
+
+Headers are per deployment, since `connect-src` names that deployment's RPC endpoints. After `pnpm
+build`, with the deployment's `dist/verifier.json` in place, `pnpm headers` writes `dist/_headers`
+(a strict CSP: `default-src 'none'`, scripts from the site and the import map's hash, connections
+only to the site and the configured RPC endpoints, no framing; `Referrer-Policy: no-referrer`,
+`X-Robots-Tag: noindex`, `nosniff`, and more) and `dist/_redirects` (every route to the one page).
+Hosts that read neither file must serve the same headers (`securityHeaders()` in
+`build/headers.ts`) and must compress (gzip or brotli). `robots.txt` disallows everything.
+
+## Budgets
+
+- The script every visitor downloads before a verdict: under 110 KB gzipped (92 KB now; the build
+  test fails above the budget). The page ships Preact in place of React (`vite.config.ts` aliases
+  it), and its chain client carries only the three reads the registry reader makes.
+- Time to verdict: under 2.5 s on Lighthouse's "slow 4G" (1.6 Mbps, 150 ms latency) with the CPU
+  slowed four times, from a cold cache (2.2 s now). The configuration is preloaded, the bundle is
+  fetched as soon as the script runs, the chain's block is pinned while the bundle arrives, and
+  reads made together go as one batch.
+
+## Browser tests
+
+`tests/e2e` runs a phone-sized Chromium against the whole local stack (chain, API, worker, and this
+verifier served with its real headers): every verdict, the file check with the lab's API switched
+off, the PDF viewer, Spanish, the uppercase QR route, and the budget. On every page it fails on a
+request to any host other than the verification host and the RPC endpoint, on any CSP violation,
+and on any accessibility violation (axe-core, WCAG 2.2 AA).
+
+Still to come in phase 5: the reproducible build and its published hash (P5.9).
