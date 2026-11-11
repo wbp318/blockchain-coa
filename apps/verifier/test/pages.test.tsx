@@ -88,6 +88,11 @@ describe("the result page", () => {
     expect(text(html)).toContain(STRINGS.en.match.warning);
     expect(text(html)).toContain(STRINGS.en.history.title);
     expect(html).toMatch(/This lab recorded \d+ samples? and \d+ COAs? for this batch/);
+    // Codes in words: summary values, panels, and the type of product.
+    expect(html).toContain("<dt>Total delta-9 THC</dt>");
+    expect(html).not.toContain("<dt>totalDelta9Thc</dt>");
+    expect(html).toContain("Cannabinoids: <strong>");
+    expect(html).toContain("<dd>Edible</dd>");
   });
 
   test("a record not yet final: valid with a note (spec 8.6), not a warning; other warnings stay", async () => {
@@ -121,6 +126,8 @@ describe("the result page", () => {
     expect(html).toContain("Auténtico y vigente");
     expect(html).toContain("Compárelo con su producto");
     expect(html).toContain("Lo que esto no demuestra");
+    expect(html).toContain("<dt>THC delta-9 total</dt>");
+    expect(html).toContain("<dd>Comestible</dd>");
   });
 
   test("text from the COA is rendered as text, never as markup", async () => {

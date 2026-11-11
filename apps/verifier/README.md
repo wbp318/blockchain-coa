@@ -42,6 +42,10 @@ checked them: valid, replaced, withdrawn, or "recording in progress", which says
 verified. An invalid result shows what failed, not the lab's claims. Every page states what a result
 does not prove (spec 3.3). Text from a COA is rendered as text.
 
+The product to match and the results are drawn by `src/record-view.tsx`, exported as
+`@vcoa/verifier/record-view`. The lab console renders the same components in its preview, so a lab
+sees a draft exactly as a reader will; the console gives them React, the verifier Preact.
+
 A dropped file is read and hashed on the device. Only its hash, and lookups by it, leave; a test
 proves no request carries a body. The file check works with the lab's API switched off when the
 issuer is pinned, since the record is found on-chain by the file's hash.

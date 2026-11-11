@@ -171,7 +171,7 @@ Companion to [`SPEC.md`](./SPEC.md). The spec says what to build and why. This p
 
 - [x] **P6.1** Sign-in with second factor; organization context; navigation by role.
 - [x] **P6.2** Intakes: profile-driven form, list, detail, revoke.
-- [ ] **P6.3** COAs: reserve; upload with in-browser hashing; intake picker; panels and status; summary values; analyte import from CSV or JSON; profile validation; preview built from the verifier's own components; submit; approve with step-up; QR artwork and print sheet; bundle download.
+- [x] **P6.3** COAs: reserve; upload with in-browser hashing; intake picker; panels and status; summary values; analyte import from CSV or JSON; profile validation; preview built from the verifier's own components; submit; approve with step-up; QR artwork and print sheet; bundle download.
 - [ ] **P6.4** Supersede and revoke, with reason and authorization as the profile requires.
 - [ ] **P6.5** Dashboard and alerts.
 - [ ] **P6.6** Settings: lab profile and the issuer metadata generated from it; users and roles; API keys; jurisdiction profile; branding; retention.
@@ -194,6 +194,13 @@ Notes:
   - The intake list gained a search (`q`: part of the lab sample ID, product, or tracking ID, case-insensitive, with `%` and `_` literal) and the product and tracking ID in each row.
   - The detail page shows progress onto the chain and polls nothing: a Refresh button reloads it. Withdrawal goes through the step-up dialog; the browser test checks the whole path, including a code asked for after five minutes.
   - Test controls in `lab.ts` let browser tests run the worker (`/__e2e/settle`) and move the lab's clock (`/__e2e/clock`).
+- P6.3 (done 2026-11-11), as `apps/console/README.md` describes:
+  - The editor does not re-implement the rules: saving returns the API's findings (schema, profile, intake link, results consistency), shown beside each field and in a checks panel with the rule cited.
+  - A new draft starts from its intake and the lab's issuer document. The analyte import reads CSV with a header row or JSON, understands ND and <LOQ, and reports a row it cannot read by line rather than guessing; a number with an unquoted thousands separator is one.
+  - The preview is the verifier's own `Match` and `Results`, moved into `apps/verifier/src/record-view.tsx` and exported as `@vcoa/verifier/record-view`; the console bundles them with React (deduplicated in its Vite config), the verifier with Preact.
+  - The print sheet is print-only CSS on the COA's page, so it needs no extra page or script.
+  - The COA list gained a search (report number, lab sample ID, or product) and the product in each row.
+  - `specs/console-coas.spec.ts` takes a sample from intake to a COA the verifier calls authentic and current, using only the console and the verifier: most of this phase's done-when, short of starting from an empty organization (P6.6, P6.10).
 
 ## Phase 7 — Batch history, complete (M)
 

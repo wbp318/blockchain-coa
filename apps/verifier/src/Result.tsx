@@ -1,9 +1,10 @@
 // The result page (spec 9.4, sections 1 to 8; plan P5.3). The verdict shows as soon as the core
 // checks finish; extended results fill in beside it, and a failed or warning one is shown as a
 // warning, never left out. Everything from the COA is untrusted input and is rendered as text.
-import type { Check, CoaBundle, CoaRecord, HistoryEntry, VerificationResult } from "@vcoa/core";
+import type { Check, CoaBundle, HistoryEntry, VerificationResult } from "@vcoa/core";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { useT } from "./i18n.ts";
+import { Match, Results } from "./record-view.tsx";
 import { type Env, type Progress, recordedFile } from "./verify.ts";
 
 // pdf.js is fetched only when a reader asks to see the document (plan P5.6).
@@ -57,7 +58,7 @@ export function Result({
       <Verdict result={result} progress={progress} warnings={warnings} env={env} />
       {details && bundle && <WhoWhen bundle={bundle} result={result} />}
       {details && bundle && <Match record={bundle.record} />}
-      {details && bundle && <Results record={bundle.record} env={env} />}
+      {details && bundle && <Results record={bundle.record} now={env.now()} />}
       {details && <History result={progress.full} pending={progress.stage !== "done"} />}
       {details && bundle && <Document bundle={bundle} env={env} file={progress.file} />}
       <Limits />
@@ -191,109 +192,6 @@ function WhoWhen({ bundle, result }: { bundle: CoaBundle; result: VerificationRe
           </>
         )}
       </dl>
-    </section>
-  );
-}
-
-function Match({ record }: { record: CoaRecord }) {
-  const { t } = useT();
-  const s = record.sample;
-  return (
-    <section className="match">
-      <h2>{t.match.title}</h2>
-      <p className="callout">{t.match.warning}</p>
-      <dl>
-        <dt>{t.match.product}</dt>
-        <dd className="big">{s.name}</dd>
-        {s.batch?.number && (
-          <>
-            <dt>{t.match.batch}</dt>
-            <dd className="big">{s.batch.number}</dd>
-          </>
-        )}
-        {s.tracking && (
-          <>
-            <dt>{t.match.tracking}</dt>
-            <dd className="big">{s.tracking.id}</dd>
-          </>
-        )}
-        <dt>{t.match.sampleId}</dt>
-        <dd>{s.labSampleId}</dd>
-        <dt>{t.match.matrix}</dt>
-        <dd>{s.matrix}</dd>
-      </dl>
-    </section>
-  );
-}
-
-const POTENCY = [
-  "totalThc",
-  "totalDelta9Thc",
-  "delta9Thc",
-  "thca",
-  "totalCbd",
-  "cbd",
-  "cbda",
-  "totalCannabinoids",
-  "totalTerpenes",
-] as const;
-
-function Results({ record, env }: { record: CoaRecord; env: Env }) {
-  const { t } = useT();
-  const r = record.report;
-  const expired =
-    r.expiresOn !== undefined &&
-    r.expiresOn < new Date(env.now() * 1000).toISOString().slice(0, 10);
-  const summary = record.results.summary ?? {};
-  const potency = POTENCY.filter((k) => summary[k] !== undefined);
-  return (
-    <section>
-      <h2>{t.results.title}</h2>
-      <p>
-        {t.results.overall}: <strong>{t.results[r.result]}</strong>
-      </p>
-      {potency.length > 0 && (
-        <>
-          <h3>{t.results.potency}</h3>
-          <dl>
-            {potency.map((k) => (
-              <div key={k}>
-                <dt>{k}</dt>
-                <dd>
-                  {summary[k]?.value} {summary[k]?.unit}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </>
-      )}
-      <ul className="panels">
-        {record.results.panels.map((p) => (
-          <li key={p.code}>
-            {p.code}:{" "}
-            <strong>
-              {p.status === "pass"
-                ? t.results.pass
-                : p.status === "fail"
-                  ? t.results.fail
-                  : p.status === "tested"
-                    ? t.results.tested
-                    : t.results.notTested}
-            </strong>
-          </li>
-        ))}
-      </ul>
-      {r.expiresOn && (
-        <p className={expired ? "warn" : ""}>
-          {t.results.expires}: {r.expiresOn}
-          {expired && ` ${t.results.expired}`}
-        </p>
-      )}
-      {r.supersedes && (
-        <p>
-          {t.results.revision} {r.revision}. {t.results.reasonCorrected}: {r.supersedes.reason}
-        </p>
-      )}
     </section>
   );
 }

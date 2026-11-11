@@ -17,6 +17,10 @@ The console talks only to the API (`apps/api`), on the same origin: the API's se
 | `src/labels.ts` | Words for the protocol's codes (purposes, product types, panels, reasons, states), and time formats |
 | `src/pages/intakes.tsx` | Intakes: list with search and filters, the new-intake form, the detail page with chain progress, linked COAs, and withdrawal |
 | `src/intake-form.ts` | The new-intake form's values and the record body built from them, kept apart from the page so it is tested without a browser |
+| `src/pages/coas.tsx` | COAs: list with search; a new COA from its intake (or none) and its PDF, hashed in the browser; reserving the link and QR code first when the profile expects the COA to carry it |
+| `src/pages/coa-editor.tsx` | The draft editor: report, signatories, sample, lab, parties, results (summary values, panels, analytes typed or imported); the API's findings beside each field; preview; submit; approve |
+| `src/pages/coa-issued.tsx` | An approved COA: link, QR artwork (PNG and SVG), a print sheet, the PDF, the proof bundle, and the record as readers see it |
+| `src/coa-draft.ts` | Drafts by path, a new draft from its intake and the lab's issuer document, and the analyte import from CSV or JSON |
 | `tooling/headers.ts` | The response headers the console's files are served with (CSP and the rest) |
 
 ## Sign-in and step-up
@@ -30,6 +34,15 @@ Approving, superseding, revoking, and changing settings need a code from the las
 ## Profile-driven forms
 
 The organization's jurisdiction profile (spec 9.9, `@vcoa/core` `PROFILES`, named in `/auth/me`) decides what a form asks for. On the intake form it sets the tracking schemes offered, the default, whether a tracking key is required, and the hint for the ID; `validateIntakeDraft` runs in the browser as the user types, and the API applies the same check when the intake is sent.
+
+## Publishing a COA
+
+1. A publisher opens the sample's intake and chooses **Publish a COA for this sample** (or **New COA** and picks the intake). Where the profile expects the COA to carry its own QR code (Texas: `reserved-link`), they reserve the link first and put its QR code on the PDF in their LIMS.
+2. They upload the PDF. The console hashes it; the API hashes it again and refuses a mismatch.
+3. The draft starts from the intake (sample, tracking, parties, requested panels) and the lab's issuer document (name, licences, accreditations). Saving returns the API's findings: schema problems, what the profile requires and asks for, the link to the intake, and whether the results agree with each other. They appear beside each field and in the checks panel, with the rule cited.
+4. Analytes are typed in or imported from what the LIMS exports: CSV with a header row, or JSON. A row that cannot be read is reported by line, never guessed; a number with an unquoted thousands separator is one such row.
+5. **Preview as readers see it** draws the draft with the verifier's own components.
+6. With no errors, the publisher submits. An approver approves after a fresh code (giving a reason if there is no intake); the COA is frozen and queued for the chain. Its page then offers the link, QR artwork, a print sheet, the PDF, and the proof bundle.
 
 ## Running it
 

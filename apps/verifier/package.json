@@ -5,6 +5,12 @@
   "description": "Public verifier",
   "license": "Apache-2.0",
   "type": "module",
+  "exports": {
+    "./record-view": {
+      "source": "./src/record-view.tsx",
+      "default": "./src/record-view.tsx"
+    }
+  },
   "scripts": {
     "dev": "vite",
     "build": "vite build && node scripts/build-hash.ts",

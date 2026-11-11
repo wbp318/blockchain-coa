@@ -3,7 +3,16 @@
 // API's findings: schema problems, what the profile requires and asks for, the link to the intake,
 // and the consistency of the results. A draft with no errors is submitted; an approver approves it
 // after a fresh code, giving a reason when it names no intake.
-import { getProfile, MATRICES, PANEL_CODES, PARTY_ROLES, PURPOSES, sha256Hex } from "@vcoa/core";
+import {
+  type CoaRecord,
+  getProfile,
+  MATRICES,
+  PANEL_CODES,
+  PARTY_ROLES,
+  PURPOSES,
+  sha256Hex,
+} from "@vcoa/core";
+import { RecordPreview } from "@vcoa/verifier/record-view";
 import {
   type ChangeEvent,
   createContext,
@@ -602,6 +611,37 @@ function Panels() {
   );
 }
 
+// ---------------------------------------------------------------- preview
+
+/** The draft as a record the verifier's components can show, once it has the parts they read. */
+export function previewable(draft: Obj): CoaRecord | undefined {
+  const panels = getPath(draft, "results.panels");
+  if (!getPath(draft, "report") || !getPath(draft, "sample") || !Array.isArray(panels)) {
+    return undefined;
+  }
+  return draft as unknown as CoaRecord;
+}
+
+/** What a reader will see for this COA, drawn by the verifier's own components. */
+export function Preview({
+  record,
+  note = "As readers will see it in the verifier, once it is approved and recorded.",
+}: {
+  record: CoaRecord | undefined;
+  note?: string;
+}) {
+  return (
+    <section className="preview" aria-label="Preview">
+      <p className="preview-note">{note}</p>
+      {record ? (
+        <RecordPreview record={record} now={Math.floor(Date.now() / 1000)} />
+      ) : (
+        <p className="muted">Add the sample and at least one panel to see the preview.</p>
+      )}
+    </section>
+  );
+}
+
 // ---------------------------------------------------------------- the editor
 
 const NO_INTAKE_REASONS = [
@@ -643,6 +683,7 @@ export function CoaEditor({
   const [error, setError] = useState<unknown>();
   const [busy, setBusy] = useState<string>();
   const [noIntakeReason, setNoIntakeReason] = useState("");
+  const [previewing, setPreviewing] = useState(false);
   const run = useStepUp();
   const mayEdit = can(me.roles, "coa:write");
   const mayApprove = can(me.roles, "coa:publish");
@@ -652,6 +693,7 @@ export function CoaEditor({
 
   const required = (path: string) =>
     SCHEMA_REQUIRED.has(path) ||
+    /^results\.panels\.\d+\.(code|status)$/.test(path) ||
     profile.requiredFields.some((r) => path === r || path.startsWith(`${r}.`)) ||
     (path === "parties" && profile.requiredParty !== undefined) ||
     (path === "report.expiresOn" && profile.expiryRequired);
@@ -711,11 +753,11 @@ export function CoaEditor({
     });
   };
 
-  const title = str(getPath(draft, "report.number")) || "New COA";
+  const number = str(getPath(draft, "report.number"));
   const submitted = coa.state === "submitted";
   return (
     <Ctx.Provider value={ctx}>
-      <Page title={`COA ${title}`}>
+      <Page title={number ? `COA ${number}` : "New COA draft"}>
         <div className="status-line">
           <StateBadge state={coa.state} />
           {submitted
@@ -727,151 +769,154 @@ export function CoaEditor({
 
         <div className="editor">
           <div className="editor-main">
-            <fieldset className="record-form">
-              <legend>Report</legend>
-              <div className="grid">
-                <DText path="report.number" label="Report number" />
-                <DTime path="report.issuedAt" label="Issued" />
-                <DSelect
-                  path="report.purpose"
-                  label="Purpose"
-                  options={opts(PURPOSES, PURPOSE_LABELS)}
-                />
-                <DSelect path="report.result" label="Overall result" options={RESULT_OPTIONS} />
-                <DText path="report.expiresOn" label="Expires on" type="date" />
-              </div>
-              <DList
-                path="report.approvedBy"
-                label="Signed by"
-                hint="The people whose approval the COA states, as printed on it."
-                columns={[
-                  { key: "name", label: "Name" },
-                  { key: "title", label: "Title" },
-                ]}
-                addLabel="Add a signatory"
-              />
-            </fieldset>
-
-            <fieldset className="record-form">
-              <legend>Sample</legend>
-              <div className="grid">
-                <DText path="sample.labSampleId" label="Lab sample ID" />
-                <DText path="sample.name" label="Product name" />
-                <DSelect
-                  path="sample.matrix"
-                  label="Type of product"
-                  options={opts(MATRICES, MATRIX_LABELS)}
-                  blank="Choose…"
-                />
-                <DText path="sample.strain" label="Strain" />
-                <DText path="sample.batch.number" label="Batch or lot number" />
-                <DTime path="sample.collectedAt" label="Collected" />
-                <DTime path="sample.receivedAt" label="Received" />
-                <DSelect
-                  path="sample.collectedBy"
-                  label="Collected by"
-                  blank="Not stated"
-                  options={[
-                    ["lab", "The lab"],
-                    ["client", "The client"],
-                    ["third-party", "A third party"],
+            {previewing && <Preview record={previewable(draft)} />}
+            <div hidden={previewing}>
+              <fieldset className="record-form">
+                <legend>Report</legend>
+                <div className="grid">
+                  <DText path="report.number" label="Report number" />
+                  <DTime path="report.issuedAt" label="Issued" />
+                  <DSelect
+                    path="report.purpose"
+                    label="Purpose"
+                    options={opts(PURPOSES, PURPOSE_LABELS)}
+                  />
+                  <DSelect path="report.result" label="Overall result" options={RESULT_OPTIONS} />
+                  <DText path="report.expiresOn" label="Expires on" type="date" />
+                </div>
+                <DList
+                  path="report.approvedBy"
+                  label="Signed by"
+                  hint="The people whose approval the COA states, as printed on it."
+                  columns={[
+                    { key: "name", label: "Name" },
+                    { key: "title", label: "Title" },
                   ]}
+                  addLabel="Add a signatory"
                 />
-                <DText path="sample.sampler.name" label="Sampler's name" />
-                <DText path="sample.sampler.id" label="Sampler's ID" />
-              </div>
-              <p className="hint">
-                Tracking:{" "}
-                {getPath(draft, "sample.tracking")
-                  ? `${str(getPath(draft, "sample.tracking.scheme"))} ${str(getPath(draft, "sample.tracking.id"))} (${str(getPath(draft, "sample.tracking.jurisdiction"))}), from the intake`
-                  : "none"}
-                {coa.intakeId && (
+              </fieldset>
+
+              <fieldset className="record-form">
+                <legend>Sample</legend>
+                <div className="grid">
+                  <DText path="sample.labSampleId" label="Lab sample ID" />
+                  <DText path="sample.name" label="Product name" />
+                  <DSelect
+                    path="sample.matrix"
+                    label="Type of product"
+                    options={opts(MATRICES, MATRIX_LABELS)}
+                    blank="Choose…"
+                  />
+                  <DText path="sample.strain" label="Strain" />
+                  <DText path="sample.batch.number" label="Batch or lot number" />
+                  <DTime path="sample.collectedAt" label="Collected" />
+                  <DTime path="sample.receivedAt" label="Received" />
+                  <DSelect
+                    path="sample.collectedBy"
+                    label="Collected by"
+                    blank="Not stated"
+                    options={[
+                      ["lab", "The lab"],
+                      ["client", "The client"],
+                      ["third-party", "A third party"],
+                    ]}
+                  />
+                  <DText path="sample.sampler.name" label="Sampler's name" />
+                  <DText path="sample.sampler.id" label="Sampler's ID" />
+                </div>
+                <p className="hint">
+                  Tracking:{" "}
+                  {getPath(draft, "sample.tracking")
+                    ? `${str(getPath(draft, "sample.tracking.scheme"))} ${str(getPath(draft, "sample.tracking.id"))} (${str(getPath(draft, "sample.tracking.jurisdiction"))}), from the intake`
+                    : "none"}
+                  {coa.intakeId && (
+                    <>
+                      {" "}
+                      · <Link href={`/intakes/${coa.intakeId}`}>the intake</Link>
+                    </>
+                  )}
+                </p>
+              </fieldset>
+
+              <fieldset className="record-form">
+                <legend>Lab and parties</legend>
+                <div className="grid">
+                  <DText path="lab.name" label="Lab name" />
+                  <DText path="lab.address" label="Lab address" />
+                </div>
+                <DList
+                  path="lab.licenses"
+                  label="Lab licences"
+                  columns={[
+                    { key: "jurisdiction", label: "Jurisdiction" },
+                    { key: "number", label: "Number" },
+                  ]}
+                  addLabel="Add a licence"
+                />
+                <DList
+                  path="parties"
+                  label="Parties"
+                  hint={
+                    profile.requiredParty
+                      ? `The ${profile.name} profile needs a ${profile.requiredParty.roles.join(" or ")}${profile.requiredParty.withAddress ? " with an address" : ""}.`
+                      : undefined
+                  }
+                  columns={[
+                    { key: "role", label: "Role", options: opts(PARTY_ROLES, PARTY_LABELS) },
+                    { key: "name", label: "Name" },
+                    { key: "license", label: "Licence" },
+                    { key: "address", label: "Address" },
+                  ]}
+                  addLabel="Add a party"
+                />
+              </fieldset>
+
+              <fieldset className="record-form">
+                <legend>Results</legend>
+                <div className="grid">
+                  <DSelect
+                    path="results.basis"
+                    label="Basis"
+                    blank="Not stated"
+                    options={[
+                      ["as-received", "As received"],
+                      ["dry-weight", "Dry weight"],
+                    ]}
+                  />
+                </div>
+                <h3>Summary values</h3>
+                <div className="grid summary">
+                  {SUMMARY.map(([k, l]) => (
+                    <DQuantity key={k} path={`results.summary.${k}`} label={l} />
+                  ))}
+                </div>
+                <h3>Panels</h3>
+                <Panels />
+              </fieldset>
+
+              <fieldset className="record-form">
+                <legend>The PDF</legend>
+                {coa.file && (
+                  <p>
+                    {coa.file.name}, fingerprint <Hash value={coa.file.sha256} />{" "}
+                    <a href={`/api/v1/coas/${coa.coaId}/file`} target="_blank" rel="noopener">
+                      Open
+                    </a>
+                  </p>
+                )}
+                {mayEdit && (
                   <>
-                    {" "}
-                    · <Link href={`/intakes/${coa.intakeId}`}>the intake</Link>
+                    <label htmlFor="replace-file">Replace the PDF</label>
+                    <input
+                      id="replace-file"
+                      type="file"
+                      accept="application/pdf,.pdf"
+                      onChange={replaceFile}
+                    />
                   </>
                 )}
-              </p>
-            </fieldset>
-
-            <fieldset className="record-form">
-              <legend>Lab and parties</legend>
-              <div className="grid">
-                <DText path="lab.name" label="Lab name" />
-                <DText path="lab.address" label="Lab address" />
-              </div>
-              <DList
-                path="lab.licenses"
-                label="Lab licences"
-                columns={[
-                  { key: "jurisdiction", label: "Jurisdiction" },
-                  { key: "number", label: "Number" },
-                ]}
-                addLabel="Add a licence"
-              />
-              <DList
-                path="parties"
-                label="Parties"
-                hint={
-                  profile.requiredParty
-                    ? `The ${profile.name} profile needs a ${profile.requiredParty.roles.join(" or ")}${profile.requiredParty.withAddress ? " with an address" : ""}.`
-                    : undefined
-                }
-                columns={[
-                  { key: "role", label: "Role", options: opts(PARTY_ROLES, PARTY_LABELS) },
-                  { key: "name", label: "Name" },
-                  { key: "license", label: "Licence" },
-                  { key: "address", label: "Address" },
-                ]}
-                addLabel="Add a party"
-              />
-            </fieldset>
-
-            <fieldset className="record-form">
-              <legend>Results</legend>
-              <div className="grid">
-                <DSelect
-                  path="results.basis"
-                  label="Basis"
-                  blank="Not stated"
-                  options={[
-                    ["as-received", "As received"],
-                    ["dry-weight", "Dry weight"],
-                  ]}
-                />
-              </div>
-              <h3>Summary values</h3>
-              <div className="grid summary">
-                {SUMMARY.map(([k, l]) => (
-                  <DQuantity key={k} path={`results.summary.${k}`} label={l} />
-                ))}
-              </div>
-              <h3>Panels</h3>
-              <Panels />
-            </fieldset>
-
-            <fieldset className="record-form">
-              <legend>The PDF</legend>
-              {coa.file && (
-                <p>
-                  {coa.file.name}, fingerprint <Hash value={coa.file.sha256} />{" "}
-                  <a href={`/api/v1/coas/${coa.coaId}/file`} target="_blank" rel="noopener">
-                    Open
-                  </a>
-                </p>
-              )}
-              {mayEdit && (
-                <>
-                  <label htmlFor="replace-file">Replace the PDF</label>
-                  <input
-                    id="replace-file"
-                    type="file"
-                    accept="application/pdf,.pdf"
-                    onChange={replaceFile}
-                  />
-                </>
-              )}
-            </fieldset>
+              </fieldset>
+            </div>
           </div>
 
           <aside className="editor-side" aria-label="Checks and actions">
@@ -910,6 +955,15 @@ export function CoaEditor({
                 </>
               )}
               <ErrorNote error={error} />
+              <div className="buttons stack">
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => setPreviewing((v) => !v)}
+                >
+                  {previewing ? "Back to editing" : "Preview as readers see it"}
+                </button>
+              </div>
               {mayEdit && (
                 <div className="buttons stack">
                   <button type="button" className="secondary" disabled={!!busy} onClick={save}>

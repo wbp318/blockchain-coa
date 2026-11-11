@@ -76,6 +76,14 @@ test("from intake to an authentic COA, using only the console and the verifier",
   await expect(p.getByLabel("Qualifier, row 2")).toHaveValue("nd");
   await p.getByRole("button", { name: "Save draft" }).click();
   await expect(p.getByText("No errors: ready to submit.")).toBeVisible();
+  // The preview: the verifier's own components, showing the draft as a reader will see it.
+  await p.getByRole("button", { name: "Preview as readers see it" }).click();
+  const preview = p.getByRole("region", { name: "Preview" });
+  await expect(preview.getByRole("heading", { name: "Match it to your product" })).toBeVisible();
+  await expect(preview.getByText("Hemp Gummies 10mg")).toBeVisible();
+  await expect(preview.getByText("0.21 %")).toBeVisible();
+  await expectAccessible(p);
+  await p.getByRole("button", { name: "Back to editing" }).click();
   await p.getByRole("button", { name: "Submit for approval" }).click();
   await expect(p.locator(".status-line .badge")).toHaveText("Submitted");
   const coaPath = new URL(p.url()).pathname;
@@ -92,6 +100,7 @@ test("from intake to an authentic COA, using only the console and the verifier",
   await dialog.getByRole("button", { name: "Confirm" }).click();
   await expect(a.locator(".status-line .badge")).toHaveText("Approved, recording");
   await expect(a.getByRole("img", { name: /QR code for/ })).toBeVisible();
+  await expect(a.getByRole("region", { name: "Preview" })).toContainText("Hemp Gummies 10mg");
   await expectAccessible(a);
 
   // The worker records it; the verifier, from the COA's own link, says it is authentic.

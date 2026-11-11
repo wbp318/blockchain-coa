@@ -1,10 +1,12 @@
 // An approved COA (spec 9.1): frozen, recording or recorded on the blockchain. Its link and QR
 // artwork, a print sheet, the PDF and the proof bundle, and the record as the verifier shows it.
+import type { CoaRecord } from "@vcoa/core";
 import type { Api } from "../api.ts";
 import { getPath, type Obj } from "../coa-draft.ts";
 import { REVOCATION_LABELS, when } from "../labels.ts";
 import type { Me } from "../session.tsx";
 import { Hash, Link, Page, StateBadge } from "../ui.tsx";
+import { Preview, previewable } from "./coa-editor.tsx";
 import type { CoaView } from "./coas.tsx";
 
 const PROGRESS: Record<string, string> = {
@@ -138,6 +140,11 @@ export function CoaIssued({
           </dl>
         </section>
       </div>
+      <h2>As readers see it</h2>
+      <Preview
+        record={coa.record ? (coa.record as unknown as CoaRecord) : previewable(r)}
+        note="As readers see it in the verifier."
+      />
       <details className="technical">
         <summary>The record as recorded</summary>
         <pre>{JSON.stringify(r, null, 2)}</pre>

@@ -15,6 +15,7 @@
   "dependencies": {
     "@vcoa/api": "workspace:*",
     "@vcoa/core": "workspace:*",
+    "@vcoa/verifier": "workspace:*",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

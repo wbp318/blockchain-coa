@@ -774,3 +774,40 @@ button.pick:hover {
     position: static;
   }
 }
+
+/* The preview: the verifier's own components, in a frame like the reader's page */
+.preview {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  padding: 0.5rem 1.25rem 1rem;
+  margin-bottom: 1.25rem;
+  max-width: 40rem;
+}
+.preview-note {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.preview .callout {
+  border-left: 4px solid var(--accent);
+  background: var(--bg);
+  padding: 0.6rem 0.9rem;
+}
+.preview dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.3rem 1.25rem;
+}
+.preview dl div {
+  display: contents;
+}
+.preview dl dd {
+  margin: 0;
+}
+.preview dd.big {
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+.preview ul.panels {
+  padding-left: 1.1rem;
+}
