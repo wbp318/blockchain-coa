@@ -1,0 +1,246 @@
+// Verification in the browser (spec 9.4; plan P5.2). Every check in 6.7 runs here with `core`;
+// the lab's server only supplies the bundle, which is checked like everything else. The verdict
+// is reported as soon as the core checks finish, then the extended checks fill in beside it.
+import { MultiEndpointReader } from "@vcoa/chain";
+import {
+  type ChainAccess,
+  type CoaBundle,
+  type CoreResult,
+  type IssuerMetadata,
+  IssuerMetadataSchema,
+  type IssuerRef,
+  parseJsonBytes,
+  sha256Hex,
+  type TrustConfig,
+  type VerificationResult,
+  type VerifyDeps,
+  type VerifyInput,
+  validateDocument,
+  verifyCore,
+  verifyExtended,
+} from "@vcoa/core";
+import { createPublicClient, http, type PublicClient } from "viem";
+import type { VerifierConfig } from "./config.ts";
+
+export type Stage = "resolving" | "fetching" | "hashing" | "checking" | "extended" | "done";
+export type Failure = "notFound" | "unpublished" | "unreachable";
+
+export interface Progress {
+  stage: Stage;
+  /** The verdict and core checks, as soon as they are known. */
+  core?: VerificationResult;
+  /** Everything, extended checks included. */
+  full?: VerificationResult;
+  /** What the lab's server supplied; shown only alongside a verdict that checked it. */
+  bundle?: CoaBundle;
+  /** Why the lab's server could not supply a bundle. */
+  failure?: Failure;
+  /** A file checked on this device: its SHA-256. */
+  fileHash?: string;
+}
+
+/** Everything verification touches outside itself, so tests can replace it. */
+export interface Env {
+  config: VerifierConfig;
+  /** The verification base URL: the lab's API, by default this page's own origin. */
+  base: string;
+  fetchBytes(url: string): Promise<{ status: number; bytes: Uint8Array }>;
+  chain(endpoints: Record<number, string[]>, allowSingle: boolean): ChainAccess;
+  now(): number;
+}
+
+export function browserEnv(config: VerifierConfig): Env {
+  return {
+    config,
+    base: (config.apiBase ?? window.location.origin).replace(/\/+$/, ""),
+    fetchBytes: async (url) => {
+      // No cookies, no referrer, nothing cached between checks (9.4).
+      const r = await fetch(url, {
+        credentials: "omit",
+        referrerPolicy: "no-referrer",
+        cache: "no-store",
+      });
+      return { status: r.status, bytes: new Uint8Array(await r.arrayBuffer()) };
+    },
+    chain: (endpoints, allowSingle) => {
+      const clients: Record<number, PublicClient[]> = {};
+      for (const [id, urls] of Object.entries(endpoints)) {
+        clients[Number(id)] = urls.map(
+          (url) => createPublicClient({ transport: http(url) }) as PublicClient,
+        );
+      }
+      return new MultiEndpointReader({ endpoints: clients, allowSingleEndpoint: allowSingle });
+    },
+    now: () => Math.floor(Date.now() / 1000),
+  };
+}
+
+const errorResult = (error: string): VerificationResult => ({
+  verdict: "ERROR",
+  core: [],
+  extended: [],
+  error,
+});
+
+class Stop extends Error {}
+
+/** The core result with the extended checks added, as core's verify() combines them. */
+async function complete(
+  core: CoreResult,
+  input: VerifyInput,
+  trust: TrustConfig,
+  deps: VerifyDeps,
+): Promise<VerificationResult> {
+  const { context: _context, ...result } = core;
+  if (core.context === undefined) return result;
+  const ext = await verifyExtended(core, input, trust, deps);
+  return { ...result, extended: ext.extended, ...(ext.history ? { history: ext.history } : {}) };
+}
+
+async function trustFor(env: Env): Promise<TrustConfig> {
+  const dev = env.config.allowDevelopmentHosts === true;
+  if (env.config.pin)
+    return { issuer: env.config.pin, resolvedFromDomain: false, allowDevelopmentHosts: dev };
+  const url = `${env.base}/.well-known/coa-issuer.json`;
+  let r: { status: number; bytes: Uint8Array };
+  try {
+    r = await env.fetchBytes(url);
+  } catch {
+    throw new Stop(`could not reach ${url}`);
+  }
+  if (r.status !== 200) throw new Stop(`${url}: HTTP ${r.status}`);
+  let doc: unknown;
+  try {
+    doc = parseJsonBytes(r.bytes);
+  } catch {
+    throw new Stop(`${url} is not JSON`);
+  }
+  const v = validateDocument(IssuerMetadataSchema, doc);
+  if (!v.ok) throw new Stop(`${url} is not an issuer metadata document`);
+  const reg = (v.value as IssuerMetadata).registries.find(
+    (x) => x.role === "records" && x.toBlock === undefined,
+  );
+  if (reg === undefined) throw new Stop(`${url} lists no current records registry`);
+  const issuer: IssuerRef = { chainId: reg.chainId, registry: reg.address, issuerId: reg.issuerId };
+  return { issuer, resolvedFromDomain: true, allowDevelopmentHosts: dev };
+}
+
+function depsFor(env: Env, chainId: number): VerifyDeps {
+  const rpc = env.config.rpc[String(chainId)] ?? [];
+  if (rpc.length === 0) throw new Stop(`this verifier has no RPC endpoints for chain ${chainId}`);
+  return {
+    chain: env.chain({ [chainId]: rpc }, env.config.allowSingleRpc === true),
+    now: env.now,
+    fetchDocument: async (url) => {
+      const r = await env.fetchBytes(url);
+      if (r.status !== 200) throw new Error(`HTTP ${r.status}`);
+      return r.bytes;
+    },
+  };
+}
+
+function asBundle(bytes: Uint8Array): CoaBundle | undefined {
+  try {
+    return parseJsonBytes(bytes) as CoaBundle;
+  } catch {
+    return undefined;
+  }
+}
+
+/** A verification link: /v/{coaId} on the lab's verification host. */
+export async function verifyLink(id: string, env: Env, on: (p: Progress) => void): Promise<void> {
+  try {
+    on({ stage: "resolving" });
+    const trust = await trustFor(env);
+    on({ stage: "fetching" });
+    const url = `${env.base}/public/v1/coas/${id}`;
+    let r: { status: number; bytes: Uint8Array };
+    try {
+      r = await env.fetchBytes(url);
+    } catch {
+      on({ stage: "done", failure: "unreachable", core: errorResult(`could not reach ${url}`) });
+      return;
+    }
+    if (r.status === 404 || r.status === 410) {
+      const failure = r.status === 404 ? "notFound" : "unpublished";
+      on({ stage: "done", failure, core: errorResult(`${url}: HTTP ${r.status}`) });
+      return;
+    }
+    if (r.status !== 200) {
+      on({ stage: "done", failure: "unreachable", core: errorResult(`${url}: HTTP ${r.status}`) });
+      return;
+    }
+    const bundle = asBundle(r.bytes);
+    const input: VerifyInput = { mode: "link", id, baseUrl: env.base, bundle };
+    const deps = depsFor(env, trust.issuer.chainId);
+    on({ stage: "checking", ...(bundle ? { bundle } : {}) });
+    const core = await verifyCore(input, trust, deps);
+    const { context: _c, ...shown } = core;
+    on({ stage: "extended", core: shown, ...(bundle ? { bundle } : {}) });
+    const full = await complete(core, input, trust, deps);
+    on({ stage: "done", core: shown, full, ...(bundle ? { bundle } : {}) });
+  } catch (e) {
+    on({ stage: "done", core: errorResult(e instanceof Stop ? e.message : String(e)) });
+  }
+}
+
+/**
+ * A file the reader holds: hashed here, never uploaded (9.4). Looked up on the chain by its hash,
+ * which works with the lab's API switched off; if the API answers, its bundle adds the details.
+ */
+export async function verifyFile(
+  file: Uint8Array,
+  env: Env,
+  on: (p: Progress) => void,
+): Promise<void> {
+  try {
+    on({ stage: "hashing" });
+    const fileHash = sha256Hex(file);
+    on({ stage: "resolving", fileHash });
+    const trust = await trustFor(env);
+    const deps = depsFor(env, trust.issuer.chainId);
+    on({ stage: "checking", fileHash });
+    const byFile = await verifyCore({ mode: "file", file }, trust, deps);
+    const { context: _c, ...shown } = byFile;
+    if (
+      byFile.recordHash === undefined ||
+      byFile.verdict === "ERROR" ||
+      byFile.verdict === "NOT_FOUND"
+    ) {
+      on({
+        stage: "done",
+        fileHash,
+        core: shown,
+        full: await complete(byFile, { mode: "file", file }, trust, deps),
+      });
+      return;
+    }
+    on({ stage: "extended", fileHash, core: shown });
+    // The bundle is looked up by the record hash the chain gave, so only the hash leaves this device.
+    let bundle: CoaBundle | undefined;
+    try {
+      const r = await env.fetchBytes(`${env.base}/public/v1/coas/by-record/${byFile.recordHash}`);
+      if (r.status === 200) bundle = asBundle(r.bytes);
+    } catch {
+      bundle = undefined;
+    }
+    if (bundle === undefined) {
+      on({
+        stage: "done",
+        fileHash,
+        core: shown,
+        full: await complete(byFile, { mode: "file", file }, trust, deps),
+        failure: "unreachable",
+      });
+      return;
+    }
+    const input: VerifyInput = { mode: "bundle", bundle, file };
+    const core = await verifyCore(input, trust, deps);
+    const { context: _c2, ...coreShown } = core;
+    on({ stage: "extended", fileHash, core: coreShown, bundle });
+    const full = await complete(core, input, trust, deps);
+    on({ stage: "done", fileHash, core: coreShown, full, bundle });
+  } catch (e) {
+    on({ stage: "done", core: errorResult(e instanceof Stop ? e.message : String(e)) });
+  }
+}

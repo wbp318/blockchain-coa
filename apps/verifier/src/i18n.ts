@@ -1,0 +1,375 @@
+// English and Spanish (spec 9.4). Spanish is typed against English, so a missing string is a
+// type error. Every string a reader sees is here; COA fields are shown as the lab wrote them.
+import type { Verdict } from "@vcoa/core";
+import { createContext, useContext } from "react";
+
+export type Lang = "en" | "es";
+
+const en = {
+  appTitle: "Verify a COA",
+  otherLanguage: "Español",
+  nav: { home: "Verify", about: "What this proves", independent: "Check without this site" },
+  home: {
+    title: "Is this certificate of analysis genuine?",
+    intro:
+      "Scan the QR code on the package, or check the COA file here. The file is checked on this device and is never uploaded.",
+    drop: "Drop a COA PDF here",
+    choose: "or choose a file",
+    idLabel: "Or enter the COA's ID or verification link",
+    idSubmit: "Check",
+    badId: "That is not a COA ID or a verification link.",
+  },
+  verdict: {
+    VALID: [
+      "Authentic and current",
+      "This is the COA the lab issued, unchanged, and the lab has not replaced or withdrawn it.",
+    ],
+    VALID_SUPERSEDED: [
+      "Authentic, but replaced",
+      "This is a COA the lab issued, unchanged, but the lab has since issued a corrected one.",
+    ],
+    REVOKED: ["Withdrawn by the lab", "The lab issued this COA and has since withdrawn it."],
+    PENDING: [
+      "Recording in progress",
+      "The lab reports this COA is being recorded. It is not verified yet. Check again in a few minutes.",
+    ],
+    INVALID: [
+      "Does not match the lab's record",
+      "Something about this COA does not match what the lab recorded. Do not rely on it.",
+    ],
+    NOT_FOUND: [
+      "Not on record",
+      "No lab has recorded this exact file. A COA that was edited, even slightly, will not be found.",
+    ],
+    ERROR: [
+      "Could not check",
+      "The check could not be completed, so this COA is neither confirmed nor rejected.",
+    ],
+  } as Record<Verdict, [string, string]>,
+  stage: {
+    resolving: "Finding the lab…",
+    fetching: "Fetching the record…",
+    hashing: "Reading the file on this device…",
+    checking: "Checking it against the blockchain…",
+    extended: "Checking batch history and the rest…",
+  },
+  failure: {
+    notFound: "The lab's server does not know this COA.",
+    unpublished: "The lab has unpublished this COA. Its record on the blockchain remains.",
+    unreachable: "The lab's server could not be reached.",
+    detailsUnavailable:
+      "The lab's server could not supply this COA's details, so only what the blockchain records is shown.",
+  },
+  who: {
+    title: "Who issued it, and when",
+    lab: "Lab",
+    domain: "Web address",
+    licenses: "Licenses",
+    accreditations: "Accreditations",
+    lookup: "look up",
+    issued: "Issued",
+    recorded: "Recorded on the blockchain",
+    finalPending: "Recorded, waiting for final confirmation (usually under 20 minutes).",
+  },
+  match: {
+    title: "Match it to your product",
+    warning:
+      "Compare these with the label on the product in your hand. A genuine COA attached to the wrong product is the one thing this check cannot catch.",
+    product: "Product",
+    batch: "Batch or lot",
+    tracking: "Tracking ID",
+    sampleId: "Lab sample ID",
+    matrix: "Type",
+  },
+  results: {
+    title: "Results",
+    overall: "Lab's overall result",
+    pass: "Pass",
+    fail: "Fail",
+    none: "No pass or fail applies",
+    tested: "Tested",
+    notTested: "Not tested",
+    potency: "Potency",
+    expires: "Expires",
+    expired: "This COA has expired.",
+    revision: "Revision",
+    reasonCorrected: "Corrected because",
+  },
+  history: {
+    title: "Batch history",
+    summary: (samples: number, coas: number) =>
+      `This lab recorded ${samples} ${samples === 1 ? "sample" : "samples"} and ${coas} ${coas === 1 ? "COA" : "COAs"} for this batch.`,
+    noTracking: "This COA has no batch tracking ID, so its batch history is not available.",
+    proofFailed:
+      "Warning: the lab did not supply a valid batch proof, so this batch's history could not be checked.",
+    kind: { 1: "Sample received", 2: "COA issued" } as Record<number, string>,
+    status: {
+      active: "",
+      superseded: "replaced",
+      revoked: "withdrawn",
+      void: "void",
+      none: "",
+    } as Record<string, string>,
+    thisOne: "this COA",
+    voidNote: "Void: recorded with a key the lab later invalidated.",
+  },
+  document: {
+    title: "The document",
+    view: "View the PDF",
+    download: "Download the PDF",
+    loading: "Loading the viewer…",
+    noFile: "The file is not available from the lab's server.",
+  },
+  limits: {
+    title: "What this does not prove",
+    proves: "A verified COA proves",
+    doesNot: "It does not prove",
+    pairs: [
+      [
+        "The lab's authorized key recorded this exact file and data",
+        "That the measurements are accurate",
+      ],
+      [
+        "It existed no later than the time it was recorded",
+        "That the product in your hand came from the tested batch",
+      ],
+      ["It has not been altered since", "That the sample was representative of the batch"],
+      [
+        "Whether it is current, replaced, or withdrawn, as of now",
+        "That the lab tested everything it received, only what it recorded",
+      ],
+      [
+        "How many samples and COAs the lab recorded for the batch",
+        "Anything about tests done at other labs",
+      ],
+    ] as [string, string][],
+  },
+  technical: {
+    title: "Technical details",
+    checks: "Checks",
+    core: "Core checks (decide the result)",
+    extended: "Other checks (shown, never hidden)",
+    recordHash: "Record hash",
+    registry: "Registry",
+    issuer: "Issuer",
+    transaction: "Transaction",
+    bundle: "Download the proof bundle",
+    cli: "Check it yourself with the command-line verifier:",
+    outcome: { pass: "passed", fail: "failed", warn: "warning", skip: "skipped" } as Record<
+      string,
+      string
+    >,
+  },
+  warningsTitle: "Warnings",
+  openCorrected: "Open the corrected COA",
+  about: {
+    title: "What a result means",
+    body: [
+      "A testing lab records a fingerprint of each sample when it arrives, and of each certificate of analysis (COA) when it is issued, on a public blockchain. Only fingerprints are recorded: nothing readable.",
+      "This page recomputes those fingerprints on your device and compares them with the blockchain. It does not take the lab's word, or this website's, for the answer.",
+    ],
+  },
+  independent: {
+    title: "Check without this site",
+    body: [
+      "Everything this page does, you can do without it. The verifier is open source, and anyone can host an identical copy.",
+      "With the command-line verifier: coa-verify <the link on the package> --rpc <a public RPC endpoint> --rpc <another>",
+      "Or with the independent Python verifier, which shares no code with this one: python -m pyverify <bundle.json>",
+      "Both read the blockchain directly and give the same verdicts as this page.",
+    ],
+  },
+  notFoundPage: "There is no page here.",
+};
+
+export type Strings = typeof en;
+
+const es: Strings = {
+  appTitle: "Verificar un COA",
+  otherLanguage: "English",
+  nav: { home: "Verificar", about: "Qué demuestra", independent: "Verificar sin este sitio" },
+  home: {
+    title: "¿Es auténtico este certificado de análisis?",
+    intro:
+      "Escanee el código QR del empaque o verifique aquí el archivo del COA. El archivo se revisa en este dispositivo y nunca se sube.",
+    drop: "Suelte aquí un PDF de COA",
+    choose: "o elija un archivo",
+    idLabel: "O escriba el ID del COA o su enlace de verificación",
+    idSubmit: "Verificar",
+    badId: "Eso no es un ID de COA ni un enlace de verificación.",
+  },
+  verdict: {
+    VALID: [
+      "Auténtico y vigente",
+      "Este es el COA que emitió el laboratorio, sin cambios, y el laboratorio no lo ha reemplazado ni retirado.",
+    ],
+    VALID_SUPERSEDED: [
+      "Auténtico, pero reemplazado",
+      "Este es un COA que emitió el laboratorio, sin cambios, pero el laboratorio ya emitió uno corregido.",
+    ],
+    REVOKED: ["Retirado por el laboratorio", "El laboratorio emitió este COA y después lo retiró."],
+    PENDING: [
+      "Registro en curso",
+      "El laboratorio informa que este COA se está registrando. Todavía no está verificado. Vuelva a revisar en unos minutos.",
+    ],
+    INVALID: [
+      "No coincide con el registro del laboratorio",
+      "Algo en este COA no coincide con lo que registró el laboratorio. No confíe en él.",
+    ],
+    NOT_FOUND: [
+      "No está registrado",
+      "Ningún laboratorio ha registrado este archivo exacto. Un COA editado, aunque sea un poco, no se encontrará.",
+    ],
+    ERROR: [
+      "No se pudo verificar",
+      "La verificación no se pudo completar, así que este COA no queda ni confirmado ni rechazado.",
+    ],
+  },
+  stage: {
+    resolving: "Buscando el laboratorio…",
+    fetching: "Obteniendo el registro…",
+    hashing: "Leyendo el archivo en este dispositivo…",
+    checking: "Comparándolo con la blockchain…",
+    extended: "Revisando el historial del lote y lo demás…",
+  },
+  failure: {
+    notFound: "El servidor del laboratorio no conoce este COA.",
+    unpublished: "El laboratorio despublicó este COA. Su registro en la blockchain se conserva.",
+    unreachable: "No se pudo conectar con el servidor del laboratorio.",
+    detailsUnavailable:
+      "El servidor del laboratorio no pudo entregar los detalles de este COA, así que solo se muestra lo que registra la blockchain.",
+  },
+  who: {
+    title: "Quién lo emitió y cuándo",
+    lab: "Laboratorio",
+    domain: "Dirección web",
+    licenses: "Licencias",
+    accreditations: "Acreditaciones",
+    lookup: "consultar",
+    issued: "Emitido",
+    recorded: "Registrado en la blockchain",
+    finalPending: "Registrado, en espera de confirmación final (normalmente menos de 20 minutos).",
+  },
+  match: {
+    title: "Compárelo con su producto",
+    warning:
+      "Compare estos datos con la etiqueta del producto que tiene en la mano. Un COA auténtico adjuntado al producto equivocado es lo único que esta verificación no puede detectar.",
+    product: "Producto",
+    batch: "Lote",
+    tracking: "ID de rastreo",
+    sampleId: "ID de muestra del laboratorio",
+    matrix: "Tipo",
+  },
+  results: {
+    title: "Resultados",
+    overall: "Resultado general del laboratorio",
+    pass: "Aprobado",
+    fail: "Reprobado",
+    none: "No aplica aprobado ni reprobado",
+    tested: "Analizado",
+    notTested: "No analizado",
+    potency: "Potencia",
+    expires: "Vence",
+    expired: "Este COA está vencido.",
+    revision: "Revisión",
+    reasonCorrected: "Corregido porque",
+  },
+  history: {
+    title: "Historial del lote",
+    summary: (samples: number, coas: number) =>
+      `Este laboratorio registró ${samples} ${samples === 1 ? "muestra" : "muestras"} y ${coas} ${coas === 1 ? "COA" : "COA"} para este lote.`,
+    noTracking:
+      "Este COA no tiene ID de rastreo del lote, así que su historial no está disponible.",
+    proofFailed:
+      "Advertencia: el laboratorio no entregó una prueba de lote válida, así que no se pudo verificar el historial de este lote.",
+    kind: { 1: "Muestra recibida", 2: "COA emitido" },
+    status: {
+      active: "",
+      superseded: "reemplazado",
+      revoked: "retirado",
+      void: "anulado",
+      none: "",
+    },
+    thisOne: "este COA",
+    voidNote: "Anulado: registrado con una clave que el laboratorio invalidó después.",
+  },
+  document: {
+    title: "El documento",
+    view: "Ver el PDF",
+    download: "Descargar el PDF",
+    loading: "Cargando el visor…",
+    noFile: "El archivo no está disponible en el servidor del laboratorio.",
+  },
+  limits: {
+    title: "Lo que esto no demuestra",
+    proves: "Un COA verificado demuestra",
+    doesNot: "No demuestra",
+    pairs: [
+      [
+        "Que la clave autorizada del laboratorio registró este archivo y estos datos exactos",
+        "Que las mediciones sean exactas",
+      ],
+      [
+        "Que existía, a más tardar, en el momento en que se registró",
+        "Que el producto que tiene en la mano provenga del lote analizado",
+      ],
+      ["Que no se ha alterado desde entonces", "Que la muestra representara al lote"],
+      [
+        "Si está vigente, reemplazado o retirado, a la fecha de hoy",
+        "Que el laboratorio analizó todo lo que recibió; solo lo que registró",
+      ],
+      [
+        "Cuántas muestras y COA registró el laboratorio para el lote",
+        "Nada sobre análisis hechos en otros laboratorios",
+      ],
+    ],
+  },
+  technical: {
+    title: "Detalles técnicos",
+    checks: "Verificaciones",
+    core: "Verificaciones principales (deciden el resultado)",
+    extended: "Otras verificaciones (se muestran, nunca se ocultan)",
+    recordHash: "Hash del registro",
+    registry: "Registro",
+    issuer: "Emisor",
+    transaction: "Transacción",
+    bundle: "Descargar el paquete de pruebas",
+    cli: "Verifíquelo usted mismo con el verificador de línea de comandos:",
+    outcome: { pass: "aprobada", fail: "fallida", warn: "advertencia", skip: "omitida" },
+  },
+  warningsTitle: "Advertencias",
+  openCorrected: "Abrir el COA corregido",
+  about: {
+    title: "Qué significa un resultado",
+    body: [
+      "Un laboratorio de análisis registra en una blockchain pública una huella de cada muestra cuando llega, y de cada certificado de análisis (COA) cuando lo emite. Solo se registran huellas: nada legible.",
+      "Esta página vuelve a calcular esas huellas en su dispositivo y las compara con la blockchain. No acepta la palabra del laboratorio ni la de este sitio como respuesta.",
+    ],
+  },
+  independent: {
+    title: "Verificar sin este sitio",
+    body: [
+      "Todo lo que hace esta página se puede hacer sin ella. El verificador es de código abierto y cualquiera puede alojar una copia idéntica.",
+      "Con el verificador de línea de comandos: coa-verify <el enlace del empaque> --rpc <un punto RPC público> --rpc <otro>",
+      "O con el verificador independiente en Python, que no comparte código con este: python -m pyverify <bundle.json>",
+      "Ambos leen la blockchain directamente y dan los mismos resultados que esta página.",
+    ],
+  },
+  notFoundPage: "Aquí no hay ninguna página.",
+};
+
+export const STRINGS: Record<Lang, Strings> = { en, es };
+
+/** From the URL (?lang=es), else the browser's preference. Nothing is stored. */
+export function pickLang(search: string, navigatorLanguages: readonly string[]): Lang {
+  const asked = new URLSearchParams(search).get("lang");
+  if (asked === "en" || asked === "es") return asked;
+  return navigatorLanguages.some((l) => l.toLowerCase().startsWith("es")) ? "es" : "en";
+}
+
+export const LangContext = createContext<{ lang: Lang; t: Strings; setLang(l: Lang): void }>({
+  lang: "en",
+  t: en,
+  setLang: () => {},
+});
+
+export const useT = () => useContext(LangContext);

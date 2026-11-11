@@ -1,0 +1,53 @@
+// Routes (spec 9.4): / (drop a file or type an id), /v/{coaId} and /V/{COAID} (the QR landing),
+// /about, /independent. No router library: the app has five routes.
+import { normalizeId26, parseLink } from "@vcoa/core";
+import { useEffect, useState } from "react";
+
+export type Route =
+  | { name: "home" }
+  | { name: "verify"; id: string }
+  | { name: "about" }
+  | { name: "independent" }
+  | { name: "missing" };
+
+export function parseRoute(pathname: string): Route {
+  const p = pathname.replace(/\/+$/, "") || "/";
+  if (p === "/") return { name: "home" };
+  if (p.toLowerCase() === "/about") return { name: "about" };
+  if (p.toLowerCase() === "/independent") return { name: "independent" };
+  // The QR form is uppercase (6.8); both lead here, with the id normalized as in 6.1.
+  const m = /^\/[vV]\/([^/]+)$/.exec(p);
+  if (m) {
+    const id = normalizeId26(decodeURIComponent(m[1] as string));
+    return id === undefined ? { name: "missing" } : { name: "verify", id };
+  }
+  return { name: "missing" };
+}
+
+/** What a reader typed: an id, or a verification link whose id we keep. */
+export function idFromInput(text: string): string | undefined {
+  const t = text.trim();
+  if (/^https?:\/\//i.test(t)) {
+    try {
+      return parseLink(t).id;
+    } catch {
+      return undefined;
+    }
+  }
+  return normalizeId26(t);
+}
+
+export function navigate(path: string): void {
+  window.history.pushState(null, "", path);
+  window.dispatchEvent(new PopStateEvent("popstate"));
+}
+
+export function usePath(): string {
+  const [path, setPath] = useState(window.location.pathname);
+  useEffect(() => {
+    const on = () => setPath(window.location.pathname);
+    window.addEventListener("popstate", on);
+    return () => window.removeEventListener("popstate", on);
+  }, []);
+  return path;
+}

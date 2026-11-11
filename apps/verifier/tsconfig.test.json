@@ -1,0 +1,8 @@
+{
+  "$comment": "Tests run in Node and may use its APIs; the app source (tsconfig.json) may not.",
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["vite/client", "node"]
+  },
+  "include": ["src", "test", "vite.config.ts"]
+}

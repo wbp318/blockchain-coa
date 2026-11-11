@@ -1,0 +1,6 @@
+{
+  "$comment": "Development: a local chain, one endpoint, localhost hosts. Every deployment replaces this file with at least two RPC endpoints per chain, run by different parties (spec 9.4).",
+  "rpc": { "31337": ["http://127.0.0.1:8545"] },
+  "allowSingleRpc": true,
+  "allowDevelopmentHosts": true
+}
