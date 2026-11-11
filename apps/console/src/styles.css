@@ -360,6 +360,25 @@ button.danger.secondary {
   margin-top: 0;
   font-size: 0.9rem;
 }
+table.rows {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.3rem 0 0.6rem;
+}
+table.rows th {
+  text-align: left;
+  font-size: 0.85rem;
+  color: var(--muted);
+  font-weight: 600;
+  padding: 0 0.3rem 0.2rem;
+}
+table.rows td {
+  padding: 0.15rem 0.3rem;
+}
+table.rows input,
+table.rows select {
+  padding: 0.35rem 0.45rem;
+}
 table.list {
   width: 100%;
   border-collapse: collapse;
@@ -457,7 +476,7 @@ table.list tr:last-child td {
   font-weight: 400;
   margin: 0.4rem 1.25rem 0 0;
 }
-.check input {
+label.check input {
   width: auto;
 }
 .optional {
@@ -546,5 +565,212 @@ details.technical pre {
   table.list {
     display: block;
     overflow-x: auto;
+  }
+}
+
+/* COAs */
+.filters.two {
+  grid-template-columns: minmax(14rem, 2fr) minmax(9rem, 1fr);
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+button.link {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--link);
+  text-decoration: underline;
+  font-weight: 400;
+  cursor: pointer;
+}
+.label {
+  font-weight: 600;
+  margin: 1rem 0 0.3rem;
+}
+.warning-note {
+  color: var(--warn);
+  font-size: 0.9rem;
+  margin: 0.3rem 0 0;
+}
+.ok-note {
+  color: var(--ok);
+  font-weight: 600;
+}
+ul.findings {
+  padding-left: 1.1rem;
+  font-size: 0.9rem;
+}
+ul.findings li {
+  margin: 0.3rem 0;
+}
+ul.findings .path {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+ul.picker {
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0;
+  max-height: 18rem;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 0.375rem;
+}
+ul.picker li + li {
+  border-top: 1px solid var(--line);
+}
+button.pick {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: var(--panel);
+  color: var(--text);
+  border: 0;
+  border-radius: 0;
+  font-weight: 400;
+  padding: 0.55rem 0.8rem;
+}
+button.pick:hover {
+  background: var(--bg);
+}
+.chosen {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.reserved,
+.qr-block {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.reserved img,
+.qr-block img {
+  background: #fff;
+  border-radius: 0.375rem;
+}
+
+.editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20rem;
+  gap: 1.5rem;
+  align-items: start;
+}
+.editor .record-form {
+  max-width: none;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: 0 1rem;
+}
+.grid.summary {
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+}
+.quantity {
+  display: flex;
+  gap: 0.4rem;
+}
+.quantity input.unit {
+  width: 4.5rem;
+  flex: none;
+}
+.analyte-table input.num {
+  width: 6rem;
+}
+.analyte-table input.unit {
+  width: 4.5rem;
+}
+.panel-card {
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  padding: 0.25rem 1rem 1rem;
+  margin: 0.75rem 0;
+}
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.panel-head h3 {
+  margin: 0.6rem 0;
+}
+.import {
+  margin-top: 0.75rem;
+  padding: 0.75rem;
+  background: var(--bg);
+  border-radius: 0.375rem;
+}
+.import input[type="file"] {
+  margin-top: 0.5rem;
+}
+.editor-side .sticky {
+  position: sticky;
+  top: 1rem;
+  margin-top: 0;
+}
+.citation {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.buttons.stack {
+  flex-direction: column;
+}
+.approve {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+.approve button {
+  width: 100%;
+  margin-top: 0.75rem;
+}
+
+.print-sheet {
+  display: none;
+}
+@media print {
+  .top,
+  .side,
+  .content > *:not(.print-sheet),
+  .skip {
+    display: none;
+  }
+  .shell {
+    display: block;
+  }
+  .print-sheet {
+    display: block;
+    text-align: center;
+    font-size: 14pt;
+    color: #000;
+  }
+  .print-sheet .print-lab {
+    font-weight: 700;
+  }
+  .print-sheet .print-product {
+    font-size: 20pt;
+    font-weight: 700;
+  }
+  .print-sheet .print-link {
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 10pt;
+  }
+}
+
+@media (max-width: 60rem) {
+  .editor {
+    grid-template-columns: 1fr;
+  }
+  .editor-side .sticky {
+    position: static;
   }
 }

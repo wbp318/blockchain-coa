@@ -1,6 +1,7 @@
 // The lab console (spec 9.1): sign in, then the sections the user's roles work in.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { type Api, ApiError, createApi } from "./api.ts";
+import { CoaList, CoaPage, NewCoa } from "./pages/coas.tsx";
 import { IntakeDetail, IntakeList, NewIntake } from "./pages/intakes.tsx";
 import { ROLE_NAMES, sectionsFor } from "./roles.ts";
 import { type Route, sectionOf, useRoute } from "./router.ts";
@@ -113,6 +114,12 @@ function Content({ api, me, route }: { api: Api; me: Me; route: Route }) {
       return <NewIntake api={api} me={me} />;
     case "intake":
       return <IntakeDetail key={route.id} api={api} me={me} id={route.id} />;
+    case "coas":
+      return <CoaList api={api} me={me} />;
+    case "coa-new":
+      return <NewCoa api={api} me={me} />;
+    case "coa":
+      return <CoaPage key={route.id} api={api} me={me} id={route.id} />;
     case "dashboard":
       return (
         <Page title="Dashboard">

@@ -451,6 +451,34 @@ describe("supersession and revocation", () => {
 });
 
 describe("reading COAs", () => {
+  test("search by part of the report number, lab sample ID, or product; rows carry the product", async () => {
+    const env = await makeEnv();
+    const pub = await signedIn(env, "pub@lab.example", ["publisher"]);
+    const make = async (number: string, name: string, labSampleId: string, tag: string) => {
+      env.clock.advance(1);
+      const draft = coaDraft();
+      draft.report.number = number;
+      draft.sample.name = name;
+      draft.sample.labSampleId = labSampleId;
+      const r = await pub.post("/api/v1/coas", coaForm({ draft, file: pdf(tag) }));
+      return r.json.coaId as string;
+    };
+    const a = await make("R-2026-100", "Hemp Gummies 25mg", "S-1", "a");
+    const b = await make("R-2026-200", "CBD Tincture", "S-2", "b");
+    const found = async (q: string) =>
+      (await pub.get(`/api/v1/coas?q=${encodeURIComponent(q)}`)).json.items.map(
+        (i: { coaId: string }) => i.coaId,
+      );
+    expect(await found("2026-1")).toEqual([a]);
+    expect(await found("TINCTURE")).toEqual([b]);
+    expect(await found("s-")).toEqual([b, a]);
+    expect(await found("%")).toEqual([]);
+    expect((await pub.get("/api/v1/coas?q=S-1")).json.items[0]).toMatchObject({
+      reportNumber: "R-2026-100",
+      productName: "Hemp Gummies 25mg",
+    });
+  });
+
   test("list newest first with filters and a cursor; another organization sees nothing", async () => {
     const env = await makeEnv();
     const { pub, intake } = await coaFlow(env, "approved");

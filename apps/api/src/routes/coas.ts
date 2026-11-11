@@ -929,6 +929,8 @@ export function coaRoutes(ctx: Ctx): void {
     state: z.enum(STATES).optional(),
     intakeId: z.string().min(1).optional(),
     labSampleId: z.string().min(1).optional(),
+    /** Part of the report number, lab sample ID, or product name, in any case. */
+    q: z.string().trim().min(1).max(100).optional(),
     limit: LimitSchema,
     cursor: z.string().optional(),
   });
@@ -952,6 +954,15 @@ export function coaRoutes(ctx: Ctx): void {
       if (q.state) where.push(eq(coas.state, q.state));
       if (q.intakeId) where.push(eq(coas.intakeId, normalizeId26(q.intakeId) ?? q.intakeId));
       if (q.labSampleId) where.push(sql`${content}->'sample'->>'labSampleId' = ${q.labSampleId}`);
+      if (q.q) {
+        // %, _ and the escape character itself match only themselves.
+        const like = `%${q.q.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
+        where.push(
+          sql`(${content}->'report'->>'number' ilike ${like}
+            or ${content}->'sample'->>'labSampleId' ilike ${like}
+            or ${content}->'sample'->>'name' ilike ${like})`,
+        );
+      }
       if (q.cursor) {
         const [at, id] = decodeCursor(q.cursor);
         where.push(sql`(${coas.createdAt}, ${coas.coaId}) < (${at}, ${id})`);
@@ -966,6 +977,7 @@ export function coaRoutes(ctx: Ctx): void {
             supersedesCoaId: coas.supersedesCoaId,
             reportNumber: sql<string | null>`${content}->'report'->>'number'`,
             labSampleId: sql<string | null>`${content}->'sample'->>'labSampleId'`,
+            productName: sql<string | null>`${content}->'sample'->>'name'`,
             createdAt: coas.createdAt,
             updatedAt: coas.updatedAt,
           })

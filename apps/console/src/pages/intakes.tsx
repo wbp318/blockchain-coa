@@ -677,6 +677,13 @@ export function IntakeDetail({ api, me, id }: { api: Api; me: Me; id: string }) 
         </section>
         <section>
           <h2>COAs for this sample</h2>
+          {can(me.roles, "coa:write") && data.state !== "revoked" && data.state !== "failed" && (
+            <p>
+              <Link className="button" href={`/coas/new?intake=${data.intakeId}`}>
+                Publish a COA for this sample
+              </Link>
+            </p>
+          )}
           {data.coas.length === 0 ? (
             <p className="muted">None yet.</p>
           ) : (
