@@ -186,6 +186,38 @@ const JsonInput = z.strictObject({
   supersession: SupersessionSchema.optional(),
 });
 
+const formFields = (fileRequired: boolean) => ({
+  type: "object",
+  properties: {
+    file: { type: "string", contentMediaType: "application/pdf", description: "The COA PDF" },
+    sha256: {
+      type: "string",
+      pattern: "^[0-9a-f]{64}$",
+      description: "The file's SHA-256, computed before upload; the server refuses a mismatch",
+    },
+    draft: { type: "string", description: "The draft: a JSON object, as text" },
+    intakeId: { type: "string", description: "The intake this COA reports on; empty to unlink" },
+    ...(fileRequired ? { coaId: { type: "string", description: "A reserved coaId to use" } } : {}),
+    ...(fileRequired ? {} : { supersession: { type: "string", description: "JSON text" } }),
+  },
+  ...(fileRequired ? { required: ["file", "sha256", "draft"] } : {}),
+});
+
+const CREATE_DOC = {
+  required: true,
+  content: { "multipart/form-data": { schema: formFields(true) } },
+};
+
+const EDIT_DOC = {
+  required: true,
+  content: {
+    "application/json": {
+      schema: z.toJSONSchema(JsonInput, { unrepresentable: "any", io: "input" }),
+    },
+    "multipart/form-data": { schema: formFields(false) },
+  },
+};
+
 const FORM_FIELDS = new Set(["file", "sha256", "draft", "intakeId", "supersession", "coaId"]);
 
 const badRequest = (detail: string, extra: Record<string, unknown> = {}) =>
@@ -361,6 +393,7 @@ export function coaRoutes(ctx: Ctx): void {
       path: "/api/v1/coas",
       summary:
         "Create a draft from a PDF and its data (multipart: file, sha256, draft, optional intakeId and a reserved coaId)",
+      requestDoc: CREATE_DOC,
       access: "coa:write",
       mutating: true,
       tags: ["coas"],
@@ -445,6 +478,7 @@ export function coaRoutes(ctx: Ctx): void {
       path: "/api/v1/coas/:coaId",
       summary:
         "Edit a draft: replace its draft, link or unlink its intake, set its supersession reason, or replace its file (JSON, or multipart with a file); a submitted COA returns to draft",
+      requestDoc: EDIT_DOC,
       access: "coa:write",
       mutating: true,
       tags: ["coas"],
@@ -906,6 +940,7 @@ export function coaRoutes(ctx: Ctx): void {
       method: "get",
       path: "/api/v1/coas",
       summary: "List COAs, newest first",
+      query: ListQuery,
       access: "read",
       mutating: false,
       tags: ["coas"],

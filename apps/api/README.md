@@ -49,7 +49,15 @@ whether it changes state, and its request schema. From that:
   succeeds without an audit entry is a `500`.
 - `test/audit.test.ts` holds one working example per state-changing route and fails if a route has
   no example or its example adds nothing to the audit log. A new route needs an example there.
-- Errors are `application/problem+json` (RFC 9457).
+- Errors are `application/problem+json` (RFC 9457), with a `requestId` that matches the response's
+  `x-request-id` header and the logs.
+- Every authenticated write accepts an `Idempotency-Key` header (`src/idempotency.ts`): a repeat
+  with the same key gets the first answer, marked `Idempotent-Replayed: true`, and acts once. Keys
+  belong to their caller and last 24 hours; a different request under the same key is `422`, and a
+  repeat while the first runs is `409`. A multipart upload is matched by its fields and file
+  hashes, since every client picks a different boundary.
+- `GET /api/v1/openapi.json` is an OpenAPI 3.1 document generated from the registry: every route,
+  its access rule (`x-access`, `x-step-up`), parameters, and request schema.
 
 ## Intakes
 

@@ -1031,7 +1031,7 @@ A web application for the lab's staff.
 
 ### 9.2 API
 
-REST over HTTPS, JSON, versioned under `/api/v1`. Errors use `application/problem+json` (RFC 9457). Every write accepts an `Idempotency-Key` header. Every request is scoped to one organization by the session or the API key.
+REST over HTTPS, JSON, versioned under `/api/v1`. Errors use `application/problem+json` (RFC 9457). Every write accepts an `Idempotency-Key` header: a repeat of the same request with the same key gets the first answer instead of acting twice. A key belongs to one caller and lasts 24 hours; the same key with a different request is a `422`, and a repeat while the first is still running is a `409`. A `5xx` answer is not kept, so the client can retry. Every request is scoped to one organization by the session or the API key. The API serves an OpenAPI document generated from its route declarations at `/api/v1/openapi.json`.
 
 **Authentication.** Staff: session cookie. Machines: `Authorization: Bearer <key>`. Keys are shown once, stored only as a SHA-256 hash, and carry scopes: `intake:write`, `coa:write`, `coa:publish`, `evidence:write`, `read`.
 

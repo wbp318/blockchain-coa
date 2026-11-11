@@ -166,6 +166,7 @@ export function intakeRoutes(ctx: Ctx): void {
       method: "get",
       path: "/api/v1/intakes",
       summary: "List intakes, newest first",
+      query: ListQuery,
       access: "read",
       mutating: false,
       tags: ["intakes"],

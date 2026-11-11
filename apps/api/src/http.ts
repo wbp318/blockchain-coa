@@ -21,6 +21,10 @@ export interface RouteInfo {
   /** Changes state: runs in one transaction that must append to the audit log. */
   mutating: boolean;
   body?: z.ZodType;
+  /** The query string, for the OpenAPI document; the handler parses it. */
+  query?: z.ZodType;
+  /** An OpenAPI requestBody for a route that reads its own body (multipart uploads). */
+  requestDoc?: Record<string, unknown>;
   tags: string[];
 }
 
@@ -47,6 +51,8 @@ export function problemResponse(c: Context, p: Problem): Response {
       status: p.status,
       detail: p.message,
       instance: c.req.path,
+      // Quoted to the operator, it finds this request in the logs.
+      requestId: (c as Context<Env>).get("requestId"),
       ...p.extra,
     }),
     p.status as 400,

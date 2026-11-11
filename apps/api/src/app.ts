@@ -15,6 +15,8 @@ import {
   sessionPrincipal,
 } from "./auth/principal.ts";
 import { type Env, Problem, problemResponse, Registry, type RouteInfo } from "./http.ts";
+import { IDEMPOTENCY_HEADER, requestContent, withIdempotency } from "./idempotency.ts";
+import { openApiDocument } from "./openapi.ts";
 import { adminRoutes } from "./routes/admin.ts";
 import { authRoutes } from "./routes/auth.ts";
 import { coaRoutes } from "./routes/coas.ts";
@@ -110,7 +112,9 @@ export function createApp(deps: AppDeps): { app: Hono<Env>; routes: RouteInfo[];
 
   // Authenticate: an API key (Bearer) or a session cookie.
   app.use("*", async (c, next) => {
-    c.set("requestId", randomUUID());
+    const requestId = randomUUID();
+    c.set("requestId", requestId);
+    c.header("x-request-id", requestId);
     c.set("principal", undefined);
     // Public endpoints take no credentials, so a stale or wrong one cannot break them.
     if (isPublicPath(c.req.path)) return next();
@@ -208,14 +212,30 @@ export function createApp(deps: AppDeps): { app: Hono<Env>; routes: RouteInfo[];
     add(a, info, async (c, body) => {
       if (!info.mutating) return handler(c, body);
       // A route that changes state must do it through ctx.mutate, which writes the audit entry.
-      const store = { entries: 0 };
-      const res = await requestAudit.run(store, () => handler(c, body));
-      if (res.status < 400 && store.entries === 0) {
-        throw new Error(
-          `${info.method.toUpperCase()} ${info.path} succeeded without an audit entry`,
-        );
-      }
-      return res;
+      const run = async () => {
+        const store = { entries: 0 };
+        const res = await requestAudit.run(store, () => handler(c, body));
+        if (res.status < 400 && store.entries === 0) {
+          throw new Error(
+            `${info.method.toUpperCase()} ${info.path} succeeded without an audit entry`,
+          );
+        }
+        return res;
+      };
+      // Every authenticated write accepts an Idempotency-Key (spec 9.2).
+      const key = c.req.header(IDEMPOTENCY_HEADER);
+      const p = c.get("principal");
+      if (key === undefined || p === undefined) return run();
+      return withIdempotency(
+        c,
+        deps.db,
+        p.orgId,
+        actorOf(p),
+        key,
+        await requestContent(c, info),
+        now(),
+        run,
+      );
     });
 
   authRoutes(ctx);
@@ -224,6 +244,20 @@ export function createApp(deps: AppDeps): { app: Hono<Env>; routes: RouteInfo[];
   coaRoutes(ctx);
   settingsRoutes(ctx);
   publicRoutes(ctx);
+
+  // The document describes every route registered above, itself included.
+  registry.add(
+    app,
+    {
+      method: "get",
+      path: "/api/v1/openapi.json",
+      summary: "This API's OpenAPI 3.1 document, generated from the route registry",
+      access: "public",
+      mutating: false,
+      tags: ["meta"],
+    },
+    async (c) => c.json(openApiDocument(registry.routes)),
+  );
 
   return { app, routes: registry.routes, ctx };
 }

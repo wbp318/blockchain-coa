@@ -106,7 +106,7 @@ Companion to [`SPEC.md`](./SPEC.md). The spec says what to build and why. This p
 - [x] **P4.6** COA endpoints (9.2): reserve, upload with hash check, edit, profile validation, submit, approve (freeze, hash, outbox), supersede, revoke, QR artwork, bundle.
 - [x] **P4.7** Public endpoints with rate limits, CORS, and `Cache-Control: private`: bundle by `coaId`, by record hash, and by file hash; the file; issuer metadata; `404` and `410`; bundles without an anchor while pending.
 - [x] **P4.8** Worker (9.3): batching, pre-check, one transaction in flight per signer, fee cap with queueing, error isolation, confirmation and finality, re-queue when a block hash changes, balance watch, and alerts on registry events the service did not request.
-- [ ] **P4.9** Idempotency keys, problem-details errors, and an OpenAPI document generated from the route schemas.
+- [x] **P4.9** Idempotency keys, problem-details errors, and an OpenAPI document generated from the route schemas.
 - [ ] **P4.10** Integration tests over HTTP for scenarios S1, S2, S5, S6, and S8, plus failure injection: chain unreachable then restored; duplicate submission; one bad operation in a batch.
 - [ ] **P4.11** CI job on real PostgreSQL: two workers with one signer never double-send; one organization cannot read another's rows.
 
@@ -318,7 +318,7 @@ Work that is not code and can run alongside the build.
 | 1 Protocol core | Done |
 | 2 Registry contract | Done |
 | 3 CLI and walking skeleton | Done; owner checkpoint 1 |
-| 4 Service | In progress: P4.1 to P4.8 done; P4.9 (idempotency, OpenAPI) next |
+| 4 Service | In progress: P4.1 to P4.9 done; P4.10 (end-to-end scenarios) next |
 | 5 Public verifier | Not started |
 | 6 Lab console | Not started |
 | 7 Batch history | Not started |
