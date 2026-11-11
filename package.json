@@ -15,7 +15,8 @@
     "dev": "pnpm -r --parallel --if-present run dev",
     "demo": "node --conditions=source scripts/demo.ts",
     "check:licenses": "node scripts/check-licenses.mjs",
-    "gen:protocol-doc": "node --conditions=source scripts/gen-protocol-doc.ts"
+    "gen:protocol-doc": "node --conditions=source scripts/gen-protocol-doc.ts",
+    "present": "pnpm --filter @vcoa/e2e run present"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.6",

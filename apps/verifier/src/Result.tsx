@@ -46,8 +46,11 @@ export function Result({
   }
   const bundle = progress.bundle;
   const details = SHOWS_DETAILS.has(result.verdict) && bundle?.record !== undefined;
+  // A record not yet final is valid, with a note beside its recording time (spec 8.6) rather than
+  // a warning: on Base that is every record's first 20 minutes or so.
+  const noted = (c: Check) => details && c.id === "chain.finality" && c.outcome === "warn";
   const warnings = (progress.full?.extended ?? []).filter(
-    (c) => c.outcome === "fail" || c.outcome === "warn",
+    (c) => (c.outcome === "fail" || c.outcome === "warn") && !noted(c),
   );
   return (
     <>

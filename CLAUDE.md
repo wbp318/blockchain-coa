@@ -37,6 +37,7 @@ Run from the repository root.
 | `pnpm check:licenses` | Fail if any dependency's licence is not allowed by `license-policy.json` |
 | `pnpm dev` | Dev servers (the web apps for now) |
 | `pnpm demo` | The walking skeleton: a local chain, the registry, a fictional lab, and `coa-verify` through every change of state. Fails if any verdict is unexpected. Output in `demo-output/`. |
+| `pnpm present` | A demonstration: the local chain, a fictional lab, its worker, and the built verifier at http://localhost:8800, with a presenter page at `/present` (example COAs for every verdict, QR codes, sample PDFs, a button that issues a COA live). `--phone` adds a public HTTPS address through a Cloudflare quick tunnel (needs `cloudflared`). Code in `tests/e2e/lab.ts`, shared with the browser tests. |
 
 One package: `pnpm --filter @vcoa/core test`, or run `pnpm test` inside its directory.
 
@@ -55,7 +56,7 @@ apps/worker          anchor worker (proprietary)
 apps/console         lab console, React + Vite (proprietary)
 apps/verifier        public verifier, React API on Preact + Vite (open source)
 apps/agent           coa-agent (proprietary)
-tests/e2e            browser tests of the verifier against the whole local stack (proprietary)
+tests/e2e            browser tests of the verifier against the whole local stack, and pnpm present (proprietary)
 tools/pyverify       independent verifier in Python, standard library only (open source)
 scripts/             repository scripts (licence check, demo)
 ```

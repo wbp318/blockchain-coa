@@ -31,7 +31,8 @@ sent. Production keys live in the cloud key service (plan P8.1).
    passes them, they become `finalized`.
 3. **Send.** Under a database lock, with nothing in flight for this signer: take queued operations
    in order (record operations together, up to 50 and up to the first revocation; a revocation
-   alone) once the oldest has waited 5 seconds or the batch is full. Then:
+   alone) once the oldest has waited 5 seconds or the batch is full. The batch also ends before a
+   COA whose intake is in it, so the intake lands in an earlier block (`intake.timing`). Then:
    - pre-check each against the chain, confirming any already recorded identically without a
      transaction, and failing one recorded differently;
    - check the fee against the cap; above it, everything waits and a `fee-cap` alert is raised;

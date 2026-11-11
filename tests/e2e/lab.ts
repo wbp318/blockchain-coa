@@ -1,0 +1,569 @@
+// A whole lab on one computer: a Hardhat chain with the registry, the API (its public endpoints and
+// issuer document), the anchor worker, and the built verifier served with its real security
+// headers, all from one origin. Two uses:
+//   - "test": the browser tests (stack.ts). One COA for each verdict, one left unrecorded.
+//   - "present": a demonstration (present.ts). The worker keeps running, and a presenter page at
+//     /present shows example COAs with their QR codes, sample files, and a button that issues a
+//     new COA live.
+// The browser reaches the chain through /rpc on the same origin, which forwards read calls only:
+// with a public tunnel in front, nobody can send transactions through it.
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { extname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
+import { serve } from "@hono/node-server";
+import { LocalKeySigner, signerAccount } from "@vcoa/chain";
+import { coas } from "@vcoa/db";
+import { AnchorWorker } from "@vcoa/worker";
+import { eq, sql } from "drizzle-orm";
+import { createWalletClient, type Hex, http } from "viem";
+import { qrContent, qrSvg } from "../../apps/api/src/qr.ts";
+import {
+  coaDraft,
+  coaForm,
+  intakeBody,
+  makeEnv,
+  pdf,
+  signedIn,
+} from "../../apps/api/test/helpers.ts";
+import { securityHeaders } from "../../apps/verifier/tooling/headers.ts";
+import { startChain } from "../../apps/worker/test/chain.ts";
+
+export interface LabOptions {
+  port: number;
+  /** Where the lab is reached: http://localhost:<port>, or a public HTTPS address in front of it. */
+  base: string;
+  mode: "test" | "present";
+  log?: (message: string) => void;
+}
+
+export interface Lab {
+  base: string;
+  scenarios: Record<string, string>;
+  stop(): void;
+}
+
+const verifierDir = fileURLToPath(new URL("../../apps/verifier/", import.meta.url));
+const dist = join(verifierDir, "dist");
+const nowIso = () => `${new Date().toISOString().slice(0, 19)}Z`;
+
+/** The read calls a verifier makes; everything else is refused by /rpc. */
+const READ_METHODS = new Set([
+  "eth_blockNumber",
+  "eth_call",
+  "eth_chainId",
+  "eth_getBlockByNumber",
+  "eth_getLogs",
+  "net_version",
+]);
+
+const TYPES: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript",
+  ".mjs": "text/javascript",
+  ".css": "text/css",
+  ".json": "application/json",
+  ".txt": "text/plain",
+  ".svg": "image/svg+xml",
+  ".pdf": "application/pdf",
+};
+
+/** A real one-page PDF, a line of text per entry, so the viewer has something to draw. */
+export function coaPdf(lines: string[]): Uint8Array {
+  const nl = String.fromCharCode(10);
+  const text = lines
+    .map((l, i) => `BT /F1 ${i === 0 ? 18 : 12} Tf 60 ${740 - i * 26} Td (${l}) Tj ET`)
+    .join(nl);
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+    `<< /Length ${text.length} >>${nl}stream${nl}${text}${nl}endstream`,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+  ];
+  let out = `%PDF-1.4${nl}`;
+  const offsets: number[] = [];
+  objects.forEach((o, i) => {
+    offsets.push(out.length);
+    out += `${i + 1} 0 obj${nl}${o}${nl}endobj${nl}`;
+  });
+  const xref = out.length;
+  out += `xref${nl}0 ${objects.length + 1}${nl}0000000000 65535 f ${nl}`;
+  for (const o of offsets) out += `${String(o).padStart(10, "0")} 00000 n ${nl}`;
+  out += `trailer${nl}<< /Size ${objects.length + 1} /Root 1 0 R >>${nl}startxref${nl}${xref}${nl}%%EOF${nl}`;
+  return new TextEncoder().encode(out);
+}
+
+const PRODUCTS = [
+  "Hemp Gummies 25mg",
+  "CBD Tincture 1000mg",
+  "Hemp Flower, Lifter",
+  "CBD Softgels 25mg",
+  "Hemp Pre-Roll 1g",
+];
+
+function coaLines(product: string, lot: string, report: string, d9: string): string[] {
+  return [
+    "Demo Testing Laboratory (fictional) - Certificate of Analysis",
+    `Report ${report}    Issued ${nowIso().slice(0, 10)}`,
+    `Product: ${product}`,
+    `Lot: ${lot}`,
+    `Delta-9 THC: ${d9} %    Total THC: ${d9} %`,
+    "Pesticides: PASS    Heavy metals: PASS    Microbials: PASS",
+    "Overall result: PASS",
+    "Verify this COA: scan its QR code or drop this file into the verifier.",
+  ];
+}
+
+export async function startLab(o: LabOptions): Promise<Lab> {
+  const log = o.log ?? (() => {});
+  const base = o.base.replace(/\/+$/, "");
+  const https = base.startsWith("https://");
+
+  log("Building the verifier...");
+  const built = spawnSync(
+    process.execPath,
+    [join(verifierDir, "node_modules/vite/bin/vite.js"), "build"],
+    {
+      cwd: verifierDir,
+      encoding: "utf8",
+    },
+  );
+  if (built.status !== 0) throw new Error(`verifier build failed:\n${built.stdout}${built.stderr}`);
+
+  log("Starting a local blockchain and deploying the registry...");
+  const chain = await startChain();
+  chain.port.finalized = undefined; // the local chain treats its head as final
+
+  log("Setting up the lab: issuer, VRF key, users, issuer document...");
+  const signer = LocalKeySigner.random();
+  const { issuerId, adminSigner } = await chain.issuer(signer);
+  const env = await makeEnv({
+    org: {
+      slug: "demo-lab",
+      chainId: chain.chainId,
+      registry: chain.registry,
+      issuerId,
+      domain: new URL(base).hostname,
+      verifyBaseUrl: base,
+    },
+    config: { publicRateLimit: { max: 1_000_000, windowSeconds: 60 } },
+  });
+  env.clock.t = Date.now();
+
+  // The issuer document: prepared by the admin, set on-chain from the admin's own wallet (6.5).
+  const admin = await signedIn(env, "admin@demolab.example", ["admin"]);
+  const prepared = await admin.req("PUT", "/api/v1/settings/issuer-metadata", {
+    name: "Demo Testing Laboratory (fictional)",
+    licenses: [{ jurisdiction: "US-TX", authority: "Texas DSHS", number: "DSHS-0000" }],
+    accreditations: [
+      {
+        standard: "ISO/IEC 17025:2017",
+        body: "Example Accreditation Body",
+        certificate: "0000.01",
+      },
+    ],
+    registries: [
+      { chainId: chain.chainId, address: chain.registry, issuerId, role: "records", fromBlock: 0 },
+    ],
+    contact: { email: "qa@demolab.example" },
+  });
+  if (prepared.status !== 200) throw new Error(JSON.stringify(prepared.json));
+  const wallet = createWalletClient({
+    account: signerAccount(adminSigner),
+    chain: chain.chain,
+    transport: http(chain.rpc),
+  });
+  await chain.pub.waitForTransactionReceipt({
+    hash: await wallet.sendTransaction({
+      to: prepared.json.transaction.to as Hex,
+      data: prepared.json.transaction.data as Hex,
+    }),
+  });
+  await admin.post("/api/v1/settings/issuer-metadata/activate");
+
+  const worker = new AnchorWorker({
+    db: env.db,
+    chains: new Map([[chain.chainId, chain.port]]),
+    signerFor: async () => signer,
+    now: env.clock.now,
+    log: () => {},
+  });
+  const settle = async () => {
+    env.clock.advance(5);
+    for (let i = 0; i < 4; i++) await worker.tick();
+  };
+
+  let issued = 0;
+  /** A COA taken to approval: intake, upload with today's date, submit, approve. */
+  async function publish(
+    tag: string,
+    file: Uint8Array,
+    product = PRODUCTS[0] as string,
+    lot = "LOT-42",
+  ) {
+    const rx = await signedIn(env, `rx-${tag}@demolab.example`, ["receiver"]);
+    const pub = await signedIn(env, `pub-${tag}@demolab.example`, ["publisher"]);
+    const ap = await signedIn(env, `ap-${tag}@demolab.example`, ["approver"]);
+    const tracking = { scheme: "lot", jurisdiction: "US-TX", id: `HEMP-9|${lot}` };
+    const intake = (
+      await rx.post("/api/v1/intakes", intakeBody({ receivedAt: nowIso() }, { tracking }))
+    ).json;
+    const draft = coaDraft();
+    draft.report.issuedAt = nowIso();
+    draft.report.number = `R-${tag.toUpperCase()}`;
+    draft.lab.name = "Demo Testing Laboratory (fictional)";
+    draft.sample.name = product;
+    draft.sample.tracking = tracking;
+    (draft.sample as Record<string, unknown>)["batch"] = { number: lot };
+    const created = await pub.post(
+      "/api/v1/coas",
+      coaForm({ draft, file, intakeId: intake.intakeId, name: `COA-${tag}.pdf` }),
+    );
+    if (created.status !== 201) throw new Error(JSON.stringify(created.json));
+    const coaId: string = created.json.coaId;
+    await pub.post(`/api/v1/coas/${coaId}/submit`);
+    const approved = await ap.post(`/api/v1/coas/${coaId}/approve`);
+    if (approved.status !== 200) throw new Error(JSON.stringify(approved.json));
+    return { pub, ap, coaId, file };
+  }
+
+  log("Issuing the example COAs and recording them on the chain...");
+  const genuine = coaPdf(coaLines(PRODUCTS[0] as string, "LOT-42", "R-VALID", "0.21"));
+  const valid = await publish("valid", genuine);
+  const replaced = await publish(
+    "old",
+    coaPdf(coaLines("Hemp Gummies 2.5mg", "LOT-43", "R-OLD", "0.18")),
+    "Hemp Gummies 2.5mg",
+    "LOT-43",
+  );
+  const revoked = await publish(
+    "revoked",
+    coaPdf(coaLines("CBD Tincture 1000mg", "LOT-44", "R-REVOKED", "0.05")),
+    "CBD Tincture 1000mg",
+    "LOT-44",
+  );
+  const tampered = await publish(
+    "tampered",
+    coaPdf(coaLines("Hemp Flower, Lifter", "LOT-45", "R-ALTERED", "0.29")),
+    "Hemp Flower, Lifter",
+    "LOT-45",
+  );
+  await settle();
+
+  // A correction: the product name was misprinted.
+  const next = (
+    await replaced.ap.post(`/api/v1/coas/${replaced.coaId}/supersede`, {
+      reasonCode: "minor-correction",
+      reason: "Product name misprinted as 2.5mg; it is 25mg",
+    })
+  ).json.coaId as string;
+  const corrected = coaDraft();
+  corrected.report.issuedAt = nowIso();
+  corrected.report.number = "R-OLD-REV1";
+  corrected.lab.name = "Demo Testing Laboratory (fictional)";
+  corrected.sample.name = "Hemp Gummies 25mg";
+  corrected.sample.tracking = { scheme: "lot", jurisdiction: "US-TX", id: "HEMP-9|LOT-43" };
+  (corrected.sample as Record<string, unknown>)["batch"] = { number: "LOT-43" };
+  await replaced.pub.patch(
+    `/api/v1/coas/${next}`,
+    coaForm({
+      draft: corrected,
+      file: coaPdf(coaLines("Hemp Gummies 25mg", "LOT-43", "R-OLD-REV1", "0.18")),
+      name: "COA-corrected.pdf",
+    }),
+  );
+  await replaced.pub.post(`/api/v1/coas/${next}/submit`);
+  await replaced.ap.post(`/api/v1/coas/${next}/approve`);
+  // A withdrawal.
+  await revoked.ap.post(`/api/v1/coas/${revoked.coaId}/revoke`, {
+    reasonCode: 2,
+    reason: "Sample found to be contaminated after testing",
+  });
+  await settle();
+
+  // The lab's server altered after recording: what it serves no longer matches the chain.
+  await env.db.asSystem((tx) =>
+    tx
+      .update(coas)
+      .set({
+        record: sql`jsonb_set(${coas.record}, '{sample,name}', '"Hemp Flower, Lifter (premium)"')`,
+      })
+      .where(eq(coas.coaId, tampered.coaId)),
+  );
+
+  // Edited by one character: the potency lowered from 0.21 to 0.11. Never recorded by anyone.
+  const edited = new TextDecoder()
+    .decode(genuine)
+    .replace("Delta-9 THC: 0.21 %", "Delta-9 THC: 0.11 %");
+  const scenarios: Record<string, string> = {
+    VALID: valid.coaId,
+    VALID_SUPERSEDED: replaced.coaId,
+    SUCCESSOR: next,
+    REVOKED: revoked.coaId,
+    INVALID: tampered.coaId,
+    validFile: Buffer.from(genuine).toString("base64"),
+    unknownFile: Buffer.from(new TextEncoder().encode(edited)).toString("base64"),
+    rpc: `${base}/rpc`,
+  };
+  if (o.mode === "test") {
+    // Approved but not yet recorded: no settle after this one.
+    scenarios["PENDING"] = (await publish("pending", pdf("e2e-pending"))).coaId;
+    scenarios["unknownFile"] = Buffer.from(pdf("e2e-never-recorded")).toString("base64");
+  }
+
+  const live: { coaId: string; product: string; at: string }[] = [];
+  let ticking = false;
+  let lastReal = Date.now();
+  const timer =
+    o.mode === "present"
+      ? setInterval(() => {
+          // The lab's clock runs ahead of real time (setup moves it for each sign-in); keep it
+          // moving at the real rate, so batch windows and step-up limits behave as in life.
+          const real = Date.now();
+          env.clock.t += real - lastReal;
+          lastReal = real;
+          if (ticking) return;
+          ticking = true;
+          // A block every 2 seconds, as on Base, so a new record is soon behind a later block and
+          // counts as final (the local chain treats its head as final).
+          chain
+            .mine()
+            .then(() => worker.tick())
+            .catch((e) => log(`worker: ${e instanceof Error ? e.message : String(e)}`))
+            .finally(() => {
+              ticking = false;
+            });
+        }, 2000)
+      : undefined;
+
+  // ---------------------------------------------------------------- the verification host
+
+  const config = {
+    rpc: { [String(chain.chainId)]: [`${base}/rpc`] },
+    allowSingleRpc: true,
+    allowDevelopmentHosts: !https,
+    pin: { chainId: chain.chainId, registry: chain.registry, issuerId },
+  };
+  const hashes = (
+    JSON.parse(readFileSync(join(dist, "csp-hashes.json"), "utf8")) as { scriptSrc: string[] }
+  ).scriptSrc;
+  const headers: Record<string, string> = securityHeaders(config, hashes);
+  if (!https) delete headers["Strict-Transport-Security"];
+  const presenterHeaders: Record<string, string> = {
+    ...headers,
+    "Content-Security-Policy":
+      "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+  };
+  let apiOn = true;
+
+  /** A file with the verifier's headers, gzipped when accepted, as any real static host serves. */
+  const page = (req: Request, body: Uint8Array | string, type: string, h = headers) => {
+    const bytes = typeof body === "string" ? new TextEncoder().encode(body) : body;
+    const gzip = (req.headers.get("accept-encoding") ?? "").includes("gzip");
+    return new Response((gzip ? gzipSync(bytes) : bytes) as Uint8Array<ArrayBuffer>, {
+      headers: { ...h, "content-type": type, ...(gzip ? { "content-encoding": "gzip" } : {}) },
+    });
+  };
+
+  /** Read-only JSON-RPC to the local chain, one call or a batch. */
+  const rpc = async (req: Request) => {
+    if (req.method !== "POST") return new Response("POST only", { status: 405 });
+    let body: unknown;
+    try {
+      body = JSON.parse(await req.text());
+    } catch {
+      return new Response("not JSON", { status: 400 });
+    }
+    const calls = Array.isArray(body) ? body : [body];
+    if (
+      calls.length > 50 ||
+      !calls.every((c) => READ_METHODS.has((c as { method?: string }).method ?? ""))
+    ) {
+      return new Response("read calls only", { status: 403 });
+    }
+    const r = await fetch(chain.rpc, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    return new Response(await r.text(), {
+      status: r.status,
+      headers: { "content-type": "application/json" },
+    });
+  };
+
+  /** Asked on this computer: a local Host, and not forwarded by a tunnel or proxy. */
+  const isLocal = (req: Request) =>
+    /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.get("host") ?? "") &&
+    !req.headers.has("cf-connecting-ip") &&
+    !req.headers.has("x-forwarded-for");
+
+  const server = serve({
+    port: o.port,
+    fetch: async (req) => {
+      const url = new URL(req.url);
+      const path = url.pathname;
+      if (o.mode === "test") {
+        if (path === "/__e2e/ready" || path === "/__e2e/scenarios") return Response.json(scenarios);
+        if (path === "/__e2e/api") {
+          apiOn = url.searchParams.get("on") !== "0";
+          return Response.json({ apiOn });
+        }
+      }
+      if (o.mode === "present" && path.startsWith("/present")) {
+        // The presenter's controls are for this computer only, never through a tunnel.
+        if (!isLocal(req)) return new Response("not here", { status: 404 });
+        if (path === "/present" || path === "/present/") {
+          return page(
+            req,
+            presenterPage(base, scenarios, live),
+            TYPES[".html"] as string,
+            presenterHeaders,
+          );
+        }
+        if (path === "/present/style.css")
+          return page(req, PRESENTER_CSS, TYPES[".css"] as string, presenterHeaders);
+        const qr = /^\/present\/qr\/([0-9A-Z]{26})\.svg$/.exec(path);
+        if (qr)
+          return page(
+            req,
+            await qrSvg(qrContent(base, qr[1] as string)),
+            TYPES[".svg"] as string,
+            presenterHeaders,
+          );
+        if (path === "/present/files/genuine.pdf")
+          return page(req, genuine, TYPES[".pdf"] as string, presenterHeaders);
+        if (path === "/present/files/edited.pdf")
+          return page(req, edited, TYPES[".pdf"] as string, presenterHeaders);
+        if (path === "/present/issue" && req.method === "POST") {
+          const product = PRODUCTS[issued % PRODUCTS.length] as string;
+          const n = ++issued;
+          const lot = `LOT-${100 + n}`;
+          const made = await publish(
+            `live${n}`,
+            coaPdf(coaLines(product, lot, `R-LIVE-${n}`, "0.2")),
+            product,
+            lot,
+          );
+          live.unshift({ coaId: made.coaId, product, at: new Date().toLocaleTimeString() });
+          return new Response(null, { status: 303, headers: { location: "/present#live" } });
+        }
+        return new Response("not here", { status: 404 });
+      }
+      if (path === "/rpc") return rpc(req);
+      if (path.startsWith("/public/") || path.startsWith("/.well-known/")) {
+        if (!apiOn) return new Response("switched off for the test", { status: 503 });
+        return env.app.fetch(req);
+      }
+      if (path === "/verifier.json")
+        return page(req, JSON.stringify(config), TYPES[".json"] as string);
+      const file = join(dist, path);
+      if (path !== "/" && !path.includes("..") && existsSync(file)) {
+        return page(req, readFileSync(file), TYPES[extname(file)] ?? "application/octet-stream");
+      }
+      return page(req, readFileSync(join(dist, "index.html")), TYPES[".html"] as string);
+    },
+  });
+
+  return {
+    base,
+    scenarios,
+    stop: () => {
+      if (timer) clearInterval(timer);
+      server.close();
+      chain.stop();
+    },
+  };
+}
+
+// ---------------------------------------------------------------- the presenter page
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+function card(base: string, title: string, what: string, expect: string, coaId: string) {
+  const link = `${base}/v/${coaId}`;
+  return `<article class="card">
+  <img src="/present/qr/${coaId}.svg" alt="QR code for ${esc(title)}" width="180" height="180">
+  <div>
+    <h3>${esc(title)}</h3>
+    <p>${esc(what)}</p>
+    <p class="expect">The verifier says: <strong>${esc(expect)}</strong></p>
+    <p><a href="${esc(link)}" target="_blank" rel="noopener">${esc(link)}</a></p>
+  </div>
+</article>`;
+}
+
+function presenterPage(
+  base: string,
+  s: Record<string, string>,
+  live: { coaId: string; product: string; at: string }[],
+) {
+  const phone = base.startsWith("https://");
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Verified COA: live demo</title>
+<link rel="stylesheet" href="/present/style.css">
+</head>
+<body>
+<header>
+  <h1>Verified COA: live demo</h1>
+  <p>A fictional lab on a blockchain running on this computer. Every COA below was recorded by the lab's
+  service the way a real one would be.
+  ${phone ? `Scan any QR code with a phone camera: the demo is reachable at <strong>${esc(base)}</strong> while it runs.` : "Open a link to see what a shopper sees after scanning the QR code. For the phone view, open the browser's device toolbar (F12, then Ctrl+Shift+M)."}</p>
+</header>
+<main>
+<section>
+  <h2>Issue a COA now</h2>
+  <p>The lab records the sample, uploads the COA, and approves it. The verifier shows "Recording in progress"
+  for a few seconds, then "Authentic and current" once it is on the blockchain. Reload the verifier page to see it change.</p>
+  <form method="post" action="/present/issue"><button type="submit">Issue a new COA</button></form>
+  <div id="live">${live.map((l) => card(base, `${l.product}, issued ${l.at}`, "Issued just now from this page.", "Recording in progress, then Authentic and current", l.coaId)).join("\n")}</div>
+</section>
+<section>
+  <h2>Examples</h2>
+  ${card(base, "A genuine, current COA", "Recorded on the blockchain when it was issued. Nothing has changed since.", "Authentic and current", s["VALID"] as string)}
+  ${card(base, "A COA the lab later corrected", "The product name was misprinted. The lab issued a correction that names this one.", "Authentic, but replaced, with a link to the correction", s["VALID_SUPERSEDED"] as string)}
+  ${card(base, "The correction", "The corrected COA. Its batch history shows both.", "Authentic and current", s["SUCCESSOR"] as string)}
+  ${card(base, "A COA the lab withdrew", "Withdrawn after testing: the sample was contaminated.", "Withdrawn by the lab, with the reason", s["REVOKED"] as string)}
+  ${card(base, "A COA changed on the lab's server after it was recorded", "Someone edited the product name in the lab's database. The blockchain still holds the original.", "Does not match the lab's record", s["INVALID"] as string)}
+</section>
+<section>
+  <h2>Check a PDF file</h2>
+  <p>Open <a href="${esc(base)}/" target="_blank" rel="noopener">the verifier</a> and drop a file onto it. The file is checked on the device and never uploaded.</p>
+  <ul>
+    <li><a href="/present/files/genuine.pdf" download="genuine-coa.pdf">The genuine COA</a>: found on the blockchain, <strong>Authentic and current</strong>.</li>
+    <li><a href="/present/files/edited.pdf" download="edited-coa.pdf">The same COA with one number edited</a> (Delta-9 THC 0.21 changed to 0.11): <strong>Not on record</strong>. Any edit, however small, is caught.</li>
+  </ul>
+</section>
+<section>
+  <h2>Check it without this site</h2>
+  <p>The verifier is open source and runs in the visitor's browser. Its <a href="${esc(base)}/independent" target="_blank" rel="noopener">independent page</a> shows how to check a COA from the command line, or with a separate verifier written in Python.</p>
+</section>
+</main>
+</body>
+</html>`;
+}
+
+const PRESENTER_CSS = `
+:root { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #1b1f24; background: #f6f7f9; line-height: 1.5; }
+body { margin: 0; }
+header { background: #0b3a75; color: #fff; padding: 1.5rem 2rem; }
+header h1 { margin: 0 0 0.5rem; }
+header strong { color: #ffe08a; }
+main { max-width: 60rem; margin: 0 auto; padding: 1rem 2rem 3rem; }
+section { margin-top: 2rem; }
+.card { display: flex; gap: 1.25rem; align-items: center; background: #fff; border: 1px solid #d0d7de; border-radius: 0.5rem; padding: 1rem; margin: 0.75rem 0; }
+.card img { flex: none; background: #fff; }
+.card h3 { margin: 0 0 0.25rem; }
+.card p { margin: 0.25rem 0; }
+.expect { color: #0b4a1f; }
+a { color: #0a58ca; overflow-wrap: anywhere; }
+button { font: inherit; font-size: 1.1rem; padding: 0.6rem 1.2rem; border-radius: 0.375rem; border: 0; background: #0b4a1f; color: #fff; cursor: pointer; }
+@media (max-width: 40rem) { .card { flex-direction: column; align-items: flex-start; } }
+`;

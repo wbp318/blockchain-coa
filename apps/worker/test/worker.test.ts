@@ -18,7 +18,7 @@ import {
   openDatabase,
   type RecordPayload,
 } from "@vcoa/db";
-import { asc } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { parseTransaction } from "viem";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { AnchorWorker, type WorkerConfig } from "../src/index.ts";
@@ -188,6 +188,50 @@ describe("sending", () => {
     expect(r.txs.map((t) => t.state)).toEqual(["mined", "mined", "mined"]);
     expect(r.ops.every((o) => o.state === "confirmed")).toBe(true);
     expect(new Set(r.txs.map((t) => t.nonce)).size).toBe(3);
+  });
+
+  test("a COA never shares a transaction with its intake, so the intake is recorded first", async () => {
+    const s = await setup();
+    const intakeHash = await s.intake();
+    await s.intake();
+    const coaHash = hash();
+    await s.db.withOrg(s.orgId, async (tx) => {
+      const [row] = await tx
+        .select({ intakeId: intakes.intakeId })
+        .from(intakes)
+        .where(eq(intakes.recordHash, intakeHash));
+      await tx.insert(coas).values({
+        orgId: s.orgId,
+        coaId: generateId26(),
+        state: "approved",
+        recordHash: coaHash,
+        intakeId: row?.intakeId,
+        createdBy: "test",
+        createdAt: s.clock.now(),
+        updatedAt: s.clock.now(),
+      });
+    });
+    const payload: RecordPayload = {
+      kind: 2,
+      purpose: 1,
+      batchRef: ZERO_HASH,
+      fileHash: hash(),
+      supersedes: ZERO_HASH,
+    };
+    await s.queue("record", coaHash, payload as never);
+    await s.intake(); // queued after the COA: it waits its turn
+    s.clock.advance(5);
+    await s.w.tick(); // the two intakes; the batch ends before the COA
+    let r = await s.rows();
+    expect(r.txs).toHaveLength(1);
+    expect(r.ops.map((o) => o.state)).toEqual(["submitted", "submitted", "queued", "queued"]);
+    await s.w.tick(); // confirms the intakes, then sends the COA and the last intake
+    await s.w.tick();
+    r = await s.rows();
+    expect(r.txs).toHaveLength(2);
+    expect(r.ops.every((o) => o.state === "confirmed")).toBe(true);
+    const at = (h: string) => r.records.find((x) => x.recordHash === h) as { recordedAt: Date };
+    expect(at(coaHash).recordedAt.getTime()).toBeGreaterThan(at(intakeHash).recordedAt.getTime());
   });
 
   test("one transaction in flight per signer", async () => {

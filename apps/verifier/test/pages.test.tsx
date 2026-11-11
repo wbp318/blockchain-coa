@@ -90,6 +90,24 @@ describe("the result page", () => {
     expect(html).toMatch(/This lab recorded \d+ samples? and \d+ COAs? for this batch/);
   });
 
+  test("a record not yet final: valid with a note (spec 8.6), not a warning; other warnings stay", async () => {
+    const { progress, env } = await finalProgress("VALID");
+    const full = progress.full as NonNullable<Progress["full"]>;
+    const withOutcome = (id: string, outcome: "warn" | "pass") => ({
+      ...progress,
+      full: {
+        ...full,
+        extended: full.extended.map((c) => (c.id === id ? { ...c, outcome } : c)),
+      },
+    });
+    const pending = render(withOutcome("chain.finality", "warn"), env);
+    expect(text(pending)).toContain(STRINGS.en.who.finalPending);
+    expect(pending).not.toContain('class="warnings"');
+    const late = render(withOutcome("intake.timing", "warn"), env);
+    expect(late).toContain('class="warnings"');
+    expect(late).toContain("intake.timing");
+  });
+
   test("an invalid COA never shows the lab's claims as fact", async () => {
     const { progress, env } = await finalProgress("INVALID");
     const html = render(progress, env);

@@ -1075,7 +1075,7 @@ Turns approved records into on-chain records. It is the only component allowed t
 
 - **Outbox.** Approving a COA, creating an intake, revoking, or closing an evidence batch writes four things in one database transaction: the business change, its audit-log entry, the batch reference lookup or creation where there is a tracking key, and a row in `chain_ops`. The worker reads that table. Nothing is recorded on-chain that is not in the database, and nothing approved is lost.
 - **Watching for changes it did not make.** The worker follows the registry's events for its issuers on both chains and alerts on any signer, admin, or metadata change, any revocation, and any re-attestation that the service did not itself request.
-- **Batching.** Per organization, the worker takes up to 50 queued operations, or whatever is waiting once the oldest is 5 seconds old, and sends one `recordBatch` transaction.
+- **Batching.** Per organization, the worker takes up to 50 queued operations, or whatever is waiting once the oldest is 5 seconds old, and sends one `recordBatch` transaction. A COA never goes in the same transaction as its own intake: the batch ends before it, so the intake lands in an earlier block and passes `intake.timing` (8.5) even when both are entered at once.
 - **Pre-check.** Before sending, it reads each record from the chain and drops any already recorded identically. With the contract's idempotence this makes retries safe.
 - **One transaction in flight per signer**, under a database lock, with the nonce read from the chain each time.
 - **Fees.** EIP-1559 with a cap from configuration. A transaction not mined within the timeout is resent with the same nonce and a higher fee.

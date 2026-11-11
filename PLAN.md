@@ -141,7 +141,6 @@ Companion to [`SPEC.md`](./SPEC.md). The spec says what to build and why. This p
   - Migrations now run under a PostgreSQL advisory lock, since the API, the worker, and CI's test files can start at once.
   - A db test finds every table with `org_id` and requires row-level security and the org policy on it, so a new table cannot skip isolation.
 - Still open for later tasks:
-  - The worker does not yet keep a COA out of the same transaction as its intake. The same block gives them the same `recordedAt`, and the verifier warns on `intake.timing`. Intake should be recorded long before results, so this matters only for a lab entering both at once. Revisit in P4.10.
   - Alerts have no API or console view yet (P6.1 dashboard).
 - Still development-only: `FileSecretStore` for VRF secrets (P7.1 replaces it) and the in-memory public rate limiter (per instance).
 
@@ -160,6 +159,11 @@ Companion to [`SPEC.md`](./SPEC.md). The spec says what to build and why. This p
 - [x] **P5.9** Reproducible build with a published hash; the `/independent` page.
 
 **Done when:** every verdict passes end-to-end at a phone viewport, budgets are met, and the file check works with the API switched off.
+
+- After Phase 5 (2026-11-11), at the owner's request, `pnpm present`: the whole system on one computer for demonstrations, with a presenter page (an example COA for each verdict, QR codes, sample PDFs, live issuance) and `--phone` for a temporary public HTTPS address. It shares `tests/e2e/lab.ts` with the browser tests and has its own test, `tests/e2e/present.test.ts`.
+- Found while building it, both fixed with tests:
+  - The worker now ends a batch before a COA whose intake is in it, so the intake lands in an earlier block and `intake.timing` passes when a lab enters both at once. This closes the item left open in Phase 4; spec 9.3 now says so.
+  - A record not yet final showed a warnings banner as well as its note. Spec 8.6 asks for the note only, which matters on Base, where finality takes about 20 minutes.
 
 ## Phase 6 — Lab console (L)
 

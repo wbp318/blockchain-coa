@@ -123,6 +123,8 @@ async function lab() {
       verdict: string;
       status?: { recordedAt: number };
       history?: { recordHash: string; status: string; kind?: string }[];
+      core?: { id: string; outcome: string }[];
+      extended?: { id: string; outcome: string }[];
     };
     return { code, ...json };
   };
@@ -171,6 +173,11 @@ describe("scenarios", () => {
     const r = await l.verify(l.link(coaId));
     expect(r.verdict).toBe("VALID");
     expect(r.code).toBe(0);
+    // Entered together, yet the worker records the intake in an earlier transaction than its COA,
+    // so a reader sees the intake committed before the result.
+    const check = (id: string) =>
+      [...(r.core ?? []), ...(r.extended ?? [])].find((c) => c.id === id);
+    expect(check("intake.timing")?.outcome).toBe("pass");
     // Batch history: the intake and the COA, both under the same reference.
     expect(r.history?.map((h) => h.status).sort()).toEqual(["active", "active"]);
 
