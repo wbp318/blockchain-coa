@@ -958,3 +958,21 @@ dl.tx-fields .copyable code {
   overflow-wrap: anywhere;
   font-size: 0.85rem;
 }
+
+/* Audit log */
+.filters.audit-filters {
+  grid-template-columns: minmax(10rem, 1fr) minmax(12rem, 1.5fr) repeat(2, minmax(9rem, 1fr)) auto;
+  align-items: end;
+}
+search form.audit-filters div.filter-buttons button {
+  width: 100%;
+}
+table.list.audit tbody td {
+  overflow-wrap: anywhere;
+}
+table.list.audit pre {
+  margin: 0.3rem 0 0;
+  font-size: 0.8rem;
+  max-width: 28rem;
+  white-space: pre-wrap;
+}

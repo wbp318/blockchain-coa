@@ -39,6 +39,8 @@ export interface Res {
   // biome-ignore lint/suspicious/noExplicitAny: test responses are untyped JSON
   json: any;
   headers: Headers;
+  /** The body as text, for responses that are not JSON (an export). */
+  text: string;
 }
 
 export class Client {
@@ -78,7 +80,7 @@ export class Client {
     } catch {
       json = text;
     }
-    return { status: r.status, json, headers: r.headers };
+    return { status: r.status, json, headers: r.headers, text };
   }
   get = (p: string) => this.req("GET", p);
   post = (p: string, b?: unknown, h?: Record<string, string>) => this.req("POST", p, b, h);

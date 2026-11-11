@@ -1,6 +1,7 @@
 // The lab console (spec 9.1): sign in, then the sections the user's roles work in.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { type Api, ApiError, createApi } from "./api.ts";
+import { AuditPage } from "./pages/audit.tsx";
 import { CoaList, CoaPage, NewCoa } from "./pages/coas.tsx";
 import { DashboardPage } from "./pages/dashboard.tsx";
 import { IntakeDetail, IntakeList, NewIntake } from "./pages/intakes.tsx";
@@ -137,6 +138,8 @@ function Content({
       return <CoaPage key={route.id} api={api} me={me} id={route.id} />;
     case "dashboard":
       return <DashboardPage api={api} me={me} />;
+    case "audit":
+      return <AuditPage api={api} me={me} />;
     case "settings":
       return <SettingsPage api={api} me={me} tab={route.tab} onChanged={onChanged} />;
     case "missing":

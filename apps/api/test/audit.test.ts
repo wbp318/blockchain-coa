@@ -194,6 +194,10 @@ describe("every state change writes an audit entry", () => {
       const id = (await other.get("/api/v1/auth/me")).json.userId as string;
       return () => admin.patch(`/api/v1/users/${id}`, { roles: ["auditor"] });
     },
+    "POST /api/v1/audit/export": async (env) => {
+      const auditor = await signedIn(env, "auditor-export@lab.example", ["auditor"]);
+      return () => auditor.post("/api/v1/audit/export", { format: "jsonl" });
+    },
     "POST /api/v1/alerts/:id/acknowledge": async (env) => {
       const admin = await signedIn(env, "admin-alerts@lab.example", ["admin"]);
       const [row] = await env.db.withOrg(env.orgId, (tx) =>

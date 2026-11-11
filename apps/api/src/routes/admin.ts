@@ -1,6 +1,6 @@
 // Administration (spec 9.1, 9.2): users and API keys. Every change needs a fresh second factor.
 import { randomUUID } from "node:crypto";
-import { apiKeys, auditLog, memberships, sessions, users, verifyAuditChain } from "@vcoa/db";
+import { apiKeys, memberships, sessions, users } from "@vcoa/db";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import type { Ctx } from "../app.ts";
@@ -275,29 +275,6 @@ export function adminRoutes(ctx: Ctx): void {
         actorOf(p),
       );
       return c.json({ ok: true });
-    },
-  );
-
-  registry.add(
-    app,
-    {
-      method: "get",
-      path: "/api/v1/audit",
-      summary: "The organization's audit log, with the result of checking its hash chain",
-      access: "read",
-      mutating: false,
-      tags: ["audit"],
-    },
-    async (c) => {
-      const p = ctx.principal(c);
-      const entries = await db.withOrg(p.orgId, (tx) =>
-        tx.select().from(auditLog).orderBy(asc(auditLog.seq)),
-      );
-      const chain = entries.map(({ orgId: _o, ...e }) => ({
-        ...e,
-        data: e.data as Record<string, never>,
-      }));
-      return c.json({ chain: verifyAuditChain(chain), entries: chain });
     },
   );
 }

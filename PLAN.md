@@ -176,7 +176,7 @@ Companion to [`SPEC.md`](./SPEC.md). The spec says what to build and why. This p
 - [x] **P6.5** Dashboard and alerts.
 - [x] **P6.6** Settings: lab profile and the issuer metadata generated from it; users and roles; API keys; jurisdiction profile; branding; retention.
 - [x] **P6.7** Admin-transaction helper: for signer and metadata changes, show the transaction in plain words with its call data for the lab's own wallet, then confirm the result on-chain.
-- [ ] **P6.8** Audit log viewer and export.
+- [x] **P6.8** Audit log viewer and export.
 - [ ] **P6.9** Stamped mode (6.8) with the maintained pdf-lib fork. Refuse a locked PDF with a clear message.
 - [ ] **P6.10** End-to-end tests for every flow.
 
@@ -221,7 +221,11 @@ Notes:
   - The console shows each admin call (setting the issuer document, authorizing the signer) in plain words, with the network, the registry address, and the call data to paste into the lab's own wallet, and says when the blockchain has it.
   - The console has no chain access, so the worker now keeps what the chain says about the issuer metadata hash and the service's own signer. When the hash set on-chain is the prepared document's, the worker makes it the active one and audits it, so nobody activates it by hand and there is no window of false critical alerts (spec 9.3 now says so). Manual activation remains in the API.
   - `specs/console-lab.spec.ts` prepares new details, sends the call from the admin's wallet through a lab control (`/__e2e/admin-send`), and sees the console and the public issuer document update.
-- P6.8 in progress (2026-11-11) on branch `wip/p6.8-audit`: API tests for paging, filtering, and exporting the audit log (export audited, auditors and administrators only, a new `audit` permission) and the console's audit page. Next: implement the API to those tests, merge, then P6.9 and P6.10.
+- P6.8 (done 2026-11-12):
+  - A new permission, `audit`, held by auditors and administrators: the log was readable by any role before, which spec 9.1 does not intend.
+  - `GET /api/v1/audit`: newest first, a page at a time (`before`), filtered by action prefix, actor, subject, and time; people named by email; the hash chain checked over the whole log, whatever the page shows.
+  - `POST /api/v1/audit/export`: JSON lines (every entry with its hashes, oldest first, so anyone can recompute the chain without the service; the test does) or CSV (RFC 4180 quoting) for a date range. The export is itself audited, after what it exports; it is a POST because it writes.
+  - The console's audit page: the chain's state, filters, a person's actions in one click, and both exports. Audit packages by COA, sample, or date range (spec 9.1) are P9.5.
 
 ## Phase 7 — Batch history, complete (M)
 

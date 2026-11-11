@@ -297,12 +297,11 @@ export function DashboardPage({ api, me }: { api: Api; me: Me }) {
               </li>
             ))}
           </ul>
-          {can(me.roles, "read") &&
-            (me.roles.includes("auditor") || me.roles.includes("admin")) && (
-              <p>
-                <Link href="/audit">The whole audit log</Link>
-              </p>
-            )}
+          {can(me.roles, "audit") && (
+            <p>
+              <Link href="/audit">The whole audit log</Link>
+            </p>
+          )}
         </section>
       )}
     </Page>
