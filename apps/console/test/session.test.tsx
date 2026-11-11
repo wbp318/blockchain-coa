@@ -12,7 +12,7 @@ const me = (roles: Me["roles"]): Me => ({
   email: "dana@lab.example",
   roles,
   organization: "o1",
-  org: { id: "o1", slug: "demo-lab", name: "Demo Lab" },
+  org: { id: "o1", slug: "demo-lab", name: "Demo Lab", profile: "generic" },
 });
 
 describe("signing in", () => {

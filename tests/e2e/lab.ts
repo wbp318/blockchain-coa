@@ -223,6 +223,7 @@ export async function startLab(o: LabOptions): Promise<Lab> {
   };
 
   let issued = 0;
+  let samples = 0;
   /** A COA taken to approval: intake, upload with today's date, submit, approve. */
   async function publish(
     tag: string,
@@ -234,14 +235,19 @@ export async function startLab(o: LabOptions): Promise<Lab> {
     const pub = await signedIn(env, `pub-${tag}@demolab.example`, ["publisher"]);
     const ap = await signedIn(env, `ap-${tag}@demolab.example`, ["approver"]);
     const tracking = { scheme: "lot", jurisdiction: "US-TX", id: `HEMP-9|${lot}` };
+    const labSampleId = `S-${String(1000 + ++samples)}`;
     const intake = (
-      await rx.post("/api/v1/intakes", intakeBody({ receivedAt: nowIso() }, { tracking }))
+      await rx.post(
+        "/api/v1/intakes",
+        intakeBody({ receivedAt: nowIso() }, { tracking, labSampleId, name: product }),
+      )
     ).json;
     const draft = coaDraft();
     draft.report.issuedAt = nowIso();
     draft.report.number = `R-${tag.toUpperCase()}`;
     draft.lab.name = "Demo Testing Laboratory (fictional)";
     draft.sample.name = product;
+    draft.sample.labSampleId = labSampleId;
     draft.sample.tracking = tracking;
     (draft.sample as Record<string, unknown>)["batch"] = { number: lot };
     const created = await pub.post(
@@ -466,6 +472,11 @@ export async function startLab(o: LabOptions): Promise<Lab> {
         env.clock.now(),
       );
       return Response.json(u);
+    }
+    // The worker records what is queued, as a minute or so of real time would.
+    if (path === "/__e2e/settle" && req.method === "POST") {
+      await settle();
+      return Response.json({ ok: true });
     }
     // The lab's clock, which second-factor codes follow; moving it on gives the next code.
     if (path === "/__e2e/clock") {

@@ -1,6 +1,7 @@
 // The lab console (spec 9.1): sign in, then the sections the user's roles work in.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { type Api, ApiError, createApi } from "./api.ts";
+import { IntakeDetail, IntakeList, NewIntake } from "./pages/intakes.tsx";
 import { ROLE_NAMES, sectionsFor } from "./roles.ts";
 import { type Route, sectionOf, useRoute } from "./router.ts";
 import { type Me, SignIn, StepUpProvider } from "./session.tsx";
@@ -98,14 +99,20 @@ export function Shell({
         </ul>
       </nav>
       <main id="main" className="content">
-        <Content me={me} route={route} />
+        <Content api={api} me={me} route={route} />
       </main>
     </div>
   );
 }
 
-function Content({ me, route }: { me: Me; route: Route }) {
+function Content({ api, me, route }: { api: Api; me: Me; route: Route }) {
   switch (route.name) {
+    case "intakes":
+      return <IntakeList api={api} me={me} />;
+    case "intake-new":
+      return <NewIntake api={api} me={me} />;
+    case "intake":
+      return <IntakeDetail key={route.id} api={api} me={me} id={route.id} />;
     case "dashboard":
       return (
         <Page title="Dashboard">

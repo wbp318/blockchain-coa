@@ -207,7 +207,12 @@ export function authRoutes(ctx: Ctx): void {
         (await tx.select().from(memberships).where(eq(memberships.userId, p.userId)))[0],
         (
           await tx
-            .select({ id: organizations.id, slug: organizations.slug, name: organizations.name })
+            .select({
+              id: organizations.id,
+              slug: organizations.slug,
+              name: organizations.name,
+              profile: organizations.profile,
+            })
             .from(organizations)
             .where(eq(organizations.id, p.orgId))
         )[0],

@@ -13,7 +13,10 @@ The console talks only to the API (`apps/api`), on the same origin: the API's se
 | `src/roles.ts` | Role names and the sections each role sees |
 | `src/router.ts` | The routes, with the History API; no router library |
 | `src/App.tsx` | The shell: header with the organization and user, navigation by role, the current page |
-| `src/ui.tsx` | Shared pieces: in-app links, error notes with the request id, page titles |
+| `src/ui.tsx` | Shared pieces: in-app links, error notes with the request id, page titles, data loading, state badges |
+| `src/labels.ts` | Words for the protocol's codes (purposes, product types, panels, reasons, states), and time formats |
+| `src/pages/intakes.tsx` | Intakes: list with search and filters, the new-intake form, the detail page with chain progress, linked COAs, and withdrawal |
+| `src/intake-form.ts` | The new-intake form's values and the record body built from them, kept apart from the page so it is tested without a browser |
 | `tooling/headers.ts` | The response headers the console's files are served with (CSP and the rest) |
 
 ## Sign-in and step-up
@@ -23,6 +26,10 @@ The console talks only to the API (`apps/api`), on the same origin: the API's se
 3. The code completes sign-in (`POST /api/v1/auth/second-factor`).
 
 Approving, superseding, revoking, and changing settings need a code from the last five minutes. When the API answers `401` with `stepUp: true`, the console asks for a code in a dialog and repeats the action (`useStepUp()`).
+
+## Profile-driven forms
+
+The organization's jurisdiction profile (spec 9.9, `@vcoa/core` `PROFILES`, named in `/auth/me`) decides what a form asks for. On the intake form it sets the tracking schemes offered, the default, whether a tracking key is required, and the hint for the ID; `validateIntakeDraft` runs in the browser as the user types, and the API applies the same check when the intake is sent.
 
 ## Running it
 

@@ -258,6 +258,37 @@ describe("reading intakes", () => {
     expect((await rx.get("/api/v1/intakes?cursor=nonsense")).status).toBe(400);
   });
 
+  test("search by part of the lab sample ID, product, or tracking ID; the rows carry them", async () => {
+    const env = await makeEnv();
+    const rx = await signedIn(env, "rx@lab.example", ["receiver"]);
+    const make = async (labSampleId: string, name: string, lot: string) => {
+      env.clock.advance(1);
+      const tracking = { scheme: "lot", jurisdiction: "US-TX", id: `HEMP-1|${lot}` };
+      const r = await rx.post("/api/v1/intakes", intakeBody({}, { labSampleId, name, tracking }));
+      return r.json.intakeId as string;
+    };
+    const a = await make("S-100", "Hemp Gummies 25mg", "LOT-7");
+    const b = await make("S-200", "CBD Tincture", "LOT-8");
+    const c = await make("X-50%", "Pre-roll", "LOT-9");
+    const found = async (q: string) =>
+      (await rx.get(`/api/v1/intakes?q=${encodeURIComponent(q)}`)).json.items.map(
+        (i: { intakeId: string }) => i.intakeId,
+      );
+    expect(await found("s-1")).toEqual([a]);
+    expect(await found("TINCTURE")).toEqual([b]);
+    expect(await found("lot-9")).toEqual([c]);
+    expect(await found("hemp-1")).toEqual([c, b, a]);
+    // The pattern characters are literal.
+    expect(await found("%")).toEqual([c]);
+    expect(await found("_")).toEqual([]);
+    expect((await rx.get("/api/v1/intakes?q=S-100")).json.items[0]).toMatchObject({
+      labSampleId: "S-100",
+      name: "Hemp Gummies 25mg",
+      trackingId: "HEMP-1|LOT-7",
+    });
+    expect((await rx.get(`/api/v1/intakes?q=${"x".repeat(101)}`)).status).toBe(400);
+  });
+
   test("read one by id, in any case; its record and chain progress", async () => {
     const env = await makeEnv();
     const rx = await signedIn(env, "rx@lab.example", ["receiver"]);

@@ -12,11 +12,11 @@ export default defineConfig({
   reporter: [["list"]],
   use: { baseURL: `http://localhost:${PORT}`, ...devices["Pixel 7"] },
   projects: [
-    { name: "phone", testIgnore: /console\.spec\.ts/, use: { ...devices["Pixel 7"] } },
+    { name: "phone", testIgnore: /console[-.]/, use: { ...devices["Pixel 7"] } },
     // The lab console, on its own host next to the verifier's.
     {
       name: "console",
-      testMatch: /console\.spec\.ts/,
+      testMatch: /console[-.].*spec\.ts$/,
       use: { ...devices["Desktop Chrome"], baseURL: `http://localhost:${PORT + 1}` },
     },
   ],

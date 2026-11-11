@@ -22,7 +22,8 @@ export interface Me {
   email: string;
   roles: Role[];
   organization: string;
-  org: { id: string; slug: string; name: string };
+  /** The organization, and the jurisdiction profile its forms follow (spec 9.9). */
+  org: { id: string; slug: string; name: string; profile: string };
 }
 
 const ORG_KEY = "vcoa.console.organization";

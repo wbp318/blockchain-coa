@@ -44,6 +44,8 @@ const ListQuery = z.strictObject({
   state: z.enum(STATES).optional(),
   purpose: z.enum(PURPOSES).optional(),
   labSampleId: z.string().min(1).optional(),
+  /** Part of the lab sample ID, product name, or tracking ID, in any case. */
+  q: z.string().trim().min(1).max(100).optional(),
   batchRef: HashSchema.optional(),
   limit: LimitSchema,
   cursor: z.string().optional(),
@@ -173,11 +175,20 @@ export function intakeRoutes(ctx: Ctx): void {
     },
     async (c) => {
       const p = ctx.principal(c);
-      const { state, purpose, labSampleId, batchRef, limit, cursor } = parseQuery(
+      const { state, purpose, labSampleId, q, batchRef, limit, cursor } = parseQuery(
         ListQuery,
         c.req.query(),
       );
       const where: SQL[] = [];
+      if (q) {
+        // %, _ and the escape character itself match only themselves.
+        const like = `%${q.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
+        where.push(
+          sql`(${intakes.record}->'sample'->>'labSampleId' ilike ${like}
+            or ${intakes.record}->'sample'->>'name' ilike ${like}
+            or ${intakes.record}->'sample'->'tracking'->>'id' ilike ${like})`,
+        );
+      }
       if (state) where.push(eq(intakes.state, state));
       if (purpose) where.push(eq(intakes.purpose, purpose));
       if (batchRef) where.push(eq(intakes.batchRef, batchRef));
@@ -197,6 +208,8 @@ export function intakeRoutes(ctx: Ctx): void {
             receivedAt: intakes.receivedAt,
             state: intakes.state,
             labSampleId: sql<string>`${intakes.record}->'sample'->>'labSampleId'`,
+            name: sql<string | null>`${intakes.record}->'sample'->>'name'`,
+            trackingId: sql<string | null>`${intakes.record}->'sample'->'tracking'->>'id'`,
             createdAt: intakes.createdAt,
           })
           .from(intakes)

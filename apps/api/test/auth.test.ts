@@ -82,8 +82,13 @@ describe("sign-in", () => {
     const me = await admin.get("/api/v1/auth/me");
     expect(me.status).toBe(200);
     expect(me.json).toMatchObject({ kind: "user", email: "admin@lab.example", roles: ["admin"] });
-    // The console names the organization the session belongs to.
-    expect(me.json.org).toEqual({ id: env.orgId, slug: "demo-lab", name: "Demo Lab" });
+    // The console names the organization, and its profile decides what the forms ask for.
+    expect(me.json.org).toEqual({
+      id: env.orgId,
+      slug: "demo-lab",
+      name: "Demo Lab",
+      profile: "generic",
+    });
   });
 
   test("enrolment gives the secret, its otpauth link, and the link as a QR code to scan", async () => {

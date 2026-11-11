@@ -170,7 +170,7 @@ Companion to [`SPEC.md`](./SPEC.md). The spec says what to build and why. This p
 `apps/console` (9.1).
 
 - [x] **P6.1** Sign-in with second factor; organization context; navigation by role.
-- [ ] **P6.2** Intakes: profile-driven form, list, detail, revoke.
+- [x] **P6.2** Intakes: profile-driven form, list, detail, revoke.
 - [ ] **P6.3** COAs: reserve; upload with in-browser hashing; intake picker; panels and status; summary values; analyte import from CSV or JSON; profile validation; preview built from the verifier's own components; submit; approve with step-up; QR artwork and print sheet; bundle download.
 - [ ] **P6.4** Supersede and revoke, with reason and authorization as the profile requires.
 - [ ] **P6.5** Dashboard and alerts.
@@ -189,6 +189,11 @@ Notes:
   - The API gained what the console needed: `/auth/me` names the organization; enrolment returns the authenticator QR code; the role table is its own dependency-free module (`@vcoa/api/roles`), which the console imports rather than copies.
   - Step-up is generic: when the API answers `401` with `stepUp: true`, a dialog asks for a code and the action runs again (`useStepUp`).
   - `pnpm present --phone` is untested on real phones: GitHub issue #1.
+- P6.2 (done 2026-11-11):
+  - The intake form follows the organization's profile, named in `/auth/me`: tracking schemes, default, whether a key is required, and the ID hint. `validateIntakeDraft` runs in the browser as the user types; the API repeats the check.
+  - The intake list gained a search (`q`: part of the lab sample ID, product, or tracking ID, case-insensitive, with `%` and `_` literal) and the product and tracking ID in each row.
+  - The detail page shows progress onto the chain and polls nothing: a Refresh button reloads it. Withdrawal goes through the step-up dialog; the browser test checks the whole path, including a code asked for after five minutes.
+  - Test controls in `lab.ts` let browser tests run the worker (`/__e2e/settle`) and move the lab's clock (`/__e2e/clock`).
 
 ## Phase 7 — Batch history, complete (M)
 
