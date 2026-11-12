@@ -23,6 +23,8 @@ export {
   secretStoreFromEnv,
 } from "./secrets.ts";
 export {
+  type AzureBlobOptions,
+  AzureBlobStorage,
   checkKey,
   coaFileKey,
   FileStorage,

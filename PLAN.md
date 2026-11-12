@@ -298,6 +298,10 @@ Notes:
   - `KmsSigner` in the worker (`src/kms-signer.ts`) behind the `Signer` interface: a secp256k1 key in AWS KMS (the spec's default for O4) that signs each transaction's digest and never leaves KMS. Its address comes from the key's public key; it makes `s` low (EIP-2), finds the recovery id by recovering its own address, and refuses a key that is not secp256k1 and a signature that does not recover.
   - The worker signs for a `kms:<key id>` signer through it, and for a development `secret:` key as before; either must match the registered address. `signer:register-kms` registers a key made in KMS as an organization's signer and prints the `setSigner` call; it and `signer:create` refuse a second active signer. The worker now reads the secret store as the API does (`secretStoreFromEnv`).
   - Tested against a stand-in for KMS: a local HTTP server speaking its JSON protocol, so the real `@aws-sdk/client-kms` runs end to end (the same release as the S3 client), backed by a throwaway key. The signed bytes equal the key's own signing, for legacy and EIP-1559 transactions, with a high or a low `s`; and a KMS-signed record is accepted by the registry on a local chain.
+- P8.2 (in progress):
+  - The owner chose Azure on 2026-11-12 (O4; spec 9.8, 10.2, 12, and 15 updated): Container Apps for the API and worker, PostgreSQL Flexible Server, Blob Storage with version-level immutability, Static Web Apps, Key Vault, and Bicep. Rough staging cost $30 to $50 a month.
+  - Done so far: a Key Vault adapter for `KmsSigner` (an HSM-backed P-256K key, ES256K; the key version read first is the one that signs; tokens only to the vault's host, over HTTPS), chosen with `KEY_SERVICE` (azure by default, or aws); and `AzureBlobStorage` (`STORAGE_DRIVER=azure`, managed identity). Tested against stand-ins on localhost, including a record signed through Key Vault on a local chain; the Blob driver passes the storage tests the filesystem and S3 drivers do.
+  - Next: the Bicep templates, the container images (built by CI), and the deployment workflow, prepared up to the owner's Azure subscription and domain.
 
 ## Phase 9 — Evidence, agent, audit (L)
 

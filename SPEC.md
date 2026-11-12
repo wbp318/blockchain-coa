@@ -1187,7 +1187,7 @@ PostgreSQL. Every table has `org_id`, and row-level security enforces it in addi
 
 ### 9.8 Storage and retention
 
-- Files and bundles go to S3-compatible object storage under `orgs/<orgId>/coas/<coaId>/`, encrypted at rest, with versioning on and, in production, object lock for the retention period.
+- Files and bundles go to object storage under `orgs/<orgId>/coas/<coaId>/`, encrypted at rest, with versioning on and, in production, a write-once lock for the retention period: Azure Blob Storage with an immutability policy in the chosen deployment (O4), or S3 with object lock.
 - Default retention is 7 years from issue, the longest period found among the states reviewed (California 7, New York 5, Texas 3, Florida 3), and an organization can only lengthen it.
 - A lab may unpublish a COA: the file and bundle stop being served and the public endpoint returns `410`. The on-chain record remains, and it is only a hash.
 - Database backups with point-in-time recovery. A restore is rehearsed before launch and the chain is the cross-check: a tool re-reads every `chain_records` row from the registry and reports any difference.
@@ -1284,7 +1284,7 @@ Each further state is a new profile, written from that state's rules with citati
 
 **VRF keys in practice.** The operator creates an organization's first VRF key at setup. Its secret goes straight into the secret store and is never displayed.
 
-- *Secret store.* In production each secret is encrypted with AES-256-GCM under a master key held outside the storage (a secret manager's value until the cloud key service of Phase 8 holds it) and kept in the object storage under `secrets/`, with the secret's name as additional authenticated data, so that one stored secret cannot stand in for another. Plain files are for development only.
+- *Secret store.* In production each secret is encrypted with AES-256-GCM under a master key held outside the storage (a secret in Azure Key Vault, given to the API and the worker as a setting) and kept in the object storage under `secrets/`, with the secret's name as additional authenticated data, so that one stored secret cannot stand in for another. Plain files are for development only.
 - *Offline backup.* An administrator downloads an encrypted backup of each key, with a fresh second factor, and keeps it offline, with the passphrase kept apart from it. The backup is a JSON document `{ type: "vrf-key-backup", v: 1, issuer, keyId, publicKey, kdf, cipher, createdAt }`. The 32-byte secret is encrypted with AES-256-GCM (`cipher`: `alg`, `iv`, and `ciphertext` with the tag appended) under a key derived from a passphrase of at least 12 characters with scrypt (`kdf`: cost 2^17, block size 8, parallelism 1, and a random 16-byte salt). The additional authenticated data is the canonical form (6.1) of the document without `cipher.ciphertext`, so no member can be changed. Each download is recorded in the audit log.
 - *Restore.* If the store loses a secret, the operator restores it from the backup, which must be this issuer's and give the key's published public key. A key is declared `lost` (6.3) only when neither the store nor a backup has its secret, and a key declared lost is never restored: readers have been told it is lost.
 - *Rotation.* Replacing the key in use makes a new key that waits. The issuer document prepared with it lists it `active` and the key it replaces `retired`, and the old key goes on making references for new tracking keys until that document's hash is on-chain; then both statuses take effect in the service. A new key that made references before verifiers could see it would leave every batch first seen in the meantime failing `batch.proof`. A retired key still signs a proof for every tracking key, since a bundle needs one under every key that is not lost, so the service keeps its secret. Bundles are built when requested and carry the new key's proofs at once; a bundle a reader saved before a rotation lacks one, and fails `batch.proof` once the new document is on-chain until it is fetched again.
@@ -1338,7 +1338,7 @@ This is engineering alignment and not legal advice. The ISO clause numbers shoul
 | Cost | Per-record chain cost and a monthly budget are set in section 8, with an alert when spend exceeds it |
 | Observability | Structured logs. Metrics for queue depth, confirmation latency, failures, RPC disagreement, and signer balance. Alerts reach the operator. |
 | Longevity | A version 1 COA must verify in ten years: the v1 formats are frozen, the static verifier is archived, and a second implementation exists (section 13) |
-| Portability | Runs anywhere with Node.js, PostgreSQL, and S3-compatible storage. The key service sits behind an interface. |
+| Portability | Runs anywhere with Node.js, PostgreSQL, and object storage (Azure Blob Storage or S3-compatible). The key service sits behind an interface. |
 
 ## 12. Technology and repository layout
 
@@ -1359,7 +1359,8 @@ Versions are those current on npm on 2026-11-09. Use the latest stable release o
 | Authentication | A small session layer in the API: passwords hashed with scrypt, TOTP second factor (RFC 6238), sessions and API keys stored only as SHA-256 hashes. Passkeys (`@simplewebauthn/server`) are added with the console in Phase 6. | Chosen at build time over better-auth, whose own tables do not fit the organization-scoped schema and row-level security of 9.7. Requirement: passkey or TOTP second factor, roles, organization membership, API keys. |
 | PDF | `@cantoo/pdf-lib` 2 for stamping, `pdfjs-dist` 6 for viewing, `qrcode` | The original `pdf-lib` has had no release since 2022; use the maintained fork |
 | Tests | Vitest 5, Playwright | |
-| Signing | A `Signer` interface with a local-key implementation for development and AWS KMS (secp256k1) for production | Other key services can be added behind the same interface |
+| Signing | A `Signer` interface with a local-key implementation for development and a cloud key service for production: Azure Key Vault (an HSM-backed EC key on P-256K, algorithm ES256K) in the chosen deployment, AWS KMS (ECC_SECG_P256K1) also implemented | Other key services can be added behind the same interface |
+| Hosting | Azure (O4): Container Apps for the API and the worker (images built by CI, so no container tooling is needed on a development machine), Azure Database for PostgreSQL Flexible Server, Blob Storage with immutability, Static Web Apps for the console and the verifier, Key Vault for the signing key and the secret store's master key, and infrastructure as code in Bicep | Staging from Phase 8 |
 
 **The development machine** has Node 24, git, Python 3.13, and the GitHub CLI, and has neither Docker nor WSL. Everything needed for development and tests must run without them: Hardhat's built-in network, PGlite, filesystem storage, and the local signer.
 
@@ -1449,7 +1450,7 @@ Each month a lab publishes its counts by purpose, pass and fail rates per panel,
 | O1 | RPC providers for Base and Ethereum, after reading each one's acceptable-use terms (8.4, R2) | Two per chain, from different companies | Staging |
 | O2 | Open-source licence | Apache-2.0 for `core`, `contracts`, `chain`, `cli`, `verifier`, `pyverify`; everything else proprietary | Phase 2, when the contract gets its licence header. Its verified source becomes public in Phase 8. |
 | O3 | Company name, product name, domain | Placeholders | Staging |
-| O4 | Cloud provider | AWS, for its secp256k1 key service and object lock; any equivalent works | Staging |
+| O4 | Cloud provider | **Decided 2026-11-12: Azure.** Key Vault signs with secp256k1 (P-256K, HSM-backed), Blob Storage has immutability policies, and staging costs less than the AWS equivalent. AWS remains supported by the code (KMS signer, S3 storage). | Staging |
 | O5 | First lab: an ISO/IEC 17025 accredited lab testing Texas hemp products, as design partner | None yet | Pilot |
 | O6 | Legal review of service terms, verifier wording, and the reading of the Texas rule | Not started | Launch |
 | O7 | Who holds the three admin keys | 2-of-3 | Launch |

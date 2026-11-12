@@ -3,15 +3,16 @@
 //   signer:create --org <slug>
 //     Development only: a new signing key in the secret store, registered as the organization's
 //     active signer.
-//   signer:register-kms --org <slug> --key-id <key id or ARN>
-//     Production (plan P8.1): a key already made in AWS KMS (key spec ECC_SECG_P256K1), registered
-//     as the organization's active signer; its address comes from the key.
+//   signer:register-kms --org <slug> --key-id <key>
+//     Production (plans P8.1, P8.2): a key already made in the key service, registered as the
+//     organization's active signer; its address comes from the key. Azure Key Vault: the key's
+//     name (an EC-HSM key on P-256K); AWS KMS (KEY_SERVICE=aws): its id or ARN.
 //   Each prints the address and the setSigner call the issuer admin sends to authorize it.
 import { parseArgs } from "node:util";
 import { prepareSetSigner } from "@vcoa/chain";
 import { openDatabase, organizations, secretStoreFromEnv, storageFromEnv } from "@vcoa/db";
 import { eq } from "drizzle-orm";
-import { kmsFromEnv } from "./kms-signer.ts";
+import { keyServiceFromEnv } from "./kms-signer.ts";
 import { createDevSigner, registerKmsSigner } from "./signers.ts";
 
 const [command, ...rest] = process.argv.slice(2);
@@ -24,7 +25,7 @@ const known =
   (command === "signer:register-kms" && values.org && values["key-id"]);
 if (!known) {
   process.stderr.write(
-    "usage:\n  signer:create --org <slug>\n  signer:register-kms --org <slug> --key-id <id or ARN>\n",
+    "usage:\n  signer:create --org <slug>\n  signer:register-kms --org <slug> --key-id <key>\n",
   );
   process.exit(2);
 }
@@ -46,7 +47,7 @@ try {
       ? await createDevSigner(db, secretStoreFromEnv(env, storageFromEnv(env)), org.id, org.chainId)
       : await registerKmsSigner(
           db,
-          kmsFromEnv(env),
+          keyServiceFromEnv(env),
           org.id,
           org.chainId,
           values["key-id"] as string,

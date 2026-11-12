@@ -25,6 +25,7 @@
   },
   "dependencies": {
     "@aws-sdk/client-kms": "3.1166.0",
+    "@azure/identity": "4.14.1",
     "@vcoa/chain": "workspace:*",
     "@vcoa/core": "workspace:*",
     "@vcoa/db": "workspace:*",

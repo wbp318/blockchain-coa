@@ -13,24 +13,29 @@ pnpm --filter @vcoa/worker start
 ```
 
 Also `FEE_CAP_GWEI` (`8453=0.5`), `EVENTS_FROM_BLOCK` (the registry's deployment block per chain),
-`AWS_REGION` for the key service, the secret store as the API reads it (`SECRETS_MASTER_KEY` or
+`KEY_SERVICE` and `AZURE_KEY_VAULT_URL` (or `AWS_REGION`) for the key service, the secret store as the API reads it (`SECRETS_MASTER_KEY` or
 `SECRETS_DIR`, and `STORAGE_*`), and `INTERVAL_MS` (default 2000).
 
 ## The signing key
 
-In production each organization's signing key is a secp256k1 key in AWS KMS (key spec
-`ECC_SECG_P256K1`, key usage `SIGN_VERIFY`), which only the worker's role may use and which never
-leaves KMS (spec 10.2). Make the key, then register it:
+In production each organization's signing key is a secp256k1 key in the cloud key service, which
+only the worker's identity may use and which never leaves it (spec 10.2). The chosen deployment is
+Azure (owner input O4): an HSM-backed key in Key Vault (`kty` EC-HSM, curve P-256K, signing with
+ES256K). AWS KMS (`ECC_SECG_P256K1`) works the same way with `KEY_SERVICE=aws`. Make the key, then
+register it by its Key Vault name (or KMS id or ARN):
 
 ```powershell
-pnpm --filter @vcoa/worker signer:register-kms --org demo-lab --key-id <key id or ARN>
+$env:AZURE_KEY_VAULT_URL = "https://<vault>.vault.azure.net"
+pnpm --filter @vcoa/worker signer:register-kms --org demo-lab --key-id vcoa-signer
 ```
 
 The address comes from the key's public key. `KmsSigner` (`src/kms-signer.ts`) hashes each
-transaction, has KMS sign the digest, makes `s` low (EIP-2), and finds the recovery id by recovering
-its own address; the worker refuses a key whose address is not the one registered. Its tests run the
-real AWS SDK against a stand-in KMS on localhost, and record with a KMS-signed transaction on a local
-chain.
+transaction, has the service sign the digest, makes `s` low (EIP-2), and finds the recovery id by
+recovering its own address; the worker refuses a key whose address is not the one registered. The
+Key Vault adapter signs with the key version it first read, so a new version made in the vault never
+changes the address unnoticed, and sends its token only to the vault's own host over HTTPS. Its
+tests run against stand-ins on localhost: the real AWS SDK against a KMS stand-in, the Key Vault
+REST calls against a vault stand-in, and a record signed through each on a local chain.
 
 `signer:create` is for development: a key in the secret store. Either command prints the
 `setSigner` call the issuer admin sends from their own wallet before anything is recorded, and each

@@ -1,7 +1,8 @@
-// The production signer (spec 10.2; plan P8.1), tested against a stand-in for AWS KMS: an HTTP
-// server speaking KMS's JSON protocol, so the real AWS SDK client is exercised end to end, backed by
-// a throwaway key that never leaves the test. A real KMS returns DER signatures without a recovery
-// id and sometimes with a high s; the stand-in does both.
+// The production signer (spec 10.2; plans P8.1, P8.2), tested against stand-ins for the two key
+// services, each backed by a throwaway key that never leaves the test: AWS KMS, as an HTTP server
+// speaking its JSON protocol so the real AWS SDK client runs end to end; and Azure Key Vault, as an
+// HTTP server answering its REST API. Neither returns a recovery id, and either may return a high
+// s; the stand-ins do both.
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { KMSClient } from "@aws-sdk/client-kms";
@@ -26,6 +27,7 @@ import { generatePrivateKey, privateKeyToAccount, sign } from "viem/accounts";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import {
   awsKms,
+  azureKeyVault,
   type KeyService,
   KmsSigner,
   orgSigners,
@@ -199,7 +201,7 @@ describe("KmsSigner, through the AWS SDK", () => {
     const signer = await KmsSigner.create(service, ARN);
     behaviour.signWith = generatePrivateKey();
     await expect(signer.signTransaction(eip1559)).rejects.toThrow(/does not recover/);
-    expect(() => parseDerSignature(hexToBytes("0x3006020101020100"))).toThrow(/not a DER/);
+    expect(() => parseDerSignature(hexToBytes("0x3006020101020100"))).toThrow(/out of range/);
     expect(() => parseDerSignature(hexToBytes("0x0102"))).toThrow(/not a DER/);
   });
 
@@ -282,4 +284,162 @@ describe("on a real chain", () => {
     expect(tx.from.toLowerCase()).toBe(signer.address);
     expect(behaviour.digests.length).toBeGreaterThan(0);
   });
+});
+
+// ---------------------------------------------------------------- Azure Key Vault
+
+interface VaultBehaviour {
+  /** Key name to private key; every key has version "v1". */
+  keys: Map<string, Hex>;
+  kty?: string;
+  crv?: string;
+  highS?: boolean;
+  /** A kid on another host, which the signer must never send a token to. */
+  foreignKid?: boolean;
+  /** Every request: method, path, and authorization header. */
+  seen: { method: string; path: string; auth: string }[];
+}
+
+const b64url = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64url");
+const be32 = (x: bigint) => hexToBytes(`0x${x.toString(16).padStart(64, "0")}`);
+
+function fakeVault(b: VaultBehaviour): Promise<{ server: Server; url: string }> {
+  let url = "";
+  const server = createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on("data", (c: Buffer) => chunks.push(c));
+    req.on("end", async () => {
+      const u = new URL(req.url ?? "/", url);
+      b.seen.push({
+        method: req.method ?? "",
+        path: u.pathname,
+        auth: req.headers.authorization ?? "",
+      });
+      const reply = (status: number, body: unknown) =>
+        res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
+      if (req.headers.authorization !== "Bearer test-token") {
+        return reply(401, { error: { code: "Unauthorized", message: "no token" } });
+      }
+      if (u.searchParams.get("api-version") !== "7.5") {
+        return reply(400, { error: { code: "BadParameter", message: "api-version" } });
+      }
+      const [, keys, name, version, op] = u.pathname.split("/");
+      const key = keys === "keys" ? b.keys.get(name ?? "") : undefined;
+      if (key === undefined) {
+        return reply(404, {
+          error: { code: "KeyNotFound", message: `A key with (name/id) ${name} was not found` },
+        });
+      }
+      if (req.method === "GET" && op === undefined && (version === undefined || version === "v1")) {
+        const point = privateKeyToAccount(key).publicKey.slice(4);
+        return reply(200, {
+          key: {
+            kid: `${b.foreignKid ? "https://elsewhere.example" : url}/keys/${name}/v1`,
+            kty: b.kty ?? "EC-HSM",
+            crv: b.crv ?? "P-256K",
+            key_ops: ["sign", "verify"],
+            x: b64url(hexToBytes(`0x${point.slice(0, 64)}`)),
+            y: b64url(hexToBytes(`0x${point.slice(64)}`)),
+          },
+        });
+      }
+      if (req.method === "POST" && version === "v1" && op === "sign") {
+        const input = JSON.parse(Buffer.concat(chunks).toString("utf8")) as {
+          alg: string;
+          value: string;
+        };
+        if (input.alg !== "ES256K")
+          return reply(400, { error: { code: "BadParameter", message: "alg" } });
+        const digest = bytesToHex(Buffer.from(input.value, "base64url"));
+        const sig = await sign({ hash: digest, privateKey: key });
+        const s = BigInt(sig.s);
+        return reply(200, {
+          kid: `${url}/keys/${name}/v1`,
+          value: b64url(Uint8Array.from([...be32(BigInt(sig.r)), ...be32(b.highS ? N - s : s)])),
+        });
+      }
+      return reply(400, { error: { code: "BadRequest", message: `${req.method} ${u.pathname}` } });
+    });
+  });
+  return new Promise((resolve) =>
+    server.listen(0, "127.0.0.1", () => {
+      url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+      resolve({ server, url });
+    }),
+  );
+}
+
+describe("KmsSigner, through Azure Key Vault", () => {
+  const vaultKey = generatePrivateKey();
+  const vb: VaultBehaviour = { keys: new Map([["vcoa-signer", vaultKey]]), seen: [] };
+  let vault: { server: Server; url: string };
+  let kv: KeyService;
+  beforeAll(async () => {
+    vault = await fakeVault(vb);
+    kv = azureKeyVault({ vaultUrl: vault.url, token: async () => "test-token" });
+  });
+  afterAll(() => vault?.server.close());
+  const vreset = () => {
+    delete vb.kty;
+    delete vb.crv;
+    vb.highS = false;
+    vb.foreignKid = false;
+    vb.seen.length = 0;
+  };
+
+  test("signs exactly as the key itself would, with the version it read first", async () => {
+    vreset();
+    const signer = await KmsSigner.create(kv, "vcoa-signer");
+    expect(signer.address).toBe(privateKeyToAccount(vaultKey).address.toLowerCase());
+    const local = new LocalKeySigner(vaultKey);
+    for (const highS of [false, true]) {
+      for (const tx of [eip1559, legacy]) {
+        vb.highS = highS;
+        expect(await signer.signTransaction(tx)).toBe(await local.signTransaction(tx));
+      }
+    }
+    expect(vb.seen.map((r) => `${r.method} ${r.path}`)).toEqual([
+      "GET /keys/vcoa-signer",
+      ...Array(4).fill("POST /keys/vcoa-signer/v1/sign"),
+    ]);
+    expect(vb.seen.every((r) => r.auth === "Bearer test-token")).toBe(true);
+  });
+
+  test("refuses a software key, another curve, a kid on another host, and plain http elsewhere", async () => {
+    vreset();
+    vb.kty = "EC";
+    await expect(KmsSigner.create(kv, "vcoa-signer")).rejects.toThrow(/not an HSM-backed P-256K/);
+    vreset();
+    vb.crv = "P-256";
+    await expect(KmsSigner.create(kv, "vcoa-signer")).rejects.toThrow(/not an HSM-backed P-256K/);
+    vreset();
+    vb.foreignKid = true;
+    await expect(KmsSigner.create(kv, "vcoa-signer")).rejects.toThrow(/unusable key/);
+    expect(() =>
+      azureKeyVault({ vaultUrl: "http://vault.example", token: async () => "t" }),
+    ).toThrow(/https/);
+  });
+
+  test("an unknown key fails with the vault's error", async () => {
+    vreset();
+    await expect(KmsSigner.create(kv, "missing")).rejects.toThrow(/KeyNotFound/);
+  });
+
+  test("on a real chain: a record signed through Key Vault is accepted by the registry", async () => {
+    vreset();
+    const chain = await startChain();
+    try {
+      const signer = await KmsSigner.create(kv, "vcoa-signer");
+      const { issuerId } = await chain.issuer(signer);
+      const { txHash } = await chain.writer(signer).record(issuerId, {
+        kind: 1,
+        purpose: 1,
+        recordHash: "ef".repeat(32),
+      });
+      const tx = await chain.pub.getTransaction({ hash: txHash });
+      expect(tx.from.toLowerCase()).toBe(signer.address);
+    } finally {
+      chain.stop();
+    }
+  }, 120_000);
 });

@@ -1,6 +1,7 @@
 // File storage (spec 9.8): COA files and bundles under orgs/<orgId>/coas/<coaId>/. Filesystem for
-// development and tests; S3-compatible object storage in production, where encryption at rest,
-// versioning, and object lock are configured on the bucket (plan P8.2).
+// development and tests; in production Azure Blob Storage (owner input O4), or S3, where encryption
+// at rest, versioning, and the write-once retention lock are configured on the container or bucket
+// by the infrastructure (plan P8.2). The service only ever writes; it never deletes a stored file.
 import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
 import {
@@ -12,6 +13,13 @@ import {
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
+import { DefaultAzureCredential, type TokenCredential } from "@azure/identity";
+import {
+  BlobServiceClient,
+  type ContainerClient,
+  RestError,
+  type StorageSharedKeyCredential,
+} from "@azure/storage-blob";
 
 export interface Storage {
   put(key: string, bytes: Uint8Array, contentType: string): Promise<void>;
@@ -148,8 +156,60 @@ export class S3Storage implements Storage {
   }
 }
 
+export interface AzureBlobOptions {
+  /** The account's blob endpoint, e.g. https://vcoastaging.blob.core.windows.net */
+  accountUrl: string;
+  container: string;
+  /** The managed identity in production; a shared key only for a stand-in in tests. */
+  credential: TokenCredential | StorageSharedKeyCredential;
+}
+
+/** Azure Blob Storage: one container, versioned, with a version-level immutability policy. */
+export class AzureBlobStorage implements Storage {
+  private readonly container: ContainerClient;
+
+  constructor(o: AzureBlobOptions) {
+    this.container = new BlobServiceClient(o.accountUrl, o.credential).getContainerClient(
+      o.container,
+    );
+  }
+
+  async put(key: string, bytes: Uint8Array, contentType: string): Promise<void> {
+    await this.container
+      .getBlockBlobClient(checkKey(key))
+      .uploadData(bytes, { blobHTTPHeaders: { blobContentType: contentType } });
+  }
+
+  async get(key: string): Promise<Uint8Array | undefined> {
+    try {
+      const r = await this.container.getBlobClient(checkKey(key)).download();
+      const chunks: Buffer[] = [];
+      for await (const c of r.readableStreamBody ?? []) chunks.push(Buffer.from(c as Buffer));
+      return new Uint8Array(Buffer.concat(chunks));
+    } catch (e) {
+      if (e instanceof RestError && e.statusCode === 404) return undefined;
+      throw e;
+    }
+  }
+
+  async exists(key: string): Promise<boolean> {
+    return this.container.getBlobClient(checkKey(key)).exists();
+  }
+
+  async delete(key: string): Promise<void> {
+    await this.container.getBlobClient(checkKey(key)).deleteIfExists();
+  }
+}
+
 /** The storage the configuration names (`STORAGE_DRIVER`, see apps/api/.env.example). */
 export function storageFromEnv(env: Record<string, string | undefined>): Storage {
+  if (env["STORAGE_DRIVER"] === "azure") {
+    return new AzureBlobStorage({
+      accountUrl: env["AZURE_STORAGE_ACCOUNT_URL"] ?? "",
+      container: env["AZURE_STORAGE_CONTAINER"] ?? "vcoa",
+      credential: new DefaultAzureCredential(),
+    });
+  }
   return env["STORAGE_DRIVER"] === "s3"
     ? new S3Storage({
         bucket: env["S3_BUCKET"] ?? "",

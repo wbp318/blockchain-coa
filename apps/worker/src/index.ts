@@ -8,10 +8,12 @@ export {
   ViemChainPort,
 } from "./chain.ts";
 export {
+  type AzureKeyVaultOptions,
   awsKms,
+  azureKeyVault,
   type KeyService,
   KmsSigner,
-  kmsFromEnv,
+  keyServiceFromEnv,
   parseDerSignature,
   pointFromSpki,
 } from "./kms-signer.ts";

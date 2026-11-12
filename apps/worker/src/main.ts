@@ -3,14 +3,15 @@
 //   CHAINS                         chain id = RPC URL, comma-separated: 31337=http://127.0.0.1:8545
 //   FEE_CAP_GWEI                   chain id = cap, comma-separated: 8453=0.5
 //   EVENTS_FROM_BLOCK              chain id = the registry's deployment block
-//   AWS_REGION, KMS_ENDPOINT       the key service for production signing keys (spec 10.2)
+//   KEY_SERVICE, AZURE_KEY_VAULT_URL   the key service for production signing keys (spec 10.2):
+//                                  azure (default) or aws (AWS_REGION)
 //   SECRETS_MASTER_KEY, SECRETS_DIR, STORAGE_*   the secret store for development signing keys,
 //                                  as the API reads it (apps/api/.env.example)
 //   INTERVAL_MS                    time between ticks (default 2000)
 import { openDatabase, secretStoreFromEnv, storageFromEnv } from "@vcoa/db";
 import { parseGwei } from "viem";
 import { type ChainPort, ViemChainPort } from "./chain.ts";
-import { kmsFromEnv } from "./kms-signer.ts";
+import { keyServiceFromEnv } from "./kms-signer.ts";
 import { orgSigners } from "./signers.ts";
 import { AnchorWorker } from "./worker.ts";
 
@@ -36,7 +37,7 @@ const db = await openDatabase({
 const worker = new AnchorWorker({
   db,
   chains,
-  signerFor: orgSigners(db, secretStoreFromEnv(env, storageFromEnv(env)), kmsFromEnv(env)),
+  signerFor: orgSigners(db, secretStoreFromEnv(env, storageFromEnv(env)), keyServiceFromEnv(env)),
   config: {
     maxFeePerGas: Object.fromEntries(
       pairs(env["FEE_CAP_GWEI"]).map(([id, g]) => [id, parseGwei(g)]),
