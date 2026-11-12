@@ -11,3 +11,28 @@
 *.png binary
 *.jpg binary
 packages/core/test-vectors/** binary
+
+# Languages counted on GitHub (Linguist): prose, data, docs, and configuration too, not only code.
+*.md            linguist-detectable=true linguist-documentation=false
+docs/**         linguist-documentation=false
+README.md       linguist-documentation=false
+*.json          linguist-detectable=true
+*.yaml          linguist-detectable=true
+*.yml           linguist-detectable=true
+*.toml          linguist-detectable=true
+*.txt           linguist-detectable=true
+*.sql           linguist-detectable=true
+*.html          linguist-detectable=true
+*.css           linguist-detectable=true
+*.bicep         linguist-detectable=true
+*.mjs           linguist-detectable=true
+Dockerfile      linguist-detectable=true
+.env.example    linguist-detectable=true
+.editorconfig   linguist-detectable=true
+.gitattributes  linguist-detectable=true
+.gitignore      linguist-detectable=true
+.dockerignore   linguist-detectable=true
+# Generated or someone else's: not counted.
+pnpm-lock.yaml                linguist-generated=true
+packages/core/json-schema/**  linguist-generated=true
+packages/core/test/vendor/**  linguist-vendored=true
