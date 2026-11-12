@@ -2,8 +2,8 @@
 
 The public verifier (spec 9.4): a static single-page application where a shopper lands from a COA's
 QR code, or drops a COA file. Every check in spec 6.7 runs in the visitor's browser with `core`; the
-lab's server only supplies the proof bundle, which is checked like everything else. Open source
-(Apache-2.0).
+lab's server only supplies the proof bundle, which is checked like everything else. Proprietary
+for now ([LICENSE](../../LICENSE)), and built to be publishable: anyone could then host it.
 
 ## Run it
 

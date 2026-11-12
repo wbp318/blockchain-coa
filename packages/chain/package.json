@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "Registry client, multi-endpoint reader, and Signer interface",
-  "license": "Apache-2.0",
+  "license": "UNLICENSED",
   "type": "module",
   "exports": {
     ".": {

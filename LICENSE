@@ -1,0 +1,50 @@
+PROPRIETARY LICENSE NOTICE
+
+Copyright (c) 2026 William Brooks Parker, domiciled in East Carroll Parish,
+Louisiana, United States. All rights reserved.
+
+1. Ownership. This repository and everything in it, including the source code, the
+   smart contract, the protocol and its specification, the test vectors, the
+   documentation, the designs, and the financial and business materials (together, the
+   "Software"), is owned by the copyright holder named above (the "Owner").
+
+2. No license. No right or license to use, copy, modify, merge, publish, distribute,
+   sublicense, sell, deploy, host, or create derivative works of the Software, in whole
+   or in part, is granted by this notice, by the Software's availability to anyone, or
+   by implication, estoppel, or otherwise. Any such right exists only under a separate
+   written agreement signed by the Owner.
+
+3. Confidential information and trade secrets. The Software is confidential. To the
+   extent any part of it is not protected by copyright, it is confidential information
+   and a trade secret of the Owner. Anyone given access to it must keep it confidential,
+   use it only for the purpose for which access was given, and return or destroy it on
+   request.
+
+4. Package markings. The "UNLICENSED" value in each package.json, the
+   "SPDX-License-Identifier: UNLICENSED" header in each Solidity source file, and the
+   license field in tools/pyverify/pyproject.toml all refer to this notice. Earlier
+   markings of any part of the Software as "Apache-2.0" were a provisional plan in the
+   project specification (owner input O2) and never a grant of any license; they are
+   withdrawn. The Owner may later publish parts of the Software under an open-source
+   license by a written statement to that effect.
+
+5. Third-party components. Components written by others keep their own licenses. They
+   are the dependencies recorded in pnpm-lock.yaml, checked against license-policy.json
+   by "pnpm check:licenses", and the files under packages/core/test/vendor/, which carry
+   their authors' licenses. Nothing in this notice changes those licenses.
+
+6. No warranty. Where the Owner permits use of the Software under a separate agreement,
+   and except as that agreement says otherwise, the Software is provided "as is",
+   without warranty of any kind, express or implied, including the warranties of
+   merchantability, fitness for a particular purpose, and non-infringement. The Owner is
+   not liable for any claim, damages, or other liability arising from the Software or
+   its use, except as the agreement says otherwise.
+
+7. Assignment. This notice will be replaced by the terms of any written license
+   agreement, or by an assignment of the Software to a company formed by the Owner,
+   which will then be the copyright holder named above.
+
+8. Governing law. Questions about this notice are governed by the laws of the State of
+   Louisiana and, where they apply, the federal laws of the United States.
+
+Requests for permission: to the Owner, in writing.

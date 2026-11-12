@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "CoaRegistry contract, tests, deployment scripts, and ABI",
-  "license": "Apache-2.0",
+  "license": "UNLICENSED",
   "type": "module",
   "scripts": {
     "build": "hardhat build",

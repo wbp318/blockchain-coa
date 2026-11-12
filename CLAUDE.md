@@ -44,27 +44,27 @@ One package: `pnpm --filter @vcoa/core test`, or run `pnpm test` inside its dire
 
 ## Layout
 
-See spec section 12 for the full picture and which packages are open source.
+See spec section 12 for the full picture and which packages are publishable.
 
 ```
-packages/core        protocol (open source; no Node built-ins, runs in the browser)
-packages/contracts   CoaRegistry.sol and Hardhat 3 tests (open source)
-packages/chain       registry client, Signer interface (open source)
-packages/cli         coa-verify (open source)
+packages/core        protocol (publishable; no Node built-ins, runs in the browser)
+packages/contracts   CoaRegistry.sol and Hardhat 3 tests (publishable)
+packages/chain       registry client, Signer interface (publishable)
+packages/cli         coa-verify (publishable)
 packages/db          schema and migrations (proprietary)
 apps/api             API (proprietary)
 apps/worker          anchor worker (proprietary)
 apps/console         lab console, React + Vite (proprietary)
-apps/verifier        public verifier, React API on Preact + Vite (open source)
+apps/verifier        public verifier, React API on Preact + Vite (publishable)
 apps/agent           coa-agent (proprietary)
 apps/gateway         the production web process: API, console, and verifier on their hosts (proprietary)
 tests/e2e            browser tests of the verifier against the whole local stack, and pnpm present (proprietary)
-tools/pyverify       independent verifier in Python, standard library only (open source)
+tools/pyverify       independent verifier in Python, standard library only (publishable)
 tools/infra          staging on Azure: the Bicep template, the container images, the runbook (proprietary)
 scripts/             repository scripts (licence check, demo)
 ```
 
-Package names are `@vcoa/<dir>`. The `license` field in each `package.json` follows the spec's default for O2 (Apache-2.0 for open-source packages, `UNLICENSED` otherwise); it changes if the owner decides O2 differently.
+Package names are `@vcoa/<dir>`. Everything is proprietary, all rights reserved ([LICENSE](LICENSE); spec O2, decided 2026-11-12): every `package.json` has `"license": "UNLICENSED"`, every Solidity file `SPDX-License-Identifier: UNLICENSED`. The publishable packages stay free of proprietary imports so the owner can publish them later; never mark anything with an open-source licence without the owner's written decision.
 
 ## Conventions
 

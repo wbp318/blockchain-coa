@@ -4,7 +4,7 @@
 |---|---|
 | Status | Stable; frozen at the first production deployment |
 | Source | Generated from [SPEC.md](../SPEC.md) sections 6, 7, and 8.5 by [scripts/gen-protocol-doc.ts](../scripts/gen-protocol-doc.ts). Edit the specification, not this file. |
-| Licence | To be decided (system specification, open decision O2) |
+| Licence | All rights reserved (the repository's LICENSE); the owner may publish it under an open licence (system specification, O2) |
 
 This document is everything needed to implement a verifier for Verified COA records
 independently: the data formats, the hashes, the batch reference, the registry contract and its

@@ -413,7 +413,7 @@ Work that is not code and can run alongside the build.
 | When | Task |
 |---|---|
 | Now | Collect ten or more Texas hemp COA PDFs from product label links, for test fixtures |
-| Now | Decide the open-source licence question (spec O2). It is needed by Phase 2, when the contract gets its licence header, and it affects how the repository is set up for sale. |
+| Done 2026-11-12 | The licence question (spec O2): proprietary, all rights reserved ([LICENSE](LICENSE)); publishing any part is deferred to the owner, after the patent question ([docs/legal/legal-plan.md](docs/legal/legal-plan.md)) |
 | By Phase 8 | Open a cloud account; choose a domain |
 | By Phase 8 | Choose RPC providers after reading their terms. Plan to fund gas from a wallet or exchange whose terms allow it; a Coinbase account is not one, since its policy names marijuana-related businesses. |
 | By Phase 8 | Find a design-partner lab: an ISO/IEC 17025 accredited lab testing Texas hemp products. Its feedback is worth more than any feature. |

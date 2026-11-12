@@ -1374,26 +1374,26 @@ Versions are those current on npm on 2026-11-09. Use the latest stable release o
 
 ```
 packages/
-  core/         protocol: schemas, canonical JSON, hashing, ids, batch reference,     open source
+  core/         protocol: schemas, canonical JSON, hashing, ids, batch reference,     publishable
                 Merkle trees, bundles, profiles, verify()
-  contracts/    CoaRegistry.sol, tests, deployment scripts, ABI                       open source
-  chain/        registry client, multi-endpoint reader, Signer interface              open source
-  cli/          coa-verify                                                            open source
+  contracts/    CoaRegistry.sol, tests, deployment scripts, ABI                       publishable
+  chain/        registry client, multi-endpoint reader, Signer interface              publishable
+  cli/          coa-verify                                                            publishable
   db/           schema, migrations, row-level security
 apps/
   api/          authenticated API and public endpoints
   worker/       anchor worker, evidence batcher, checkpoints
   console/      lab console
   gateway/      the production web process: the API and both sites on their hosts
-  verifier/     public verifier                                                       open source
+  verifier/     public verifier                                                       publishable
   agent/        coa-agent
 tools/
-  pyverify/     independent verifier in Python                                        open source
+  pyverify/     independent verifier in Python                                        publishable
 docs/           protocol.md (the published form of sections 6, 7, and 8.5), runbooks, validation pack
 deployments/    one record per chain
 ```
 
-`core` depends on nothing outside the two `@noble` packages and zod. Of the workspace packages, `verifier` and `cli` import only `core` and `chain`; their third-party libraries, such as React and the PDF viewer, are their own. Nothing open source imports anything that is not. `db`, `api`, `worker`, `console`, and `agent` are proprietary.
+`core` depends on nothing outside the two `@noble` packages and zod. Of the workspace packages, `verifier` and `cli` import only `core` and `chain`; their third-party libraries, such as React and the PDF viewer, are their own. Nothing publishable imports anything that is not. Everything is proprietary until the owner publishes a part (O2); `db`, `api`, `worker`, `console`, `gateway`, and `agent` are never meant to be published.
 
 ## 13. Testing and validation
 
@@ -1459,7 +1459,7 @@ Each month a lab publishes its counts by purpose, pass and fail rates per panel,
 | # | Decision | Default in this spec | Needed by |
 |---|---|---|---|
 | O1 | RPC providers for Base and Ethereum, after reading each one's acceptable-use terms (8.4, R2) | Two per chain, from different companies | Staging |
-| O2 | Open-source licence | Apache-2.0 for `core`, `contracts`, `chain`, `cli`, `verifier`, `pyverify`; everything else proprietary | Phase 2, when the contract gets its licence header. Its verified source becomes public in Phase 8. |
+| O2 | Open-source licence | **Decided 2026-11-12 by the owner: proprietary, all rights reserved** ([LICENSE](LICENSE), William Brooks Parker); every package is marked `UNLICENSED`. The parts designed to be publishable (`core`, `contracts`, `chain`, `cli`, `verifier`, `pyverify`) stay free of proprietary imports, so the owner can publish them later, under a licence of the owner's choosing, before launch or as part of a sale. Goal G5 needs the protocol, the verifier, and the contract published by launch (Phase 11). | Before any part is published: verifying the contract's source on a block explorer (P8.4) publishes it, so decide with the patent question first ([docs/legal/legal-plan.md](docs/legal/legal-plan.md)) |
 | O3 | Company name, product name, domain | Placeholders | Staging |
 | O4 | Cloud provider | **Decided 2026-11-12: Azure.** Key Vault signs with secp256k1 (P-256K, HSM-backed), Blob Storage has immutability policies, and staging costs less than the AWS equivalent. AWS remains supported by the code (KMS signer, S3 storage). | Staging |
 | O5 | First lab: an ISO/IEC 17025 accredited lab testing Texas hemp products, as design partner | None yet | Pilot |
