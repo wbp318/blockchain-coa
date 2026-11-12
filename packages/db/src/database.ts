@@ -22,6 +22,11 @@ export interface Database {
   withOrg<T>(orgId: string, fn: (tx: Tx) => Promise<T>): Promise<T>;
   /** Run `fn` in one transaction as the owning role, not confined. Operator tasks only. */
   asSystem<T>(fn: (tx: Tx) => Promise<T>): Promise<T>;
+  /**
+   * PGlite only: the whole database as one archive, a backup a later `openDatabase` can start
+   * from (`loadDataDir`). PostgreSQL is backed up by its host (spec 9.8).
+   */
+  dump?(): Promise<Blob>;
   close(): Promise<void>;
 }
 
@@ -32,6 +37,8 @@ export interface OpenOptions {
   dataDir?: string;
   /** Apply pending migrations on open. Default true. */
   migrate?: boolean;
+  /** PGlite only: start from a backup made with `dump()`, as a restore does. */
+  loadDataDir?: Blob;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -47,6 +54,7 @@ export async function openDatabase(options: OpenOptions = {}): Promise<Database>
   let drz: Tx;
   let close: () => Promise<void>;
   let kind: Database["kind"];
+  let dump: Database["dump"];
   if (options.url) {
     const pool = new pg.Pool({ connectionString: options.url, max: 10 });
     drz = drizzleNodePg(pool, { schema }) as unknown as Tx;
@@ -63,10 +71,14 @@ export async function openDatabase(options: OpenOptions = {}): Promise<Database>
       }
     }
   } else {
-    const client = options.dataDir ? new PGlite(options.dataDir) : new PGlite();
+    const client = new PGlite({
+      ...(options.dataDir ? { dataDir: options.dataDir } : {}),
+      ...(options.loadDataDir ? { loadDataDir: options.loadDataDir } : {}),
+    });
     drz = drizzlePglite(client, { schema }) as unknown as Tx;
     close = () => client.close();
     kind = "pglite";
+    dump = () => client.dumpDataDir("none");
     if (options.migrate !== false) {
       await migrate(async (text) => {
         const results = await client.exec(text);
@@ -79,6 +91,7 @@ export async function openDatabase(options: OpenOptions = {}): Promise<Database>
     kind,
     withOrg: (orgId, fn) => drz.transaction((tx) => scoped(tx as unknown as Tx, orgId, fn)),
     asSystem: (fn) => drz.transaction((tx) => fn(tx as unknown as Tx)),
+    ...(dump ? { dump } : {}),
     close,
   };
 }

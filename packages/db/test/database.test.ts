@@ -12,6 +12,7 @@ import {
   createOrganization,
   type Database,
   openDatabase,
+  organizations,
   schema,
   users,
   verifyAuditChain,
@@ -301,5 +302,22 @@ describe("migrations and the operator command", () => {
     );
     expect(r.stderr).toBe("");
     expect(r.stdout.trim()).toMatch(/^[0-9a-f-]{36}$/);
+  });
+});
+
+describe("a PGlite backup (plan P8.8)", () => {
+  test("dump() is a backup: a database opened from it has what it had then, and nothing after", async () => {
+    const db = await openDatabase();
+    const before = await newOrg(db, "backed-up");
+    const backup = await (db.dump as NonNullable<Database["dump"]>)();
+    await newOrg(db, "after-backup");
+    const restored = await openDatabase({ loadDataDir: backup });
+    const slugs = await restored.asSystem((tx) =>
+      tx.select({ id: organizations.id, slug: organizations.slug }).from(organizations),
+    );
+    expect(slugs).toEqual([{ id: before, slug: "backed-up" }]);
+    // Migrations already applied are not applied again.
+    await restored.close();
+    await db.close();
   });
 });

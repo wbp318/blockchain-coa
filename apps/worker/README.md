@@ -128,6 +128,34 @@ Witness endpoints come after the primary in `CHAINS`, separated by `|`
 these: `low-balance` (14 days left), `operation-failed`, `fee-cap`, `signer-not-authorized`, and the
 registry changes the service did not make. Each standing condition is one row a day.
 
+## After a restore: rebuilding chain state from the registry (spec 9.8; plan P8.8)
+
+A database restored from a backup knows only what had happened by the backup's time; the registry
+knows everything. Before the worker starts on a restored database:
+
+```powershell
+pnpm --filter @vcoa/worker chain:reconcile --org demo-lab          # report only
+pnpm --filter @vcoa/worker chain:reconcile --org demo-lab --fix    # repair what the chain shows
+```
+
+It reads every `Recorded` event of the issuer (`CHAINS` gives the endpoints; `--from-block`, or
+`EVENTS_FROM_BLOCK`, where to start) and every recorded seal on the seal chain, and compares them
+with `chain_records`, the outbox, and `seals`:
+
+| Difference | Meaning | With `--fix` |
+|---|---|---|
+| `not-in-database` | On-chain and in the outbox; it landed after the backup | Rebuilt from the chain: the row, the operation confirmed, the intake or COA recorded |
+| `unknown-to-service` | On-chain, never in the outbox: made after the backup, so its data is lost from the database (recover it from storage or the lab), or by someone else | Reported only |
+| `not-on-chain` | The database says recorded; the registry does not have it | Re-queued, so the worker sends it again |
+| `anchor-differs` | Another block or transaction | The chain's is kept |
+| `status-differs` | Another effective status, e.g. withdrawn after the backup | `chain_records` follows the chain; a lost revocation notice is reported |
+| `seal-not-on-chain` | A recorded seal the seal chain does not have | Re-queued |
+
+Both runs are in the audit log. It exits 1 while differences remain. `test/restore.test.ts` is the
+rehearsal: a lab works, the database is backed up mid-stream, the lab keeps working, the backup is
+restored; the check finds each difference, the fix repairs them, and the worker then carries on
+without recording anything twice.
+
 ## Re-attestation after a key compromise (scenario S8)
 
 After the issuer admin invalidates a signer and authorizes a new one, `queueReattestation(db,

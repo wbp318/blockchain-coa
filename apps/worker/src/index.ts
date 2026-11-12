@@ -29,6 +29,13 @@ export {
 } from "./monitor.ts";
 export { queueReattestation } from "./operator.ts";
 export {
+  type Difference,
+  type DifferenceKind,
+  type ReconcileOptions,
+  type ReconcileReport,
+  reconcile,
+} from "./reconcile.ts";
+export {
   addSignerChain,
   createDevSigner,
   orgSigners,

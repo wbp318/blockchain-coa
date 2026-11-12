@@ -286,7 +286,7 @@ Notes:
 - [ ] **P8.5** Register a test issuer on both chains using a test multi-signature wallet, to rehearse the real procedure. Publish `.well-known/coa-issuer.json` listing both registries with their roles. The binding check passes.
 - [x] **P8.6** Ethereum seal (spec 8.5, 9.3): the daily job, seal and leaf-list storage, the public seal endpoints, seal proofs added to bundles, the verifier's "sealed into Ethereum" line, and `coa-verify seal`. A test alters a stored log and shows the rebuilt root no longer matches.
 - [x] **P8.7** Monitoring and alerts: queue depth, confirmation latency, failures, signer balance on both chains, endpoint disagreement, and no seal for 48 hours (rule R3).
-- [ ] **P8.8** Backup and restore rehearsal. The tool that rebuilds chain state into the database.
+- [x] **P8.8** Backup and restore rehearsal. The tool that rebuilds chain state into the database.
 - [ ] **P8.9** Soak test at 10,000 records a day for three days. Report cost and latency, and replace the estimates in spec 8.3 and 8.6 with measured figures.
 - [ ] **P8.10** Policy demo. A seeded environment with two fictional labs sharing one batch-reference authority, so the verifier shows a batch tested at both: lab shopping made visible. This is state mode (spec 14.1) in miniature, and needs only the wider trust policy from P1.5 and a verifier view that reads `batchIssuers`. Plus a one-page explainer in plain language. **[OWNER]** reviews wording before it is shown to anyone.
 
@@ -315,6 +315,10 @@ Notes:
   - New alerts: `queue-stalled` (15 minutes), `slow-confirmation` (under 95% within 60 seconds, from 5 records an hour), `seal-overdue` (a record 48 hours without a recorded seal, critical: R3), and endpoint checks against witness endpoints from other providers (`CHAINS` takes `primary|witness`): `rpc-disagreement` (another hash for the finalized block, critical), `rpc-lag`, `rpc-unreachable`. The thresholds were not in the spec; 9.3 now has them.
   - Alerts reach the operator: each is written once to the structured log (`alerts.reported_at`, migration 0011), and the staging template's action group and two log alert rules email `operatorEmail` (critical within 5 minutes, warnings every 15).
   - Tests: each check and alert from rows written as the worker writes them, endpoint stand-ins that agree, disagree, lag, and fail, an alert logged exactly once, and the template's rules.
+- P8.8 (done 2026-11-12; the rehearsal on Azure runs once staging is up):
+  - The tool that rebuilds chain state into the database: `chain:reconcile --org <slug> [--fix]` (worker CLI; `reconcile()` in `src/reconcile.ts`). It reads every Recorded event of the issuer and every recorded seal, compares them with `chain_records`, the outbox, and `seals`, and reports six kinds of difference; with `--fix` it rebuilds what landed after the backup, re-queues what the chain does not have, makes anchors and statuses follow the chain, and reports what it cannot rebuild (records made after the backup, whose data only storage or the lab has). Spec 9.8 now says what it repairs.
+  - The rehearsal, automated (`apps/worker/test/restore.test.ts`, a real local chain with the API and the worker): the database backed up mid-stream (`Database.dump()`, and `openDatabase({ loadDataDir })`, for PGlite), more work after it, then restored; the check finds the pair that landed after the backup, the withdrawal, and the pair made after it; the fix repairs the first two; the worker on the restored database sends nothing twice; a record the database wrongly holds as recorded is re-queued and recorded for real.
+  - The rehearsal on Azure: point-in-time restore to a new server, the check from the worker's container, then delete it; in `tools/infra/README.md`, with what a real recovery adds.
 
 ## Phase 9 — Evidence, agent, audit (L)
 

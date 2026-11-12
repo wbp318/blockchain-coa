@@ -1191,7 +1191,7 @@ PostgreSQL. Every table has `org_id`, and row-level security enforces it in addi
 - Files and bundles go to object storage under `orgs/<orgId>/coas/<coaId>/`, encrypted at rest, with versioning on and, in production, a write-once lock for the retention period: Azure Blob Storage with an immutability policy in the chosen deployment (O4), or S3 with object lock.
 - Default retention is 7 years from issue, the longest period found among the states reviewed (California 7, New York 5, Texas 3, Florida 3), and an organization can only lengthen it.
 - A lab may unpublish a COA: the file and bundle stop being served and the public endpoint returns `410`. The on-chain record remains, and it is only a hash.
-- Database backups with point-in-time recovery. A restore is rehearsed before launch and the chain is the cross-check: a tool re-reads every `chain_records` row from the registry and reports any difference.
+- Database backups with point-in-time recovery. A restore is rehearsed before launch and the chain is the cross-check: a tool re-reads every `chain_records` row from the registry and reports any difference. Asked to, it repairs what the chain shows: a record that landed after the backup is rebuilt from its event, one the chain does not have is re-queued, an anchor or status follows the chain. A record on the chain that the outbox never had (made after the backup) cannot be rebuilt from the chain, which holds only its hash; it is reported for recovery from storage or the lab.
 
 ### 9.9 Jurisdiction profiles
 

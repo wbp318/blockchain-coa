@@ -22,7 +22,8 @@
     "start": "node --conditions=source src/main.ts",
     "signer:create": "node --conditions=source src/cli.ts signer:create",
     "signer:register-kms": "node --conditions=source src/cli.ts signer:register-kms",
-    "signer:add-chain": "node --conditions=source src/cli.ts signer:add-chain"
+    "signer:add-chain": "node --conditions=source src/cli.ts signer:add-chain",
+    "chain:reconcile": "node --conditions=source src/cli.ts chain:reconcile"
   },
   "dependencies": {
     "@aws-sdk/client-kms": "3.1166.0",

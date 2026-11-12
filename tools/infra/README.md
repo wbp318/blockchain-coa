@@ -98,6 +98,36 @@ there, so nothing is installed on this computer. Replace `<subscription id>` thr
      "node --conditions=source apps/worker/src/cli.ts signer:register-kms --org test-lab --key-id signer-test-lab"
    ```
 
+## Restore rehearsal (spec 9.8; plan P8.8)
+
+Rehearse once staging has records, and again before launch. Azure keeps point-in-time backups of
+the database for 7 days (`backupRetentionDays`). In Cloud Shell:
+
+1. Restore to a new server at a time before the latest records:
+
+   ```bash
+   az postgres flexible-server restore -g vcoa-staging --name vcoa-stg-pg-rehearsal \
+     --source-server <postgresHost's server name> --restore-time "<UTC time, e.g. 2027-01-05T14:00:00Z>"
+   ```
+
+2. Check it against the chain, from the worker's container, with the restored server's address
+   (the password is the `database-url` secret's):
+
+   ```bash
+   az containerapp exec -g vcoa-staging -n vcoa-stg-worker --command \
+     "env DATABASE_URL=postgresql://vcoaadmin:<password>@<restored host>:5432/vcoa?sslmode=verify-full \
+      node --conditions=source apps/worker/src/cli.ts chain:reconcile --org test-lab"
+   ```
+
+   It should report the records made after the restore time as `not-in-database` (still in the
+   outbox) or `unknown-to-service` (made later), and nothing else. Keep the report.
+
+3. Delete the rehearsal server: `az postgres flexible-server delete -g vcoa-staging -n vcoa-stg-pg-rehearsal`.
+
+A real recovery is the same restore, then the `database-url` secret pointed at the restored server,
+`chain:reconcile --fix`, and the apps restarted. Records reported `unknown-to-service` need their
+data from storage or from the lab.
+
 ## Before production
 
 - `retentionDays` 2557 (7 years, spec 9.8), and **lock** the immutability policy: irreversible, so
