@@ -1,0 +1,1324 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Verified COA Financials</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f7;
+  --surface: #fcfcfb;
+  --ink: #0b0b0b;
+  --ink-2: #52514e;
+  --muted: #898781;
+  --grid: #e1e0d9;
+  --axis: #c3c2b7;
+  --ring: rgba(11, 11, 11, 0.1);
+  --s1: #2a78d6;
+  --s2: #eb6834;
+  --s3: #1baf7a;
+  --up: #2a78d6;
+  --down: #e34948;
+  --wash: #f0efec;
+  --good: #006300;
+  --bad: #b3261e;
+  --accent-wash: rgba(42, 120, 214, 0.1);
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --page: #0d0d0d;
+    --surface: #1a1a19;
+    --ink: #f0efec;
+    --ink-2: #c3c2b7;
+    --muted: #898781;
+    --grid: #2c2c2a;
+    --axis: #383835;
+    --ring: rgba(255, 255, 255, 0.1);
+    --s1: #3987e5;
+    --s2: #d95926;
+    --s3: #199e70;
+    --up: #3987e5;
+    --down: #e66767;
+    --wash: #383835;
+    --good: #0ca30c;
+    --bad: #e66767;
+    --accent-wash: rgba(57, 135, 229, 0.16);
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0d0d0d;
+  --surface: #1a1a19;
+  --ink: #f0efec;
+  --ink-2: #c3c2b7;
+  --muted: #898781;
+  --grid: #2c2c2a;
+  --axis: #383835;
+  --ring: rgba(255, 255, 255, 0.1);
+  --s1: #3987e5;
+  --s2: #d95926;
+  --s3: #199e70;
+  --up: #3987e5;
+  --down: #e66767;
+  --wash: #383835;
+  --good: #0ca30c;
+  --bad: #e66767;
+  --accent-wash: rgba(57, 135, 229, 0.16);
+}
+* { box-sizing: border-box; }
+html { background: var(--page); }
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+a { color: var(--s1); }
+header.top {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 28px 16px 8px;
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+header.top h1 { margin: 0 0 4px; font-size: 28px; letter-spacing: -0.01em; }
+header.top p { margin: 0; color: var(--ink-2); max-width: 760px; }
+nav.toc {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 8px 16px 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 14px;
+}
+nav.toc a { text-decoration: none; color: var(--ink-2); }
+nav.toc a:hover { color: var(--ink); text-decoration: underline; }
+main { max-width: 1180px; margin: 0 auto; padding: 8px 16px 48px; }
+section { margin-top: 28px; }
+section > h2 { font-size: 21px; margin: 0 0 4px; }
+section > p.lede { margin: 0 0 14px; color: var(--ink-2); max-width: 860px; }
+.card {
+  background: var(--surface);
+  border: 1px solid var(--ring);
+  border-radius: 12px;
+  padding: 18px 18px 14px;
+}
+.card h3 { margin: 0 0 2px; font-size: 16px; }
+.card .sub { margin: 0 0 12px; color: var(--ink-2); font-size: 14px; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 16px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.tile { background: var(--surface); border: 1px solid var(--ring); border-radius: 12px; padding: 14px 16px; }
+.tile .k { color: var(--ink-2); font-size: 13px; }
+.tile .v { font-size: 26px; font-weight: 650; margin: 2px 0; letter-spacing: -0.01em; }
+.tile .n { color: var(--muted); font-size: 13px; }
+.tile.hero { border-color: var(--s1); }
+.chart { width: 100%; position: relative; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--ink-2); margin: 0 0 8px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+.legend i.line { height: 3px; border-radius: 2px; width: 16px; }
+.controls { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 0 0 12px; font-size: 14px; }
+.seg { display: inline-flex; border: 1px solid var(--ring); border-radius: 8px; overflow: hidden; }
+.seg button {
+  font: inherit; font-size: 13px; padding: 6px 12px; border: 0; background: transparent; color: var(--ink-2); cursor: pointer;
+}
+.seg button[aria-pressed="true"] { background: var(--accent-wash); color: var(--ink); font-weight: 600; }
+button.plain {
+  font: inherit; font-size: 13px; padding: 6px 12px; border: 1px solid var(--ring); border-radius: 8px;
+  background: var(--surface); color: var(--ink); cursor: pointer;
+}
+button.plain:hover, .seg button:hover { background: var(--accent-wash); }
+.inputs { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px 24px; margin-bottom: 14px; }
+.inputs label { display: block; font-size: 13px; color: var(--ink-2); }
+.inputs .row { display: flex; align-items: center; gap: 10px; }
+.inputs input[type="range"] { flex: 1; accent-color: var(--s1); }
+.inputs output { min-width: 78px; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink); }
+.outs { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+details { margin-top: 10px; }
+details summary { cursor: pointer; color: var(--ink-2); font-size: 13px; }
+.scroll { overflow-x: auto; }
+.scroll table { min-width: 640px; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; margin-top: 8px; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+th { color: var(--ink-2); font-weight: 600; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.ranges input[type="number"] {
+  width: 110px; font: inherit; font-size: 13px; padding: 3px 6px; border: 1px solid var(--ring); border-radius: 6px;
+  background: var(--page); color: var(--ink); font-variant-numeric: tabular-nums;
+}
+.tag { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 999px; background: var(--wash); color: var(--ink-2); }
+.note { color: var(--ink-2); font-size: 13px; }
+.up { color: var(--good); }
+.down { color: var(--bad); }
+#tip {
+  position: fixed; pointer-events: none; z-index: 10; display: none; max-width: 300px;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--ring); border-radius: 8px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12); padding: 8px 10px; font-size: 13px;
+}
+#tip .t { color: var(--ink-2); font-size: 12px; margin-bottom: 2px; }
+#tip .r { display: flex; align-items: center; gap: 8px; }
+#tip .r b { font-variant-numeric: tabular-nums; }
+#tip .r i { display: inline-block; width: 12px; height: 3px; border-radius: 2px; }
+footer { max-width: 1180px; margin: 0 auto; padding: 0 16px 40px; color: var(--muted); font-size: 13px; }
+svg text { fill: var(--ink-2); font-size: 12px; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+svg text.ink { fill: var(--ink); }
+svg text.muted { fill: var(--muted); }
+svg text.strong { fill: var(--ink); font-weight: 600; }
+svg .hit { fill: transparent; cursor: default; }
+svg .mark { transition: opacity 0.12s; }
+svg g.row:hover .mark, svg g.row:focus .mark { opacity: 0.82; }
+svg g.row:focus { outline: none; }
+@media (max-width: 640px) {
+  header.top h1 { font-size: 23px; }
+  .tile .v { font-size: 22px; }
+}
+@media print {
+  nav.toc, .controls, #themeBtn { display: none; }
+  .card, .tile { break-inside: avoid; }
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>Verified COA financials</h1>
+    <p>What the system is worth today and fully built out, what moves that number, the market, the model, and the buyers. As of 12 November 2026. Estimates from public sources, not financial, legal, or investment advice. The written detail and every source are in the Markdown files beside this page (README.md, market.md, business-model.md, valuation.md, buyers.md, pitch.md, exit-plan.md).</p>
+  </div>
+  <button class="plain" id="themeBtn" type="button" aria-label="Switch between light and dark">Light / dark</button>
+</header>
+<nav class="toc" aria-label="Sections">
+  <a href="#summary">Summary</a>
+  <a href="#model">What-if model</a>
+  <a href="#tornado">Tornado: what moves the value</a>
+  <a href="#cases">Five years, three cases</a>
+  <a href="#value">Value by stage</a>
+  <a href="#comps">Comparable multiples</a>
+  <a href="#market">Market</a>
+  <a href="#costs">Unit economics</a>
+  <a href="#buyers">Buyers</a>
+  <a href="#risks">Risks and levers</a>
+  <a href="#method">Method and sources</a>
+</nav>
+
+<main>
+<section id="summary">
+  <h2>Summary</h2>
+  <p class="lede">With no customers the system is worth a few hundred thousand dollars, mostly what it would cost to rebuild. Fully built and adopted, the base case reaches $2.13 million of recurring revenue in year five and a value of about $8.5 million. Almost all of the difference is labs and brands that pay and a state that writes verifiable COAs into its rules.</p>
+  <div class="tiles" id="tiles"></div>
+</section>
+
+<section id="model">
+  <h2>What-if model</h2>
+  <p class="lede">Year-five recurring revenue is labs × revenue per lab + brands × revenue per brand + state contracts × value per contract. Value is that revenue times an exit multiple; value today discounts it five years at an early-stage rate. Move a slider and every chart below that uses the base case follows.</p>
+  <div class="card">
+    <div class="controls">
+      <span class="note">Start from:</span>
+      <span class="seg" role="group" aria-label="Preset case">
+        <button type="button" data-preset="conservative" aria-pressed="false">Conservative</button>
+        <button type="button" data-preset="base" aria-pressed="true">Base</button>
+        <button type="button" data-preset="strong" aria-pressed="false">Strong</button>
+      </span>
+    </div>
+    <div class="inputs" id="inputs"></div>
+    <div class="outs" id="outs"></div>
+  </div>
+</section>
+
+<section id="tornado">
+  <h2>Tornado: what moves the value</h2>
+  <p class="lede">Each bar swings one assumption from the low to the high end of its range while every other assumption stays at the model above. The longest bars are the assumptions worth testing first. Edit the ranges in the table under the chart.</p>
+  <div class="card">
+    <div class="controls">
+      <span class="note">Measure:</span>
+      <span class="seg" role="group" aria-label="Measure for the tornado">
+        <button type="button" data-measure="value5" aria-pressed="true">Value in year 5</button>
+        <button type="button" data-measure="arr" aria-pressed="false">Recurring revenue in year 5</button>
+        <button type="button" data-measure="today" aria-pressed="false">Value today</button>
+      </span>
+    </div>
+    <div class="legend" aria-hidden="true">
+      <span><i style="background: var(--down)"></i>Low case of each range</span>
+      <span><i style="background: var(--up)"></i>High case</span>
+    </div>
+    <div class="chart" id="tornadoChart" role="img" aria-label="Tornado chart of the value's sensitivity to each assumption"></div>
+    <details open class="ranges">
+      <summary>Ranges, editable, and the values behind each bar</summary>
+      <div id="rangesTable" class="scroll"></div>
+    </details>
+  </div>
+</section>
+
+<section id="cases">
+  <h2>Five years, three cases</h2>
+  <p class="lede">Recurring revenue at the end of each year (annual run rate). The base case assumes Texas hemp labs first, then cannabis labs in the large states, brands from year 2, a first state contract in year 4.</p>
+  <div class="grid2">
+    <div class="card">
+      <h3>Recurring revenue by case</h3>
+      <p class="sub">End of year, annual run rate</p>
+      <div class="controls">
+        <span class="seg" role="group" aria-label="Scale">
+          <button type="button" data-scale="linear" aria-pressed="true">Linear</button>
+          <button type="button" data-scale="log" aria-pressed="false">Log</button>
+        </span>
+      </div>
+      <div class="legend" aria-hidden="true">
+        <span><i class="line" style="background: var(--s1)"></i>Base</span>
+        <span><i class="line" style="background: var(--s2)"></i>Strong</span>
+        <span><i class="line" style="background: var(--s3)"></i>Conservative</span>
+      </div>
+      <div class="chart" id="casesChart" role="img" aria-label="Line chart of recurring revenue by year for three cases"></div>
+      <details><summary>Table</summary><div id="casesTable"></div></details>
+    </div>
+    <div class="card">
+      <h3>Base case: run rate against spend</h3>
+      <p class="sub">Run rate at year end, and the year's total spend. Break-even in the accounts comes in year 4.</p>
+      <div class="legend" aria-hidden="true">
+        <span><i style="background: var(--s1)"></i>Recurring revenue, run rate</span>
+        <span><i style="background: var(--s2)"></i>Spend in the year</span>
+      </div>
+      <div class="chart" id="pnlChart" role="img" aria-label="Column chart of run rate and spend by year in the base case"></div>
+      <details><summary>Table</summary><div id="pnlTable"></div></details>
+    </div>
+  </div>
+  <div class="card" style="margin-top: 16px">
+    <h3>Where year-five revenue comes from</h3>
+    <p class="sub">Follows the what-if model above</p>
+    <div class="legend" aria-hidden="true">
+      <span><i style="background: var(--s1)"></i>Labs</span>
+      <span><i style="background: var(--s2)"></i>Brands and manufacturers</span>
+      <span><i style="background: var(--s3)"></i>State contracts</span>
+    </div>
+    <div class="chart" id="mixChart" role="img" aria-label="Segmented bar of year-five revenue by source"></div>
+  </div>
+</section>
+
+<section id="value">
+  <h2>Value by stage</h2>
+  <p class="lede">Ranges on a logarithmic scale: each gridline is ten times the last. The dot is the midpoint; the lighter extension is what a strategic buyer might add.</p>
+  <div class="card">
+    <div class="chart" id="valueChart" role="img" aria-label="Range chart of value by stage"></div>
+    <details><summary>Table</summary><div id="valueTable"></div></details>
+  </div>
+  <div class="grid2" style="margin-top: 16px">
+    <div class="card">
+      <h3>Weighted by how likely each case looks</h3>
+      <p class="sub">Contribution of each case to the expected value in year five</p>
+      <div class="legend" aria-hidden="true">
+        <span><i style="background: var(--s3)"></i>Conservative, 50%</span>
+        <span><i style="background: var(--s1)"></i>Base, 35%</span>
+        <span><i style="background: var(--s2)"></i>Strong, 15%</span>
+      </div>
+      <div class="chart" id="evChart" role="img" aria-label="Segmented bar of the probability-weighted value"></div>
+      <p class="note" id="evNote"></p>
+    </div>
+    <div class="card">
+      <h3>Three ways to value it</h3>
+      <table>
+        <thead><tr><th>Method</th><th>What it says</th></tr></thead>
+        <tbody>
+          <tr><td>Cost to rebuild</td><td>$0.8M to $3.4M the conventional way (4 engineers for 9 to 12 months, or COCOMO II on 37,000 source lines); $50k to $250k with AI tools and this specification. Today's value sits between: <b>$150k to $600k</b> to a strategic buyer.</td></tr>
+          <tr><td>Comparable sales</td><td>Small software deals: median 3.3x revenue; compliance software 5.0x; cannabis software in decline sold at 0.4x. Applied: <b>3x to 5x</b> for a growing lab business, 4x to 6x with a rule and state contracts.</td></tr>
+          <tr><td>Future revenue</td><td>Base case year 5 at 3x to 5x, discounted at 40% to 60% a year: <b>$0.6M to $2.0M today</b>, before the money needed to get there.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section id="comps">
+  <h2>Comparable multiples</h2>
+  <p class="lede">Enterprise value as a multiple of revenue, on a logarithmic scale. The shaded band is the 3x to 5x range applied to the base case.</p>
+  <div class="card">
+    <div class="legend" aria-hidden="true">
+      <span><i style="background: var(--s1)"></i>Transaction</span>
+      <span><i style="background: var(--s2)"></i>Benchmark median</span>
+    </div>
+    <div class="chart" id="compsChart" role="img" aria-label="Dot plot of revenue multiples for comparable transactions and benchmarks"></div>
+    <details><summary>Table with sources</summary><div id="compsTable"></div></details>
+  </div>
+</section>
+
+<section id="market">
+  <h2>Market</h2>
+  <p class="lede">Labs are few, large, and shrinking; their clients are many. The lab market alone supports a few million dollars of revenue a year; brands, states, and adjacent certificates are where it grows.</p>
+  <div class="tiles" id="marketTiles"></div>
+  <div class="grid2" style="margin-top: 16px">
+    <div class="card">
+      <h3>Cannabis lab sites, 16 largest markets</h3>
+      <p class="sub">About 138 in total; about 170 to 220 nationwide (estimate). Counted from regulators' lists, 2026.</p>
+      <div class="chart" id="labsChart" role="img" aria-label="Bar chart of cannabis lab sites by state"></div>
+      <details><summary>Table</summary><div id="labsTable"></div></details>
+    </div>
+    <div class="card">
+      <h3>How big: total, reachable, base case</h3>
+      <p class="sub">Annual software spend in the United States, before supplements</p>
+      <div class="chart" id="tamChart" role="img" aria-label="Range chart of total, reachable, and base-case market size"></div>
+      <table>
+        <thead><tr><th>Segment</th><th class="num">Count</th><th class="num">A year each</th></tr></thead>
+        <tbody>
+          <tr><td>Cannabis labs</td><td class="num">170 to 220</td><td class="num">$12k to $18k</td></tr>
+          <tr><td>Hemp labs, DEA-registered from 2027</td><td class="num">about 90+</td><td class="num">$12k to $18k</td></tr>
+          <tr><td>Kratom, botanical, supplement labs</td><td class="num">hundreds</td><td class="num">$12k to $18k</td></tr>
+          <tr><td>State testing programs</td><td class="num">40 + DC</td><td class="num">$150k to $500k</td></tr>
+          <tr><td>Brands and manufacturers</td><td class="num">10,000+</td><td class="num">$1.2k to $6k</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section id="costs">
+  <h2>Unit economics</h2>
+  <p class="lede">A lab costs about $10 to $40 a month to serve, before support; a brand almost nothing, since it reads records the labs already made. Prices are hypotheses to test.</p>
+  <div class="grid2">
+    <div class="card">
+      <h3>Prices to test</h3>
+      <table>
+        <thead><tr><th>Plan</th><th class="num">A month</th><th>Includes</th></tr></thead>
+        <tbody>
+          <tr><td>Design partner</td><td class="num">Free, then half</td><td>Three months free, half price in year one</td></tr>
+          <tr><td>Essentials</td><td class="num">$499</td><td>Up to 400 COAs a month</td></tr>
+          <tr><td>Professional</td><td class="num">$1,199</td><td>Up to 1,200 COAs; API, agent, evidence, audit packages</td></tr>
+          <tr><td>Network</td><td class="num">$2,999</td><td>Up to 5,000 COAs across sites; SSO, white label, SLA</td></tr>
+          <tr><td>Brand / Brand Pro</td><td class="num">$99 / $399</td><td>Every COA for their products; supplier COA desk</td></tr>
+          <tr><td>State mode</td><td class="num">$150k to $500k a year</td><td>Or a per-COA fee set by rule</td></tr>
+        </tbody>
+      </table>
+      <p class="note">For comparison, labs pay $600 to $8,200 a month for Confident LIMS (about $2,000 on average) and $16,500 to $25,500 a year for QBench. A lab passing $2 a COA to its clients at 700 COAs a month covers the Professional plan.</p>
+    </div>
+    <div class="card">
+      <h3>Cost to run</h3>
+      <table>
+        <thead><tr><th>Item</th><th class="num">A month</th></tr></thead>
+        <tbody>
+          <tr><td>Per lab: recording on Base, 400 to 1,000 COAs</td><td class="num">$5 to $15</td></tr>
+          <tr><td>Per lab: daily Ethereum seal</td><td class="num">under $2</td></tr>
+          <tr><td>Per lab: HSM key, storage</td><td class="num">$2 to $5</td></tr>
+          <tr><td><b>Per lab, direct</b></td><td class="num"><b>$10 to $40</b></td></tr>
+          <tr><td>Platform, staging today</td><td class="num">$30 to $55</td></tr>
+          <tr><td>Platform, production at launch</td><td class="num">$400 to $1,100</td></tr>
+        </tbody>
+      </table>
+      <p class="note">One-off: company and legal $5k to $25k; contract review $10k to $40k; penetration test $10k to $30k; SOC 2 $20k to $80k when asked for. Gross margin about 85% to 90% with support time.</p>
+    </div>
+  </div>
+</section>
+
+<section id="buyers">
+  <h2>Buyers</h2>
+  <p class="lede">The best buyers already sell to labs or regulators, and have shown they buy. Talk to two at once: competition sets the price.</p>
+  <div class="card">
+    <table id="buyersTable"></table>
+  </div>
+</section>
+
+<section id="risks">
+  <h2>Risks and levers</h2>
+  <div class="card">
+    <table id="risksTable"></table>
+  </div>
+</section>
+
+<section id="method">
+  <h2>Method and sources</h2>
+  <div class="card">
+    <ul id="sources"></ul>
+    <p class="note">Market counts marked "counted" were taken from regulators' own lists and data files on 12 November 2026. Market-research estimates of the cannabis testing market disagree by a factor of five; regulators' counts are the ones to trust. Prices are hypotheses. A formal valuation for a sale, a tax filing, or a raise needs a professional.</p>
+  </div>
+</section>
+</main>
+<footer>Verified COA is a working name. Estimates and judgments from public sources; not financial, legal, tax, or investment advice.</footer>
+<div id="tip" role="status" aria-live="polite"></div>
+
+<script>
+"use strict";
+
+// ------------------------------------------------------------------ data
+
+const PRESETS = {
+  conservative: { labs: 15, labPrice: 13200, brands: 40, brandPrice: 2400, states: 0, stateValue: 250000, multiple: 3, rate: 0.5 },
+  base: { labs: 70, labPrice: 15000, brands: 180, brandPrice: 3200, states: 2, stateValue: 250000, multiple: 4, rate: 0.5 },
+  strong: { labs: 150, labPrice: 16000, brands: 650, brandPrice: 3100, states: 4, stateValue: 300000, multiple: 5, rate: 0.5 },
+};
+
+const INPUTS = [
+  { key: "labs", label: "Paying labs in year 5", min: 0, max: 250, step: 1, fmt: (v) => `${v}` },
+  { key: "labPrice", label: "Revenue per lab a year", min: 6000, max: 36000, step: 500, fmt: (v) => money(v) },
+  { key: "brands", label: "Paying brands in year 5", min: 0, max: 1200, step: 10, fmt: (v) => `${v}` },
+  { key: "brandPrice", label: "Revenue per brand a year", min: 600, max: 7200, step: 100, fmt: (v) => money(v) },
+  { key: "states", label: "State contracts in year 5", min: 0, max: 8, step: 1, fmt: (v) => `${v}` },
+  { key: "stateValue", label: "Value per state contract a year", min: 50000, max: 1000000, step: 25000, fmt: (v) => money(v) },
+  { key: "multiple", label: "Exit multiple of recurring revenue", min: 0.5, max: 8, step: 0.1, fmt: (v) => `${v.toFixed(1)}x` },
+  { key: "rate", label: "Discount rate a year (for value today)", min: 0.2, max: 0.8, step: 0.05, fmt: (v) => `${Math.round(v * 100)}%` },
+];
+
+// The tornado's ranges: the low and high end of each assumption.
+const RANGES = [
+  { key: "multiple", label: "Exit multiple", low: 3, high: 5, unit: "x" },
+  { key: "labs", label: "Paying labs in year 5", low: 40, high: 100, unit: "" },
+  { key: "labPrice", label: "Revenue per lab a year", low: 11000, high: 19000, unit: "$" },
+  { key: "brands", label: "Paying brands in year 5", low: 80, high: 350, unit: "" },
+  { key: "brandPrice", label: "Revenue per brand a year", low: 1800, high: 4800, unit: "$" },
+  { key: "states", label: "State contracts in year 5", low: 0, high: 4, unit: "" },
+  { key: "stateValue", label: "Value per state contract", low: 150000, high: 500000, unit: "$" },
+  { key: "rate", label: "Discount rate", low: 0.6, high: 0.4, unit: "%" },
+];
+
+const CASES = {
+  years: [1, 2, 3, 4, 5],
+  series: [
+    { key: "base", name: "Base", color: "var(--s1)", values: [22000, 228000, 642000, 1372000, 2126000] },
+    { key: "strong", name: "Strong", color: "var(--s2)", values: [50000, 420000, 1590000, 3150000, 5615000] },
+    { key: "conservative", name: "Conservative", color: "var(--s3)", values: [7200, 60000, 144000, 230000, 294000] },
+  ],
+};
+
+const PNL = [
+  { year: 1, arr: 22000, spend: 90000, detail: "3 labs (half price); founder and contractors" },
+  { year: 2, arr: 228000, spend: 280000, detail: "15 labs, 20 brands; team of 2" },
+  { year: 3, arr: 642000, spend: 705000, detail: "35 labs, 60 brands; team of 4" },
+  { year: 4, arr: 1372000, spend: 1150000, detail: "55 labs, 110 brands, 1 state; team of 7" },
+  { year: 5, arr: 2126000, spend: 1650000, detail: "70 labs, 180 brands, 2 states; team of 10" },
+];
+
+const STAGES = [
+  { name: "Today, quick or financial sale", low: 50000, high: 200000 },
+  { name: "Today, strategic buyer", low: 150000, high: 600000 },
+  { name: "Fully built, no customers", low: 250000, high: 1000000 },
+  { name: "10 paying labs, about $120k ARR", low: 300000, high: 1000000 },
+  { name: "Year 3, base case, $642k ARR", low: 1900000, high: 3200000 },
+  { name: "Year 5, conservative, $294k ARR", low: 590000, high: 1180000 },
+  { name: "Year 5, base case, $2.13M ARR", low: 6400000, high: 10600000, strategic: 12800000 },
+  { name: "Year 5, strong case, $5.6M ARR", low: 22400000, high: 33600000 },
+];
+
+const COMPS = [
+  { name: "Leafly, 2025 (distressed)", x: 0.07, kind: "deal", src: "Market value about $2.3M on $34.6M revenue; delisted Jan 2025" },
+  { name: "Akerna software sale, 2023", x: 0.39, kind: "deal", src: "$5M for $12.9M software revenue (MJBizDaily)" },
+  { name: "Eurofins lab bolt-ons, 2025", x: 0.9, kind: "deal", src: "€261M for €286M revenue across 40 deals" },
+  { name: "Crane NXT / OpSec, 2024", x: 1.2, kind: "deal", src: "$270M; about 1.2x (estimate)" },
+  { name: "Crane NXT / Antares Vision, 2025", x: 2.2, kind: "deal", src: "€445M EV on €204.1M revenue" },
+  { name: "Forian take-private, 2026", x: 2.2, kind: "deal", src: "$68M on $30.3M revenue" },
+  { name: "Private SaaS deals under $5M", x: 3.3, lo: 1.8, hi: 5.7, kind: "bench", src: "Aventis, Aug 2026; middle half 1.8x to 5.7x" },
+  { name: "Private vertical software", x: 3.29, kind: "bench", src: "Aventis, 591 deals 2015 to 2025" },
+  { name: "Private SaaS M&A, Q2 2026", x: 4.0, kind: "bench", src: "SEG median EV/TTM revenue" },
+  { name: "Private SaaS, modelled", x: 4.8, kind: "bench", src: "SaaS Capital, bootstrapped (5.3x equity-backed)" },
+  { name: "Compliance and governance software", x: 5.0, kind: "bench", src: "Aventis, 40 deals" },
+  { name: "Public GRC software", x: 6.0, kind: "bench", src: "Vistapoint, 31 Dec 2025" },
+  { name: "BVP Emerging Cloud Index", x: 7.7, kind: "bench", src: "Average revenue multiple" },
+  { name: "Siemens / Dotmatics, 2025 (ceiling)", x: 17, kind: "deal", src: "$5.1B on >$300M revenue, >40% margin" },
+];
+
+const LABS = [
+  ["Michigan", 19], ["California", 18], ["Oklahoma", 13], ["New York", 11], ["Massachusetts", 10],
+  ["Oregon", 9], ["Nevada", 8], ["New Jersey", 8], ["Colorado", 7], ["Arizona", 7],
+  ["Illinois", 6], ["Florida", 6], ["Pennsylvania", 6], ["Washington", 4], ["Maryland", 4], ["Montana", 2],
+];
+
+const MARKET_TILES = [
+  { k: "Cannabis labs, United States", v: "170 to 220", n: "Estimate; 138 counted in 16 states. California: 18 active of 76 ever licensed." },
+  { k: "Samples per lab a year", v: "5,000 to 12,000", n: "Nevada 2025: 94,776 samples from 8 labs" },
+  { k: "Price per compliance sample", v: "$235 to $525", n: "Colorado State Auditor, Sept 2026" },
+  { k: "What labs pay for a LIMS", v: "$600 to $8,200", n: "A month, Confident LIMS; about $2,000 on average" },
+  { k: "Texas hemp manufacturers", v: "582", n: "636 licensed locations, DSHS, 2 Nov 2026" },
+  { k: "Texas hemp retail locations", v: "12,217", n: "About 6,767 owners, DSHS, 2 Nov 2026" },
+  { k: "Federal hemp redefinition", v: "11 Dec 2026", n: "Most provisions take effect; about 5% to 8.5% of hemp cannabinoid products stay lawful (estimate)" },
+  { k: "US state-legal cannabis sales", v: "$29.1B", n: "2025, the first annual decline (estimate)" },
+];
+
+const TAM = [
+  { name: "Total addressable", low: 25e6, high: 50e6 },
+  { name: "Reachable in five years", low: 8e6, high: 15e6 },
+  { name: "Base case, year 5", low: 2.126e6, high: 2.126e6 },
+];
+
+const BUYERS = [
+  ["Tier 1: best fit", "Metrc / Franwell", "29 state contracts; Retail ID shows a COA but cannot prove it. State mode for its contracts; a defence."],
+  ["Tier 1: best fit", "Alleaves", "Bought BioTrack ($30M) and financed Akerna's software ($5M). Buys cannabis compliance software cheaply."],
+  ["Tier 1: best fit", "Smithers", "Lab group; bought ACS Laboratory (the Blockticity lab) in Aug 2026. Own the feature across all its labs."],
+  ["Tier 1: best fit", "Crane NXT", "Authentication; OpSec $270M, De La Rue Authentication £300M, Antares Vision €445M."],
+  ["Tier 1: best fit", "Confident LIMS", "The leading cannabis LIMS; its free tier gives QR codes and links but no proof. Licence first."],
+  ["Tier 2", "StarLIMS, Accela, Tyler Technologies", "Lab and government software; state mode is a regulator product."],
+  ["Tier 2", "Mérieux, SGS, Eurofins, NSF", "Testing majors buying into hemp, kratom, and supplements."],
+  ["Tier 2", "SICPA, Authentix, Dover, MilliporeSigma", "Authentication and reference-standard companies."],
+  ["Tier 3: partners", "A2LA, ANAB, PJLA; U.S. Hemp Authority; ASTM D37", "Endorsement and distribution, not purchase."],
+  ["Tier 3: partners", "Kaycha, SC Labs, ACT LAB; Texas labs", "Customers first."],
+  ["Tier 4: weak now", "Leafly, Digimarc, Conduent, Avalanche", "Distressed, divesting, or backing a competitor."],
+];
+
+const RISKS = [
+  ["No lab signs within six months", "Cuts", "Fall back to an asset sale; keep the price floor"],
+  ["Lab market small and shrinking", "Cuts", "Brands, states, supplements, kratom"],
+  ["Federal hemp limits from 11 Dec 2026", "Cuts", "Sell to cannabis labs in the large states from the start"],
+  ["Metrc, a LIMS, or Blockticity ships verification", "Cuts", "Talk to them early as partners or buyers"],
+  ["Ownership of AI-written code unclear", "Cuts", "Legal advice and an IP assignment before any sale"],
+  ["Contract bug; the contract cannot be changed", "Cuts", "Independent review before mainnet (O9)"],
+  ["One founder", "Cuts", "Strong documentation; a second person with the first revenue"],
+  ["A design-partner lab, then paying labs", "Raises", "The largest single lever"],
+  ["A state rule naming verifiable COAs", "Raises", "Moves the multiple from about 3x to 5x or more"],
+  ["A state pays for state mode", "Raises", "Large, sticky revenue; the strongest moat"],
+  ["A LIMS vendor or lab group resells it", "Raises", "Faster, cheaper sales"],
+];
+
+const SOURCES = [
+  ["Comparables, multiples, buyers", "buyers.md and valuation.md: Aventis Advisors (Aug 2026), SaaS Capital, SEG, Vistapoint, MJBizDaily, SEC filings, company releases"],
+  ["Lab counts and volumes", "market.md: regulators' licence lists and data files (CA DCC, CO MED, MI CRA, MA CCC, WA LCB, NV CCB, and others)"],
+  ["Prices labs pay", "market.md: Confident LIMS and QBench pricing pages; Colorado State Auditor report 2553P"],
+  ["Texas", "market.md: DSHS consumable hemp rosters (2 Nov 2026), 25 TAC Chapter 300, TDA hemp lab list"],
+  ["Federal hemp", "market.md: CRS IN12620, Hemp Law Group (Nov 2026), Marijuana Moment (12 Nov 2026)"],
+  ["Costs", "business-model.md and SPEC.md section 8.6: chain fees; Azure list prices (estimates)"],
+];
+
+// ------------------------------------------------------------------ helpers
+
+const SVGNS = "http://www.w3.org/2000/svg";
+const $ = (s) => document.querySelector(s);
+const state = { ...PRESETS.base, measure: "value5", scale: "linear", ranges: RANGES.map((r) => ({ ...r })) };
+
+function money(v) {
+  const a = Math.abs(v);
+  const sign = v < 0 ? "-" : "";
+  if (a >= 1e9) return `${sign}$${trim(a / 1e9, 2)}B`;
+  if (a >= 1e6) return `${sign}$${trim(a / 1e6, a >= 1e7 ? 1 : 2)}M`;
+  if (a >= 1e3) return `${sign}$${trim(a / 1e3, a >= 1e5 ? 0 : 1)}k`;
+  return `${sign}$${Math.round(a)}`;
+}
+function trim(n, d) {
+  return Number(n.toFixed(d)).toString();
+}
+function fmtRange(r, v) {
+  if (r.unit === "$") return money(v);
+  if (r.unit === "x") return `${v}x`;
+  if (r.unit === "%") return `${Math.round(v * 100)}%`;
+  return `${v}`;
+}
+function s(tag, attrs = {}, parent) {
+  const e = document.createElementNS(SVGNS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function text(parent, x, y, str, attrs = {}) {
+  const t = s("text", { x, y, ...attrs }, parent);
+  t.textContent = str;
+  return t;
+}
+function h(tag, attrs = {}, kids = []) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "text") e.textContent = v;
+    else e.setAttribute(k, v);
+  }
+  for (const k of kids) e.appendChild(typeof k === "string" ? document.createTextNode(k) : k);
+  return e;
+}
+function svgFor(container, height) {
+  container.textContent = "";
+  const w = Math.max(container.clientWidth, 300);
+  const svg = s("svg", { viewBox: `0 0 ${w} ${height}`, width: w, height }, container);
+  return { svg, w };
+}
+// A horizontal bar from x0 to x1, rounded only at its far (data) end.
+function hbar(x0, x1, y, hgt, r = 4) {
+  const left = Math.min(x0, x1);
+  const right = Math.max(x0, x1);
+  const w = right - left;
+  const rr = Math.min(r, w / 2, hgt / 2);
+  if (w <= 0.5) return `M${left},${y}h0.5v${hgt}h-0.5z`;
+  if (x1 >= x0) {
+    return `M${left},${y}H${right - rr}Q${right},${y} ${right},${y + rr}V${y + hgt - rr}Q${right},${y + hgt} ${right - rr},${y + hgt}H${left}Z`;
+  }
+  return `M${right},${y}H${left + rr}Q${left},${y} ${left},${y + rr}V${y + hgt - rr}Q${left},${y + hgt} ${left + rr},${y + hgt}H${right}Z`;
+}
+// A column from the baseline up, rounded at the top.
+function vbar(x, w, yTop, yBase, r = 4) {
+  const hgt = yBase - yTop;
+  const rr = Math.min(r, w / 2, hgt);
+  if (hgt <= 0.5) return `M${x},${yBase - 0.5}h${w}v0.5h-${w}z`;
+  return `M${x},${yBase}V${yTop + rr}Q${x},${yTop} ${x + rr},${yTop}H${x + w - rr}Q${x + w},${yTop} ${x + w},${yTop + rr}V${yBase}Z`;
+}
+function niceTicks(lo, hi, n = 5) {
+  const span = hi - lo || 1;
+  const step0 = span / n;
+  const mag = 10 ** Math.floor(Math.log10(step0));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((x) => span / x <= n) ?? 10 * mag;
+  const out = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(+v.toFixed(10));
+  return out;
+}
+function logTicks(lo, hi) {
+  const out = [];
+  for (let e = Math.floor(Math.log10(lo)); e <= Math.ceil(Math.log10(hi)); e++) out.push(10 ** e);
+  return out.filter((v) => v >= lo * 0.999 && v <= hi * 1.001);
+}
+
+// Tooltip: rows of [color or null, value, label].
+const tip = $("#tip");
+function showTip(evt, title, rows) {
+  tip.textContent = "";
+  if (title) tip.appendChild(h("div", { class: "t", text: title }));
+  for (const [color, value, label] of rows) {
+    const row = h("div", { class: "r" });
+    if (color) {
+      const key = h("i");
+      key.style.background = color;
+      row.appendChild(key);
+    }
+    row.appendChild(h("b", { text: value }));
+    if (label) row.appendChild(h("span", { text: label }));
+    tip.appendChild(row);
+  }
+  tip.style.display = "block";
+  moveTip(evt);
+}
+function moveTip(evt) {
+  const r = tip.getBoundingClientRect();
+  let x;
+  let y;
+  if (evt && "clientX" in evt && evt.clientX) {
+    x = evt.clientX + 14;
+    y = evt.clientY + 14;
+  } else if (evt && evt.target && evt.target.getBoundingClientRect) {
+    const b = evt.target.getBoundingClientRect();
+    x = b.right + 8;
+    y = b.top;
+  } else {
+    return;
+  }
+  if (x + r.width > window.innerWidth - 8) x = Math.max(8, x - r.width - 28);
+  if (y + r.height > window.innerHeight - 8) y = Math.max(8, y - r.height - 28);
+  tip.style.left = `${x}px`;
+  tip.style.top = `${y}px`;
+}
+function hideTip() {
+  tip.style.display = "none";
+}
+function hover(el, fn) {
+  el.setAttribute("tabindex", "0");
+  el.addEventListener("pointerenter", (e) => fn(e));
+  el.addEventListener("pointermove", moveTip);
+  el.addEventListener("pointerleave", hideTip);
+  el.addEventListener("focus", (e) => fn(e));
+  el.addEventListener("blur", hideTip);
+}
+function table(container, head, rows, numCols = []) {
+  container.textContent = "";
+  const t = h("table");
+  const tr = h("tr");
+  head.forEach((c, i) => tr.appendChild(h("th", { class: numCols.includes(i) ? "num" : "", text: c })));
+  t.appendChild(h("thead", {}, [tr]));
+  const tb = h("tbody");
+  for (const r of rows) {
+    const row = h("tr");
+    r.forEach((c, i) => row.appendChild(h("td", { class: numCols.includes(i) ? "num" : "", text: c })));
+    tb.appendChild(row);
+  }
+  t.appendChild(tb);
+  container.appendChild(t);
+}
+
+// ------------------------------------------------------------------ the model
+
+function model(p) {
+  const labRev = p.labs * p.labPrice;
+  const brandRev = p.brands * p.brandPrice;
+  const stateRev = p.states * p.stateValue;
+  const arr = labRev + brandRev + stateRev;
+  const value5 = arr * p.multiple;
+  const today = value5 / (1 + p.rate) ** 5;
+  return { labRev, brandRev, stateRev, arr, value5, today };
+}
+const measureName = { value5: "value in year 5", arr: "recurring revenue in year 5", today: "value today" };
+
+// ------------------------------------------------------------------ summary tiles
+
+function renderTiles() {
+  const base = model(PRESETS.base);
+  const tiles = [
+    { k: "Value today, strategic buyer", v: "$150k to $600k", n: "Built through phase 8, no customers" },
+    { k: "Fully built, no customers", v: "$250k to $1M", n: "All 12 phases, mainnet, contract reviewed" },
+    { k: "Fully built and adopted, base case", v: `about ${money(base.value5)}`, n: "$6.4M to $10.6M in year 5; to about $13M strategic", hero: true },
+    { k: "Recurring revenue, year 5, base", v: money(base.arr), n: "70 labs, 180 brands, 2 states" },
+    { k: "Expected value today", v: "about $1.0M", n: "Three cases weighted 50 / 35 / 15, discounted at 50%" },
+  ];
+  const box = $("#tiles");
+  box.textContent = "";
+  for (const t of tiles) {
+    box.appendChild(h("div", { class: t.hero ? "tile hero" : "tile" }, [
+      h("div", { class: "k", text: t.k }),
+      h("div", { class: "v", text: t.v }),
+      h("div", { class: "n", text: t.n }),
+    ]));
+  }
+  const mt = $("#marketTiles");
+  mt.textContent = "";
+  for (const t of MARKET_TILES) {
+    mt.appendChild(h("div", { class: "tile" }, [
+      h("div", { class: "k", text: t.k }),
+      h("div", { class: "v", text: t.v }),
+      h("div", { class: "n", text: t.n }),
+    ]));
+  }
+}
+
+// ------------------------------------------------------------------ what-if inputs
+
+function renderInputs() {
+  const box = $("#inputs");
+  box.textContent = "";
+  for (const inp of INPUTS) {
+    const id = `in-${inp.key}`;
+    const range = h("input", { type: "range", id, min: inp.min, max: inp.max, step: inp.step, value: state[inp.key] });
+    const out = h("output", { for: id, text: inp.fmt(state[inp.key]) });
+    range.addEventListener("input", () => {
+      state[inp.key] = Number(range.value);
+      out.textContent = inp.fmt(state[inp.key]);
+      for (const b of document.querySelectorAll("[data-preset]")) b.setAttribute("aria-pressed", "false");
+      update();
+    });
+    box.appendChild(h("div", {}, [h("label", { for: id, text: inp.label }), h("div", { class: "row" }, [range, out])]));
+  }
+}
+function renderOuts() {
+  const m = model(state);
+  const box = $("#outs");
+  box.textContent = "";
+  const rows = [
+    ["Recurring revenue, year 5", money(m.arr), `labs ${money(m.labRev)} · brands ${money(m.brandRev)} · states ${money(m.stateRev)}`],
+    ["Value in year 5", money(m.value5), `at ${state.multiple.toFixed(1)}x`],
+    ["Value today", money(m.today), `discounted 5 years at ${Math.round(state.rate * 100)}%`],
+  ];
+  for (const [k, v, n] of rows) {
+    box.appendChild(h("div", { class: "tile" }, [h("div", { class: "k", text: k }), h("div", { class: "v", text: v }), h("div", { class: "n", text: n })]));
+  }
+}
+
+// ------------------------------------------------------------------ tornado
+
+function tornadoRows() {
+  const base = model(state)[state.measure];
+  return state.ranges
+    .map((r) => {
+      const lo = model({ ...state, [r.key]: r.low })[state.measure];
+      const hi = model({ ...state, [r.key]: r.high })[state.measure];
+      return { ...r, lo, hi, base, swing: Math.abs(hi - lo) };
+    })
+    .filter((r) => r.swing > 0.5)
+    .sort((a, b) => b.swing - a.swing);
+}
+
+function renderTornado() {
+  const rows = tornadoRows();
+  const base = model(state)[state.measure];
+  const container = $("#tornadoChart");
+  const narrow = container.clientWidth < 620;
+  const labelW = narrow ? 128 : 230;
+  const rowH = 40;
+  const top = 34;
+  const height = top + rows.length * rowH + 34;
+  const { svg, w } = svgFor(container, height);
+  const vals = rows.flatMap((r) => [r.lo, r.hi]).concat(base);
+  let lo = Math.min(...vals);
+  let hi = Math.max(...vals);
+  const pad = (hi - lo) * 0.16 || base * 0.1 || 1;
+  lo = Math.max(0, lo - pad);
+  hi += pad;
+  const x0 = labelW + 8;
+  const x1 = w - 12;
+  const x = (v) => x0 + ((v - lo) / (hi - lo)) * (x1 - x0);
+
+  // Grid and axis.
+  for (const t of niceTicks(lo, hi, narrow ? 3 : 6)) {
+    s("line", { x1: x(t), x2: x(t), y1: top - 6, y2: height - 26, stroke: "var(--grid)", "stroke-width": 1 }, svg);
+    text(svg, x(t), height - 10, money(t), { "text-anchor": "middle", class: "muted" });
+  }
+  // The base line.
+  s("line", { x1: x(base), x2: x(base), y1: top - 12, y2: height - 26, stroke: "var(--axis)", "stroke-width": 2 }, svg);
+  text(svg, x(base), top - 18, `Base: ${money(base)}`, { "text-anchor": "middle", class: "strong" });
+
+  rows.forEach((r, i) => {
+    const y = top + i * rowH;
+    const g = s("g", { class: "row" }, svg);
+    const name = text(g, 0, y + 16, r.label, { class: "ink" });
+    if (narrow) name.setAttribute("style", "font-size: 11px");
+    text(g, 0, y + 31, `${fmtRange(r, r.low)} to ${fmtRange(r, r.high)}`, { class: "muted", style: "font-size: 11px" });
+    const barH = 18;
+    const by = y + 8;
+    // Draw the bar farther from the base first, so a nearer one on the same side stays visible.
+    const parts = [
+      { v: r.lo, color: "var(--down)", end: "low", input: r.low },
+      { v: r.hi, color: "var(--up)", end: "high", input: r.high },
+    ].sort((a, b) => Math.abs(b.v - base) - Math.abs(a.v - base));
+    for (const p of parts) {
+      s("path", { d: hbar(x(base), x(p.v), by, barH), fill: p.color, class: "mark" }, g);
+    }
+    // Value labels outside each end.
+    const leftV = Math.min(r.lo, r.hi);
+    const rightV = Math.max(r.lo, r.hi);
+    if (leftV < base) text(g, x(leftV) - 6, by + 13, money(leftV), { "text-anchor": "end", class: "ink" });
+    if (rightV > base) text(g, x(rightV) + 6, by + 13, money(rightV), { "text-anchor": "start", class: "ink" });
+    const hit = s("rect", { x: 0, y: y + 2, width: w, height: rowH - 4, class: "hit" }, g);
+    hover(g, (e) =>
+      showTip(e, r.label, [
+        ["var(--down)", money(r.lo), `at ${fmtRange(r, r.low)} (${signed(r.lo - base)})`],
+        ["var(--up)", money(r.hi), `at ${fmtRange(r, r.high)} (${signed(r.hi - base)})`],
+        [null, `Swing ${money(r.swing)}`, `in ${measureName[state.measure]}`],
+      ]),
+    );
+    g.setAttribute("aria-label", `${r.label}: ${money(r.lo)} at ${fmtRange(r, r.low)}, ${money(r.hi)} at ${fmtRange(r, r.high)}`);
+    void hit;
+  });
+  renderRangesTable(rows, base);
+}
+function signed(v) {
+  return `${v >= 0 ? "+" : "-"}${money(Math.abs(v))}`;
+}
+function renderRangesTable(rows, base) {
+  const box = $("#rangesTable");
+  box.textContent = "";
+  const t = h("table");
+  const head = h("tr");
+  for (const [c, num] of [["Assumption", false], ["Now", true], ["Low case", true], ["High case", true], ["At the low case", true], ["At the high case", true], ["Swing", true]]) {
+    head.appendChild(h("th", { class: num ? "num" : "", text: c }));
+  }
+  t.appendChild(h("thead", {}, [head]));
+  const tb = h("tbody");
+  const byKey = Object.fromEntries(rows.map((r) => [r.key, r]));
+  for (const r of state.ranges) {
+    const row = h("tr");
+    row.appendChild(h("td", { text: r.label }));
+    row.appendChild(h("td", { class: "num", text: fmtRange(r, state[r.key]) }));
+    for (const end of ["low", "high"]) {
+      const td = h("td", { class: "num" });
+      const scale = r.unit === "%" ? 100 : 1;
+      const inp = h("input", { type: "number", value: +(r[end] * scale).toFixed(2), step: r.unit === "$" ? 500 : r.unit === "x" ? 0.1 : 1, "aria-label": `${r.label}, ${end} end` });
+      inp.addEventListener("change", () => {
+        const v = Number(inp.value);
+        if (Number.isFinite(v)) {
+          r[end] = v / scale;
+          update();
+        }
+      });
+      td.appendChild(inp);
+      row.appendChild(td);
+    }
+    const c = byKey[r.key];
+    row.appendChild(h("td", { class: "num", text: c ? money(c.lo) : "no effect" }));
+    row.appendChild(h("td", { class: "num", text: c ? money(c.hi) : "no effect" }));
+    row.appendChild(h("td", { class: "num", text: c ? money(c.swing) : "0" }));
+    tb.appendChild(row);
+  }
+  t.appendChild(tb);
+  box.appendChild(t);
+  box.appendChild(h("p", { class: "note", text: `Base ${measureName[state.measure]}: ${money(base)}. The discount rate changes only the value today; its low case is the higher rate, entered in percent.` }));
+}
+
+// ------------------------------------------------------------------ cases (lines)
+
+function renderCases() {
+  const container = $("#casesChart");
+  const height = 280;
+  const { svg, w } = svgFor(container, height);
+  const left = 52;
+  const right = w - 70;
+  const top = 14;
+  const bottom = height - 30;
+  const all = CASES.series.flatMap((x) => x.values);
+  const isLog = state.scale === "log";
+  const yMax = Math.max(...all) * 1.08;
+  const yMin = isLog ? 5000 : 0;
+  const y = isLog
+    ? (v) => bottom - ((Math.log10(v) - Math.log10(yMin)) / (Math.log10(yMax) - Math.log10(yMin))) * (bottom - top)
+    : (v) => bottom - (v / yMax) * (bottom - top);
+  const x = (i) => left + (i / (CASES.years.length - 1)) * (right - left);
+  const ticks = isLog ? logTicks(yMin, yMax) : niceTicks(0, yMax, 5);
+  for (const t of ticks) {
+    s("line", { x1: left, x2: right, y1: y(t), y2: y(t), stroke: "var(--grid)", "stroke-width": 1 }, svg);
+    text(svg, left - 8, y(t) + 4, money(t), { "text-anchor": "end", class: "muted" });
+  }
+  s("line", { x1: left, x2: right, y1: bottom, y2: bottom, stroke: "var(--axis)", "stroke-width": 1 }, svg);
+  CASES.years.forEach((yr, i) => text(svg, x(i), height - 10, `Year ${yr}`, { "text-anchor": "middle", class: "muted" }));
+  for (const ser of CASES.series) {
+    const d = ser.values.map((v, i) => `${i ? "L" : "M"}${x(i)},${y(v)}`).join("");
+    s("path", { d, fill: "none", stroke: ser.color, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }, svg);
+    const last = ser.values.length - 1;
+    s("circle", { cx: x(last), cy: y(ser.values[last]), r: 4, fill: ser.color, stroke: "var(--surface)", "stroke-width": 2 }, svg);
+  }
+  // End labels, nudged apart only if they would collide.
+  const ends = CASES.series
+    .map((ser) => ({ ser, yy: y(ser.values[ser.values.length - 1]) }))
+    .sort((a, b) => a.yy - b.yy);
+  for (let i = 1; i < ends.length; i++) if (ends[i].yy - ends[i - 1].yy < 14) ends[i].yy = ends[i - 1].yy + 14;
+  for (const e of ends) text(svg, right + 8, e.yy + 4, `${e.ser.name} ${money(e.ser.values[e.ser.values.length - 1])}`, { class: "ink" });
+  // Crosshair.
+  const cross = s("line", { x1: 0, x2: 0, y1: top, y2: bottom, stroke: "var(--axis)", "stroke-width": 1, visibility: "hidden" }, svg);
+  const overlay = s("rect", { x: left - 20, y: top, width: right - left + 40, height: bottom - top, class: "hit" }, svg);
+  const pick = (evt) => {
+    const pt = svg.getBoundingClientRect();
+    const scaleX = w / pt.width;
+    const px = (evt.clientX - pt.left) * scaleX;
+    const i = Math.max(0, Math.min(CASES.years.length - 1, Math.round(((px - left) / (right - left)) * (CASES.years.length - 1))));
+    cross.setAttribute("x1", x(i));
+    cross.setAttribute("x2", x(i));
+    cross.setAttribute("visibility", "visible");
+    showTip(evt, `End of year ${CASES.years[i]}`, CASES.series.map((ser) => [ser.color, money(ser.values[i]), ser.name]));
+  };
+  overlay.addEventListener("pointermove", pick);
+  overlay.addEventListener("pointerenter", pick);
+  overlay.addEventListener("pointerleave", () => {
+    cross.setAttribute("visibility", "hidden");
+    hideTip();
+  });
+  table($("#casesTable"), ["Year", ...CASES.series.map((x) => x.name)], CASES.years.map((yr, i) => [`${yr}`, ...CASES.series.map((ser) => money(ser.values[i]))]), [1, 2, 3]);
+}
+
+// ------------------------------------------------------------------ base case run rate vs spend
+
+function renderPnl() {
+  const container = $("#pnlChart");
+  const height = 260;
+  const { svg, w } = svgFor(container, height);
+  const left = 52;
+  const right = w - 8;
+  const top = 18;
+  const bottom = height - 30;
+  const yMax = Math.max(...PNL.flatMap((p) => [p.arr, p.spend])) * 1.12;
+  const y = (v) => bottom - (v / yMax) * (bottom - top);
+  for (const t of niceTicks(0, yMax, 4)) {
+    s("line", { x1: left, x2: right, y1: y(t), y2: y(t), stroke: "var(--grid)", "stroke-width": 1 }, svg);
+    text(svg, left - 8, y(t) + 4, money(t), { "text-anchor": "end", class: "muted" });
+  }
+  s("line", { x1: left, x2: right, y1: bottom, y2: bottom, stroke: "var(--axis)", "stroke-width": 1 }, svg);
+  const band = (right - left) / PNL.length;
+  const bw = Math.min(24, band / 3.2);
+  PNL.forEach((p, i) => {
+    const cx = left + band * (i + 0.5);
+    const g = s("g", { class: "row" }, svg);
+    s("path", { d: vbar(cx - bw - 1, bw, y(p.arr), bottom), fill: "var(--s1)", class: "mark" }, g);
+    s("path", { d: vbar(cx + 1, bw, y(p.spend), bottom), fill: "var(--s2)", class: "mark" }, g);
+    text(svg, cx, height - 10, `Year ${p.year}`, { "text-anchor": "middle", class: "muted" });
+    if (i === PNL.length - 1) {
+      text(svg, cx - bw / 2 - 1, y(p.arr) - 6, money(p.arr), { "text-anchor": "middle", class: "ink" });
+    }
+    s("rect", { x: cx - band / 2, y: top, width: band, height: bottom - top, class: "hit" }, g);
+    const diff = p.arr - p.spend;
+    hover(g, (e) =>
+      showTip(e, `Year ${p.year}: ${p.detail}`, [
+        ["var(--s1)", money(p.arr), "run rate at year end"],
+        ["var(--s2)", money(p.spend), "spend in the year"],
+        [null, signed(diff), "run rate less spend"],
+      ]),
+    );
+  });
+  table($("#pnlTable"), ["Year", "Run rate", "Spend", "Run rate less spend", "What"], PNL.map((p) => [`${p.year}`, money(p.arr), money(p.spend), signed(p.arr - p.spend), p.detail]), [1, 2, 3]);
+}
+
+// ------------------------------------------------------------------ revenue mix (segmented bar)
+
+function segmented(container, parts, total, opts = {}) {
+  const height = opts.height ?? 74;
+  const { svg, w } = svgFor(container, height);
+  const left = 0;
+  const right = w;
+  const barY = 8;
+  const barH = 32;
+  let cur = left;
+  const sum = parts.reduce((a, p) => a + p.v, 0) || 1;
+  parts.forEach((p, i) => {
+    const pw = ((right - left) * p.v) / sum;
+    const gap = i < parts.length - 1 ? 2 : 0;
+    const g = s("g", { class: "row" }, svg);
+    if (pw - gap > 0.5) {
+      const r = 4;
+      const first = i === 0;
+      const last = i === parts.length - 1;
+      const x0 = cur;
+      const x1 = cur + pw - gap;
+      const d = first && last
+        ? `M${x0 + r},${barY}H${x1 - r}Q${x1},${barY} ${x1},${barY + r}V${barY + barH - r}Q${x1},${barY + barH} ${x1 - r},${barY + barH}H${x0 + r}Q${x0},${barY + barH} ${x0},${barY + barH - r}V${barY + r}Q${x0},${barY} ${x0 + r},${barY}Z`
+        : first
+          ? `M${x1},${barY}H${x0 + r}Q${x0},${barY} ${x0},${barY + r}V${barY + barH - r}Q${x0},${barY + barH} ${x0 + r},${barY + barH}H${x1}Z`
+          : last
+            ? `M${x0},${barY}H${x1 - r}Q${x1},${barY} ${x1},${barY + r}V${barY + barH - r}Q${x1},${barY + barH} ${x1 - r},${barY + barH}H${x0}Z`
+            : `M${x0},${barY}H${x1}V${barY + barH}H${x0}Z`;
+      s("path", { d, fill: p.color, class: "mark" }, g);
+      const label = `${money(p.v)}`;
+      if (pw - gap > label.length * 7.5 + 16) {
+        text(g, x0 + 8, barY + 21, label, { style: `fill: ${p.ink ?? "#ffffff"}; font-weight: 600` });
+      }
+      s("rect", { x: x0, y: barY - 4, width: Math.max(pw, 6), height: barH + 8, class: "hit" }, g);
+      hover(g, (e) => showTip(e, p.name, [[p.color, money(p.v), `${Math.round((p.v / sum) * 100)}% of ${money(total)}`]]));
+    }
+    cur += pw;
+  });
+  // Labels under the bar: each segment's name and share, left to right.
+  let lx = 0;
+  parts.forEach((p) => {
+    const pw = ((right - left) * p.v) / sum;
+    if (pw > 90) text(svg, lx, barY + barH + 18, `${p.name} ${Math.round((p.v / sum) * 100)}%`, { class: "muted" });
+    lx += pw;
+  });
+  return svg;
+}
+function renderMix() {
+  const m = model(state);
+  segmented($("#mixChart"), [
+    { name: "Labs", v: m.labRev, color: "var(--s1)" },
+    { name: "Brands", v: m.brandRev, color: "var(--s2)" },
+    { name: "States", v: m.stateRev, color: "var(--s3)" },
+  ], m.arr);
+}
+
+// ------------------------------------------------------------------ probability-weighted value
+
+function renderEv() {
+  const cons = (0.59e6 + 1.18e6) / 2;
+  const base = model(PRESETS.base).value5;
+  const strong = (22.4e6 + 33.6e6) / 2;
+  const parts = [
+    { name: "Conservative", v: 0.5 * cons, color: "var(--s3)" },
+    { name: "Base", v: 0.35 * base, color: "var(--s1)" },
+    { name: "Strong", v: 0.15 * strong, color: "var(--s2)" },
+  ];
+  const ev = parts.reduce((a, p) => a + p.v, 0);
+  segmented($("#evChart"), parts, ev);
+  $("#evNote").textContent = `Expected value in year five ${money(ev)}: 0.50 × ${money(cons)} + 0.35 × ${money(base)} + 0.15 × ${money(strong)}. Discounted five years at 50%, about ${money(ev / 1.5 ** 5)} today. That is the value of the plan, not of the code.`;
+}
+
+// ------------------------------------------------------------------ value by stage (log range chart)
+
+function logRangeChart(container, rows, opts) {
+  const narrow = container.clientWidth < 620;
+  const labelW = narrow ? 150 : 250;
+  const rowH = 34;
+  const top = opts.band ? 26 : 8;
+  const height = top + rows.length * rowH + 30;
+  const { svg, w } = svgFor(container, height);
+  const lo = opts.min;
+  const hi = opts.max;
+  const x0 = labelW + 8;
+  const x1 = w - (narrow ? 64 : 120);
+  const x = (v) => x0 + ((Math.log10(v) - Math.log10(lo)) / (Math.log10(hi) - Math.log10(lo))) * (x1 - x0);
+  if (opts.band) {
+    s("rect", { x: x(opts.band[0]), y: top - 4, width: x(opts.band[1]) - x(opts.band[0]), height: rows.length * rowH + 4, fill: "var(--accent-wash)" }, svg);
+    text(svg, (x(opts.band[0]) + x(opts.band[1])) / 2, top - 10, opts.bandLabel, { "text-anchor": "middle", class: "strong", style: "font-size: 11px" });
+  }
+  for (const t of opts.ticks ?? logTicks(lo, hi)) {
+    s("line", { x1: x(t), x2: x(t), y1: top - 4, y2: height - 30, stroke: "var(--grid)", "stroke-width": 1 }, svg);
+    text(svg, x(t), height - 8, opts.fmtTick(t), { "text-anchor": "middle", class: "muted" });
+  }
+  rows.forEach((r, i) => {
+    const y = top + i * rowH + rowH / 2;
+    const g = s("g", { class: "row" }, svg);
+    const label = text(g, 0, y + 4, r.name, { class: "ink" });
+    if (narrow) label.setAttribute("style", "font-size: 11px");
+    const color = r.color ?? "var(--s1)";
+    if (r.strategic) {
+      s("path", { d: hbar(x(r.high), x(r.strategic), y - 5, 10), fill: color, opacity: 0.35, class: "mark" }, g);
+    }
+    if (r.lo !== undefined && r.hi !== undefined) {
+      s("line", { x1: x(r.lo), x2: x(r.hi), y1: y, y2: y, stroke: color, "stroke-width": 2, "stroke-linecap": "round" }, g);
+    }
+    if (r.low !== undefined && r.high !== undefined && r.high > r.low) {
+      s("rect", { x: x(r.low), y: y - 5, width: Math.max(2, x(r.high) - x(r.low)), height: 10, rx: 5, fill: color, class: "mark" }, g);
+    }
+    const mid = r.mid ?? (r.low !== undefined ? Math.sqrt(r.low * r.high) : r.x);
+    s("circle", { cx: x(mid), cy: y, r: 5, fill: color, stroke: "var(--surface)", "stroke-width": 2, class: "mark" }, g);
+    const endX = x(r.strategic ?? r.hi ?? r.high ?? r.x);
+    text(g, endX + 8, y + 4, opts.fmtRow(r), { class: "ink" });
+    s("rect", { x: 0, y: y - rowH / 2 + 2, width: w, height: rowH - 4, class: "hit" }, g);
+    hover(g, (e) => showTip(e, r.name, opts.tipRows(r)));
+  });
+}
+function renderValue() {
+  logRangeChart($("#valueChart"), STAGES, {
+    min: 30000,
+    max: 60000000,
+    ticks: [1e5, 1e6, 1e7],
+    fmtTick: money,
+    fmtRow: (r) => (r.strategic ? `${money(r.low)} to ${money(r.high)}, to ${money(r.strategic)}` : `${money(r.low)} to ${money(r.high)}`),
+    tipRows: (r) => {
+      const rows = [["var(--s1)", `${money(r.low)} to ${money(r.high)}`, "range"]];
+      if (r.strategic) rows.push(["var(--s1)", money(r.strategic), "with a strategic premium"]);
+      return rows;
+    },
+  });
+  table($("#valueTable"), ["Stage", "Low", "High", "Strategic"], STAGES.map((r) => [r.name, money(r.low), money(r.high), r.strategic ? money(r.strategic) : ""]), [1, 2, 3]);
+}
+
+// ------------------------------------------------------------------ comparable multiples
+
+function renderComps() {
+  const rows = COMPS.map((c) => ({
+    ...c,
+    color: c.kind === "deal" ? "var(--s1)" : "var(--s2)",
+    mid: c.x,
+    lo: c.lo,
+    hi: c.hi,
+  }));
+  logRangeChart($("#compsChart"), rows, {
+    min: 0.05,
+    max: 25,
+    ticks: [0.1, 0.3, 1, 3, 10],
+    band: [3, 5],
+    bandLabel: "Applied: 3x to 5x",
+    fmtTick: (t) => `${t}x`,
+    fmtRow: (r) => `${r.x}x`,
+    tipRows: (r) => [[r.color, `${r.x}x revenue`, r.kind === "deal" ? "transaction" : "benchmark"], [null, r.src, ""]],
+  });
+  table($("#compsTable"), ["Comparable", "Multiple of revenue", "Detail"], COMPS.map((c) => [c.name, `${c.x}x`, c.src]), [1]);
+}
+
+// ------------------------------------------------------------------ market charts
+
+function renderLabs() {
+  const container = $("#labsChart");
+  const rowH = 22;
+  const top = 4;
+  const height = top + LABS.length * rowH + 8;
+  const { svg, w } = svgFor(container, height);
+  const labelW = 104;
+  const x0 = labelW;
+  const x1 = w - 36;
+  const max = Math.max(...LABS.map((l) => l[1]));
+  const x = (v) => x0 + (v / max) * (x1 - x0);
+  LABS.forEach(([name, n], i) => {
+    const y = top + i * rowH;
+    const g = s("g", { class: "row" }, svg);
+    text(g, 0, y + 14, name, { class: "ink" });
+    s("path", { d: hbar(x0, x(n), y + 4, 14), fill: "var(--s1)", class: "mark" }, g);
+    text(g, x(n) + 6, y + 15, `${n}`, { class: "ink" });
+    s("rect", { x: 0, y, width: w, height: rowH, class: "hit" }, g);
+    hover(g, (e) => showTip(e, name, [["var(--s1)", `${n}`, "licensed lab sites"]]));
+  });
+  table($("#labsTable"), ["State", "Lab sites"], LABS.map(([n, c]) => [n, `${c}`]), [1]);
+}
+function renderTam() {
+  const container = $("#tamChart");
+  const rowH = 40;
+  const top = 6;
+  const height = top + TAM.length * rowH + 26;
+  const { svg, w } = svgFor(container, height);
+  const labelW = 150;
+  const x0 = labelW;
+  const x1 = w - 90;
+  const max = 52e6;
+  const x = (v) => x0 + (v / max) * (x1 - x0);
+  for (const t of [0, 10e6, 20e6, 30e6, 40e6, 50e6]) {
+    s("line", { x1: x(t), x2: x(t), y1: top, y2: height - 22, stroke: "var(--grid)", "stroke-width": 1 }, svg);
+    text(svg, x(t), height - 6, money(t), { "text-anchor": "middle", class: "muted" });
+  }
+  TAM.forEach((r, i) => {
+    const y = top + i * rowH + 10;
+    const g = s("g", { class: "row" }, svg);
+    text(g, 0, y + 12, r.name, { class: "ink" });
+    s("path", { d: hbar(x0, x(r.low), y, 16), fill: "var(--s1)", class: "mark" }, g);
+    if (r.high > r.low) s("path", { d: hbar(x(r.low), x(r.high), y, 16), fill: "var(--s1)", opacity: 0.35, class: "mark" }, g);
+    const label = r.high > r.low ? `${money(r.low)} to ${money(r.high)}` : money(r.low);
+    text(g, x(r.high) + 6, y + 12, label, { class: "ink" });
+    s("rect", { x: 0, y: y - 6, width: w, height: rowH - 8, class: "hit" }, g);
+    hover(g, (e) => showTip(e, r.name, [["var(--s1)", label, "a year"]]));
+  });
+}
+
+// ------------------------------------------------------------------ tables
+
+function renderStatic() {
+  const bt = $("#buyersTable");
+  bt.textContent = "";
+  bt.appendChild(h("thead", {}, [h("tr", {}, [h("th", { text: "Tier" }), h("th", { text: "Who" }), h("th", { text: "Why" })])]));
+  const bb = h("tbody");
+  for (const [tier, who, why] of BUYERS) bb.appendChild(h("tr", {}, [h("td", {}, [h("span", { class: "tag", text: tier })]), h("td", { text: who }), h("td", { text: why })]));
+  bt.appendChild(bb);
+  const rt = $("#risksTable");
+  rt.textContent = "";
+  rt.appendChild(h("thead", {}, [h("tr", {}, [h("th", { text: "Factor" }), h("th", { text: "Effect" }), h("th", { text: "What to do" })])]));
+  const rb = h("tbody");
+  for (const [f, eff, act] of RISKS) {
+    rb.appendChild(h("tr", {}, [h("td", { text: f }), h("td", { class: eff === "Raises" ? "up" : "down", text: eff === "Raises" ? "▲ Raises" : "▼ Cuts" }), h("td", { text: act })]));
+  }
+  rt.appendChild(rb);
+  const src = $("#sources");
+  src.textContent = "";
+  for (const [k, v] of SOURCES) src.appendChild(h("li", {}, [h("b", { text: `${k}: ` }), v]));
+}
+
+// ------------------------------------------------------------------ wiring
+
+function update() {
+  renderOuts();
+  renderTornado();
+  renderMix();
+}
+function renderAll() {
+  renderTiles();
+  renderInputs();
+  update();
+  renderCases();
+  renderPnl();
+  renderEv();
+  renderValue();
+  renderComps();
+  renderLabs();
+  renderTam();
+  renderStatic();
+}
+
+for (const b of document.querySelectorAll("[data-preset]")) {
+  b.addEventListener("click", () => {
+    Object.assign(state, PRESETS[b.dataset.preset]);
+    for (const o of document.querySelectorAll("[data-preset]")) o.setAttribute("aria-pressed", String(o === b));
+    renderInputs();
+    update();
+  });
+}
+for (const b of document.querySelectorAll("[data-measure]")) {
+  b.addEventListener("click", () => {
+    state.measure = b.dataset.measure;
+    for (const o of document.querySelectorAll("[data-measure]")) o.setAttribute("aria-pressed", String(o === b));
+    renderTornado();
+  });
+}
+for (const b of document.querySelectorAll("[data-scale]")) {
+  b.addEventListener("click", () => {
+    state.scale = b.dataset.scale;
+    for (const o of document.querySelectorAll("[data-scale]")) o.setAttribute("aria-pressed", String(o === b));
+    renderCases();
+  });
+}
+$("#themeBtn").addEventListener("click", () => {
+  const root = document.documentElement;
+  const dark = root.dataset.theme
+    ? root.dataset.theme === "dark"
+    : window.matchMedia("(prefers-color-scheme: dark)").matches;
+  root.dataset.theme = dark ? "light" : "dark";
+});
+
+let lastWidth = 0;
+new ResizeObserver(() => {
+  const wdt = document.querySelector("main").clientWidth;
+  if (Math.abs(wdt - lastWidth) > 4) {
+    lastWidth = wdt;
+    update();
+    renderCases();
+    renderPnl();
+    renderEv();
+    renderValue();
+    renderComps();
+    renderLabs();
+    renderTam();
+  }
+}).observe(document.querySelector("main"));
+
+renderAll();
+</script>
+</body>
+</html>
