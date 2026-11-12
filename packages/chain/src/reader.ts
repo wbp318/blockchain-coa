@@ -8,11 +8,12 @@ import type {
   ChainAccess,
   Hash,
   IssuerInfo,
+  Log,
   RecordView,
   RegistrySnapshot,
   SignerState,
 } from "@vcoa/core";
-import type { Hex, PublicClient } from "viem";
+import { type Hex, numberToHex, type PublicClient, pad } from "viem";
 import { coaRegistryAbi } from "./abi.ts";
 
 export class ChainReadError extends Error {
@@ -28,6 +29,8 @@ export interface ReaderOptions {
   laggingTimeoutMs?: number;
   /** Batch history pages. Default 500. */
   pageSize?: number;
+  /** Most blocks in one eth_getLogs call; providers cap the range. Default 2000. */
+  logRange?: number;
 }
 
 const ZERO32 = `0x${"0".repeat(64)}`;
@@ -59,6 +62,7 @@ export class MultiEndpointReader implements ChainAccess {
       allowSingleEndpoint: false,
       laggingTimeoutMs: 5000,
       pageSize: 500,
+      logRange: 2000,
       ...options,
     };
     for (const [chainId, clients] of Object.entries(options.endpoints)) {
@@ -84,7 +88,7 @@ export class MultiEndpointReader implements ChainAccess {
       );
     }
     const address = registry as Hex;
-    const { laggingTimeoutMs, pageSize } = this.opts;
+    const { laggingTimeoutMs, pageSize, logRange } = this.opts;
 
     /** One call on every endpoint at the pinned block; all answers must agree. */
     const agree = async <T>(what: string, call: (c: PublicClient) => Promise<T>): Promise<T> => {
@@ -239,6 +243,48 @@ export class MultiEndpointReader implements ChainAccess {
           }
         }
         return min;
+      },
+
+      // Every endpoint must return the same logs and block times (8.5: a seal's leaves).
+      async logs(issuerId, fromBlock, toBlock): Promise<Log[]> {
+        if (BigInt(toBlock) > blockNumber) {
+          throw new ChainReadError(`block ${toBlock} is past the pinned block ${blockNumber}`);
+        }
+        const out: Log[] = [];
+        for (let a = fromBlock; a <= toBlock; a += logRange) {
+          const b = Math.min(toBlock, a + logRange - 1);
+          const part = await agree(`logs ${a}-${b}`, async (c) => {
+            const raw = (await c.request({
+              method: "eth_getLogs",
+              params: [
+                {
+                  address,
+                  fromBlock: numberToHex(a),
+                  toBlock: numberToHex(b),
+                  topics: [null, pad(numberToHex(BigInt(issuerId)))],
+                },
+              ],
+            } as never)) as { data: Hex; topics: Hex[]; blockNumber: Hex; logIndex: Hex }[];
+            const times = new Map<string, number>();
+            const logs: Log[] = [];
+            for (const l of raw) {
+              if (!times.has(l.blockNumber)) {
+                const block = await c.getBlock({ blockNumber: BigInt(l.blockNumber) });
+                times.set(l.blockNumber, Number(block.timestamp));
+              }
+              logs.push({
+                blockNumber: Number(BigInt(l.blockNumber)),
+                blockTimestamp: times.get(l.blockNumber) as number,
+                logIndex: Number(BigInt(l.logIndex)),
+                topics: l.topics.map(strip),
+                data: strip(l.data),
+              });
+            }
+            return logs;
+          });
+          out.push(...part);
+        }
+        return out.sort((x, y) => x.blockNumber - y.blockNumber || x.logIndex - y.logIndex);
       },
     };
     return snap;

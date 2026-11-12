@@ -134,6 +134,9 @@ function WhoWhen({ bundle, result }: { bundle: CoaBundle; result: VerificationRe
   const pendingFinal = result.extended.some(
     (c) => c.id === "chain.finality" && c.outcome === "warn",
   );
+  // Sealed into Ethereum (spec 8.5): only when a seal proof checked out.
+  const seal = result.extended.find((c) => c.id === "seal.inclusion" && c.outcome === "pass");
+  const sealedAt = (seal?.values as { sealedAt?: number } | undefined)?.sealedAt;
   return (
     <section>
       <h2>{t.who.title}</h2>
@@ -188,6 +191,14 @@ function WhoWhen({ bundle, result }: { bundle: CoaBundle; result: VerificationRe
             <dd>
               {fromUnix(result.status.recordedAt)}
               {pendingFinal && <span className="note"> {t.who.finalPending}</span>}
+            </dd>
+          </>
+        )}
+        {sealedAt !== undefined && (
+          <>
+            <dt>{t.who.sealed}</dt>
+            <dd>
+              {fromUnix(sealedAt)} <span className="note">{t.who.sealedNote}</span>
             </dd>
           </>
         )}

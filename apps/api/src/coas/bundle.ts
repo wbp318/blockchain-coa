@@ -15,6 +15,7 @@ import { batchProofs } from "../batches.ts";
 import { Problem } from "../http.ts";
 import { publishedIssuerMetadata } from "../issuer.ts";
 import { orgContext } from "../org.ts";
+import { sealProofs } from "../seals.ts";
 
 export async function coaBundle(
   tx: Tx,
@@ -33,6 +34,9 @@ export async function coaBundle(
     .where(and(eq(chainRecords.orgId, orgId), eq(chainRecords.recordHash, row.recordHash)));
   const proofs =
     row.batchRef === null ? [] : await batchProofs(tx, secrets, orgId, org.issuer, row.batchRef);
+  const sealed = onChain
+    ? await sealProofs(tx, org.sealer, row.recordHash, onChain.blockNumber)
+    : [];
   const bundle = {
     type: "coa-bundle",
     v: 1,
@@ -50,6 +54,7 @@ export async function coaBundle(
         }
       : {}),
     ...(proofs.length > 0 ? { batch: { proofs } } : {}),
+    ...(sealed.length > 0 ? { seals: sealed } : {}),
     ...(row.revocation === null ? {} : { revocation: row.revocation }),
     issuerMetadata,
   };

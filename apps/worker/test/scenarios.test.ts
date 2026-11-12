@@ -3,7 +3,7 @@
 // chain unreachable then restored, a duplicate submission, one bad operation in a batch, and the
 // worker killed mid-batch and restarted. Each COA ends with the verdict a reader would get. And
 // the batch reference's threats (plan P7.4): T6, a lab hiding a retest, and T15, what the chain
-// gives away.
+// gives away. And the Ethereum seal (plan P8.6), on a second local chain.
 import { coaRegistryAbi, LocalKeySigner, type Signer, signerAccount } from "@vcoa/chain";
 import { runCli } from "@vcoa/cli";
 import {
@@ -13,7 +13,8 @@ import {
   type Tracking,
   ZERO_HASH,
 } from "@vcoa/core";
-import { alerts, chainOps, enqueueChainOp } from "@vcoa/db";
+import { alerts, chainOps, enqueueChainOp, sealLeaves, setSealer } from "@vcoa/db";
+import { eq, sql } from "drizzle-orm";
 import { createWalletClient, type Hex, http } from "viem";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import {
@@ -31,19 +32,29 @@ import {
 import { AnchorWorker, type ChainPort, queueReattestation } from "../src/index.ts";
 import { type LocalChain, startChain } from "./chain.ts";
 
+const SEAL_CHAIN_ID = 31338;
 let chain: LocalChain;
+let sealChain: LocalChain;
 beforeAll(async () => {
-  chain = await startChain();
-}, 120_000);
-afterAll(() => chain?.stop());
+  [chain, sealChain] = await Promise.all([startChain(), startChain({ chainId: SEAL_CHAIN_ID })]);
+  sealChain.port.finalized = undefined;
+}, 180_000);
+afterAll(() => {
+  chain?.stop();
+  sealChain?.stop();
+});
 
 let labs = 0;
 
-/** A lab on the local chain: issuer, published metadata, signer, API, and worker. */
-async function lab() {
+/**
+ * A lab on the local chain: issuer, published metadata, signer, API, and worker; with `seal`, its
+ * own issuer on the seal chain too, the same signer authorized there (spec 8.5, 10.2).
+ */
+async function lab(opts: { seal?: boolean } = {}) {
   const n = ++labs;
   let signer: Signer = LocalKeySigner.random();
   const { issuerId, admin, adminSigner } = await chain.issuer(signer as LocalKeySigner);
+  const sealIssuerId = opts.seal ? (await sealChain.issuer(signer)).issuerId : undefined;
   const host = `verify.lab${n}.example`;
   const env: Env = await makeEnv({
     org: {
@@ -55,6 +66,17 @@ async function lab() {
       verifyBaseUrl: `https://${host}`,
     },
   });
+  if (sealIssuerId !== undefined) {
+    const registered = (
+      await chain.port.events(chain.registry, issuerId, 0n, await chain.port.latestBlock())
+    ).find((e) => e.name === "IssuerRegistered");
+    await setSealer(env.db, env.orgId, {
+      chainId: SEAL_CHAIN_ID,
+      registry: sealChain.registry,
+      issuerId: sealIssuerId,
+      fromBlock: Number(registered?.blockNumber),
+    });
+  }
   // Spec 6.5: the admin prepares the document in the console and sends the call from their wallet.
   const adminUser = await signedIn(env, `admin@lab${n}.example`, ["admin"]);
   const prepared = await adminUser.req("PUT", "/api/v1/settings/issuer-metadata", {
@@ -63,6 +85,17 @@ async function lab() {
     accreditations: [],
     registries: [
       { chainId: chain.chainId, address: chain.registry, issuerId, role: "records", fromBlock: 0 },
+      ...(sealIssuerId === undefined
+        ? []
+        : [
+            {
+              chainId: SEAL_CHAIN_ID,
+              address: sealChain.registry,
+              issuerId: sealIssuerId,
+              role: "seal",
+              fromBlock: 0,
+            },
+          ]),
     ],
     contact: { email: `qa@lab${n}.example` },
   });
@@ -97,7 +130,10 @@ async function lab() {
   const newWorker = () =>
     new AnchorWorker({
       db: env.db,
-      chains: new Map([[chain.chainId, port]]),
+      chains: new Map([
+        [chain.chainId, port],
+        [SEAL_CHAIN_ID, sealChain.port],
+      ]),
       signerFor: async () => signer,
       now: env.clock.now,
       log: (level, msg, data) => logs.push(`${level} ${msg} ${JSON.stringify(data ?? {})}`),
@@ -516,4 +552,69 @@ describe("threats T6 and T15: the batch reference (plan P7.4)", () => {
     // What it does show, as spec 10.3 says: that two records share an unnamed reference.
     expect(everything.includes(ref)).toBe(true);
   });
+});
+
+describe("the Ethereum seal (plan P8.6)", () => {
+  test("sealed daily into the seal chain, proven in the bundle, honest by coa-verify seal; an altered stored log is caught", async () => {
+    const l = await lab({ seal: true });
+    const { coaId } = await coaFlow(l.env, "approved");
+    await l.settle();
+    // Every block final, then the next day: the worker seals what the lab recorded.
+    chain.port.finalized = undefined;
+    try {
+      l.env.clock.advance(86_400);
+      await l.settle(); // the seal is made and queued for the seal chain
+      await l.settle(); // after the batch window: sent, mined, confirmed
+      const sealOpts = ["--seal-rpc", sealChain.rpc, "--seal-chain", String(SEAL_CHAIN_ID)];
+
+      // The COA's bundle carries a seal proof; the reader's check finds it on the seal chain.
+      const r = await l.verify(l.link(coaId), sealOpts);
+      expect(r.verdict).toBe("VALID");
+      const sealCheck = r.extended?.find((c) => c.id === "seal.inclusion") as {
+        outcome: string;
+        values?: { sealedAt?: number };
+      };
+      expect(sealCheck.outcome).toBe("pass");
+      expect(sealCheck.values?.sealedAt).toBeGreaterThan(0);
+
+      // Anyone can check that every seal is honest against the records chain.
+      const seal = async () => {
+        let out = "";
+        const code = await runCli(
+          ["seal", `https://${l.host}`, "--rpc", chain.rpc, "--single-rpc", ...sealOpts],
+          {
+            out: (text) => {
+              out += text;
+            },
+            err: () => {},
+            fetch: async (url) => {
+              const res = await l.env.app.request(url);
+              return { status: res.status, bytes: new Uint8Array(await res.arrayBuffer()) };
+            },
+            readFile: async () => new Uint8Array(),
+          },
+        );
+        return { code, out };
+      };
+      const honest = await seal();
+      expect(honest.out).toContain("all honest");
+      expect(honest.out).toContain("Chain of seals: complete");
+      expect(honest.code).toBe(0);
+
+      // The lab's stored copy of one log is altered: the published list no longer rebuilds the
+      // root, while the records chain still does.
+      await l.env.db.asSystem((tx) =>
+        tx
+          .update(sealLeaves)
+          .set({ log: sql`jsonb_set(${sealLeaves.log}, '{data}', '"00"')` })
+          .where(eq(sealLeaves.leafIndex, 0)),
+      );
+      const altered = await seal();
+      expect(altered.code).toBe(20);
+      expect(altered.out).toContain("the published leaf list: root does not match");
+      expect(altered.out).not.toContain("do not rebuild the seal's root");
+    } finally {
+      chain.port.finalized = 0n;
+    }
+  }, 180_000);
 });

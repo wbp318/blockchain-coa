@@ -91,6 +91,18 @@ export async function prepareIssuerDocument(
         role: "records",
         fromBlock: 0,
       },
+      // The lab's own sealer: verifiers accept its seals by default (8.5, step 5).
+      ...(org.sealer
+        ? [
+            {
+              chainId: org.sealer.chainId,
+              address: org.sealer.registry,
+              issuerId: org.sealer.issuerId,
+              role: "seal",
+              fromBlock: 0,
+            },
+          ]
+        : []),
     ],
     vrfKeys: keys.map((k) => ({
       id: k.keyId,

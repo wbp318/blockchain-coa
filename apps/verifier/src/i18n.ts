@@ -72,6 +72,9 @@ const en = {
     issued: "Issued",
     recorded: "Recorded on the blockchain",
     finalPending: "Recorded, waiting for final confirmation (usually under 20 minutes).",
+    sealed: "Sealed into Ethereum",
+    sealedNote:
+      "Everything this lab records is sealed into Ethereum's main blockchain each day, so this record can be proven even if the first blockchain is ever lost or changed.",
   },
   match: {
     title: "Match it to your product",
@@ -321,6 +324,9 @@ const es: Strings = {
     issued: "Emitido",
     recorded: "Registrado en la blockchain",
     finalPending: "Registrado, en espera de confirmación final (normalmente menos de 20 minutos).",
+    sealed: "Sellado en Ethereum",
+    sealedNote:
+      "Todo lo que este laboratorio registra se sella cada día en la blockchain principal de Ethereum, así que este registro se puede probar aunque la primera blockchain se pierda o cambie.",
   },
   match: {
     title: "Compárelo con su producto",

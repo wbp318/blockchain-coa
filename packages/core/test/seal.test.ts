@@ -180,6 +180,21 @@ describe("leaf lists and recomputing a seal", () => {
     expect(verifySealLeafList(seal, logs)).toEqual({ ok: true });
   });
 
+  test("a snapshot gives an issuer's logs in a block range, which rebuild the seal's root", async () => {
+    const w = new World();
+    const { seal, logs } = sealed(w);
+    const chain = new ReplayChain(
+      { [`${issuer.chainId}:${issuer.registry}`]: logs },
+      { finalizedTimestamp: w.finalized },
+    );
+    const snap = await chain.snapshot(issuer.chainId, issuer.registry);
+    const got = await snap.logs?.(issuer.issuerId, seal.fromBlock, seal.toBlock);
+    expect(got).toEqual(logs);
+    expect(sealRoot(got ?? [])).toBe(seal.root);
+    expect(await snap.logs?.(issuer.issuerId, seal.toBlock + 1, seal.toBlock + 100)).toEqual([]);
+    expect(await snap.logs?.(issuer.issuerId + 1, seal.fromBlock, seal.toBlock)).toEqual([]);
+  });
+
   test("altering any stored log breaks the rebuilt root", () => {
     const w = new World();
     const { seal, logs } = sealed(w);

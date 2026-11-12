@@ -71,6 +71,17 @@ describe("basics", () => {
     expect(await runCli(["bundle.json", ...PIN.slice(0, 6)], e.io)).toBe(USAGE_EXIT); // no RPC
     expect(await runCli(["3N8KQ2T7VWXYZ0123456789ABC", ...PIN], e.io)).toBe(USAGE_EXIT); // coaId without base
     expect(await runCli(["audit", "x.zip"], e.io)).toBe(USAGE_EXIT);
+    // seal: a target, and the seal chain's endpoints, are needed; block bounds are numbers.
+    expect(await runCli(["seal"], e.io)).toBe(USAGE_EXIT);
+    expect(await runCli(["seal", "verify.examplelab.com", "--rpc", "https://a"], e.io)).toBe(
+      USAGE_EXIT,
+    );
+    expect(
+      await runCli(
+        ["seal", "verify.examplelab.com", "--seal-rpc", "https://a", "--from", "soon"],
+        e.io,
+      ),
+    ).toBe(USAGE_EXIT);
   });
 
   test("the exit codes are the spec's", () => {

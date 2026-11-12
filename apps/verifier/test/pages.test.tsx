@@ -183,6 +183,29 @@ describe("the result page", () => {
     expect(none).not.toContain("This lab recorded");
   });
 
+  test("sealed into Ethereum: the line appears only when a seal proof checked out", async () => {
+    const { progress, env } = await finalProgress("VALID");
+    const full = progress.full as NonNullable<Progress["full"]>;
+    const sealedAt = Date.parse("2026-11-13T00:05:00Z") / 1000;
+    const withSeal = (outcome: "pass" | "skip" | "fail") => ({
+      ...progress,
+      full: {
+        ...full,
+        extended: full.extended.map((c) =>
+          c.id === "seal.inclusion"
+            ? { ...c, outcome, ...(outcome === "pass" ? { values: { sealedAt } } : {}) }
+            : c,
+        ),
+      },
+    });
+    const sealed = text(render(withSeal("pass"), env));
+    expect(sealed).toContain(STRINGS.en.who.sealed);
+    expect(sealed).toContain("2026-11-13");
+    expect(text(render(withSeal("pass"), env, "es"))).toContain(STRINGS.es.who.sealed);
+    expect(text(render(withSeal("skip"), env))).not.toContain(STRINGS.en.who.sealed);
+    expect(text(render(withSeal("fail"), env))).not.toContain(STRINGS.en.who.sealed);
+  });
+
   test("a record not yet final: valid with a note (spec 8.6), not a warning; other warnings stay", async () => {
     const { progress, env } = await finalProgress("VALID");
     const full = progress.full as NonNullable<Progress["full"]>;

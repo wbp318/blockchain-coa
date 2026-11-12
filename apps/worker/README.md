@@ -82,6 +82,25 @@ audit entry (`chain.send`); so are failures (`chain.op.fail`) and re-queues (`ch
 Business states move only with conditional updates, so a revocation requested while a record is in
 flight is never overwritten.
 
+## The Ethereum seal (spec 8.5; plan P8.6)
+
+An organization seals once its sealer is set: `pnpm --filter @vcoa/db org:sealer --slug <s>
+--chain <seal chain id> --registry <addr> --issuer <its issuer there> --from-block <the block its
+issuer was registered on the records chain>`, after the lab's admin has registered that issuer on
+the seal chain and authorized the service's signer there; `signer:add-chain --org <s> --chain <id>`
+puts the same key behind both chains (spec 10.2) and prints that `setSigner` call.
+
+Then, once a period (`sealIntervalSeconds`, default a day, aligned to 00:00 UTC; hourly at the
+shortest), the worker reads every log the registry emitted for the issuer in finalized blocks since
+the last seal (or since `--from-block`), builds the seal document (8.5) chained to the last one,
+stores it with its leaf list (`seals`, `seal_leaves`), and queues a `record` of kind Seal for the
+seal chain. A range with no events makes no seal and is absorbed into the next; a seal not yet
+recorded holds back the next, so the chain of seals is recorded in order. The organization then runs
+a second time as its own sealer on the seal chain, through the same outbox (`chain_ops.chain_id`
+names the chain): its operations are its seals, which move `seals.state` to recorded and finalized,
+and its registry events raise alerts but never change what the console shows of the records chain.
+The API publishes recorded seals and puts a seal proof in each covered record's bundle.
+
 ## Re-attestation after a key compromise (scenario S8)
 
 After the issuer admin invalidates a signer and authorizes a new one, `queueReattestation(db,
@@ -92,7 +111,8 @@ registry re-attests it, and it keeps its original `recordedAt` and anchor.
 ## Tables
 
 `chain_txs` (every signed transaction, including replacements), `alerts` (deduplicated: a standing
-condition is one row a day), and `chain_cursors` (how far registry events have been read). Spec 9.7.
+condition is one row a day), `chain_cursors` (how far registry events have been read, and the last
+seal period), and `seals` with `seal_leaves`. Spec 9.7.
 
 ## Tests
 

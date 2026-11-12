@@ -28,6 +28,11 @@ export interface RegistrySnapshot {
   batchRecords(issuerId: number, batchRef: Hash): Promise<Hash[]>;
   /** Timestamp of the latest finalized block. */
   finalizedTimestamp(): Promise<number>;
+  /**
+   * Every log the registry emitted for one issuer in a block range, with block timestamps, in
+   * order: a seal's leaves (8.5). For checking seals; verify() does not need it.
+   */
+  logs?(issuerId: number, fromBlock: number, toBlock: number): Promise<Log[]>;
 }
 
 export interface ChainAccess {
@@ -41,6 +46,7 @@ export interface ChainAccess {
  */
 export class ReplayChain implements ChainAccess {
   private readonly registries = new Map<string, Map<number, IssuerState>>();
+  private readonly raw = new Map<string, Map<number, Log[]>>();
   private readonly finalized: number;
 
   constructor(logs: Record<string, readonly Log[]>, options: { finalizedTimestamp: number }) {
@@ -55,6 +61,7 @@ export class ReplayChain implements ChainAccess {
       for (const [issuerId, issuerLogs] of byIssuer)
         states.set(issuerId, replay(issuerLogs, issuerId));
       this.registries.set(key, states);
+      this.raw.set(key, byIssuer);
     }
   }
 
@@ -65,6 +72,7 @@ export class ReplayChain implements ChainAccess {
     }
     const finalized = this.finalized;
     const get = (id: number) => states.get(id);
+    const raw = this.raw.get(`${chainId}:${registry}`);
     return {
       chainId,
       registry,
@@ -76,6 +84,8 @@ export class ReplayChain implements ChainAccess {
       recordHashByFile: async (id, f) => get(id)?.recordHashByFile(f),
       batchRecords: async (id, b) => get(id)?.batchRecords(b) ?? [],
       finalizedTimestamp: async () => finalized,
+      logs: async (id, from, to) =>
+        (raw?.get(id) ?? []).filter((l) => l.blockNumber >= from && l.blockNumber <= to),
     };
   }
 }

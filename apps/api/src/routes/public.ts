@@ -12,7 +12,9 @@ import type { Ctx } from "../app.ts";
 import { coaBundle } from "../coas/bundle.ts";
 import { type Env, Problem, problemResponse } from "../http.ts";
 import { publishedIssuerMetadata } from "../issuer.ts";
+import { orgContext } from "../org.ts";
 import { RateLimiter } from "../rate-limit.ts";
+import { publishedSeal, publishedSeals, sealLogs } from "../seals.ts";
 
 export const isPublicPath = (path: string): boolean =>
   path.startsWith("/public/") || path.startsWith("/.well-known/");
@@ -154,6 +156,76 @@ export function publicRoutes(ctx: Ctx): void {
         ...PRIVATE,
         "content-type": "application/pdf",
       });
+    },
+  );
+
+  // Seals (8.5, 9.2): every seal document, and each seal's ordered logs, for anyone to mirror and
+  // check against the records chain. Public by design: logs and seals are public already.
+  const sealerFor = async (org: Org) => {
+    const { sealer } = await db.withOrg(org.id, (tx) => orgContext(tx, org.id));
+    if (sealer === undefined) throw new Problem(404, "Not found", "this issuer does not seal");
+    return sealer;
+  };
+
+  registry.add(
+    app,
+    {
+      method: "get",
+      path: "/public/v1/seals",
+      summary:
+        "Every recorded seal document of this issuer, oldest first, with its seal transaction",
+      access: "public",
+      mutating: false,
+      tags: ["public"],
+    },
+    async (c) => {
+      const org = await orgFor(c);
+      const sealer = await sealerFor(org);
+      const rows = await db.withOrg(org.id, (tx) => publishedSeals(tx, sealer));
+      return c.json(
+        {
+          sealer,
+          seals: rows.map((r) => ({
+            sealHash: r.sealHash,
+            seal: r.document,
+            txHash: r.txHash,
+            recordedAt: r.recordedAt?.toISOString() ?? null,
+            final: r.state === "finalized",
+          })),
+        },
+        200,
+        SHARED,
+      );
+    },
+  );
+
+  registry.add(
+    app,
+    {
+      method: "get",
+      path: "/public/v1/seals/:sealHash",
+      summary: "One seal document with its ordered list of logs, which rebuild its root",
+      access: "public",
+      mutating: false,
+      tags: ["public"],
+    },
+    async (c) => {
+      const org = await orgFor(c);
+      const sealer = await sealerFor(org);
+      const sealHash = hashParam(c, "sealHash");
+      const body = await db.withOrg(org.id, async (tx) => {
+        const row = await publishedSeal(tx, sealer, sealHash);
+        if (row === undefined) throw new Problem(404, "Not found", "no such seal");
+        return {
+          sealHash,
+          seal: row.document,
+          anchor: { ...sealer, txHash: row.txHash },
+          recordedAt: row.recordedAt?.toISOString() ?? null,
+          final: row.state === "finalized",
+          logs: await sealLogs(tx, sealHash),
+        };
+      });
+      return c.json(body, 200, SHARED);
     },
   );
 

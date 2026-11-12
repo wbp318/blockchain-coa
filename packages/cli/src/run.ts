@@ -4,12 +4,19 @@ import { MultiEndpointReader } from "@vcoa/chain";
 import {
   type ChainAccess,
   checkIssuerBinding,
+  EFFECTIVE,
+  EVENT_TOPICS,
   IssuerMetadataSchema,
   type IssuerRef,
+  KIND,
   normalizeId26,
   PROTOCOL_VERSION,
   parseJsonBytes,
   parseLink,
+  recordHash,
+  type SealDocument,
+  SealDocumentSchema,
+  sealRoot,
   type TrustConfig,
   type Verdict,
   type VerificationResult,
@@ -17,6 +24,8 @@ import {
   type VerifyInput,
   validateDocument,
   verify,
+  verifySealLeafList,
+  walkSealChain,
 } from "@vcoa/core";
 import { createPublicClient, http, type PublicClient } from "viem";
 import { formatIssuer, formatResult } from "./format.ts";
@@ -55,6 +64,7 @@ export function versionText(): string {
 const USAGE = `Usage:
   coa-verify <file | link | coaId | bundle.json> [options]
   coa-verify issuer <domain | base URL> [options]
+  coa-verify seal <domain | base URL> --rpc <url> --seal-rpc <url> [--from <block>] [--to <block>]
 
 Options:
   --rpc <url>          records-chain RPC endpoint; give two or more, run by different parties
@@ -64,6 +74,7 @@ Options:
   --base-url <url>     the lab's verification address, for a bare coaId or a file
   --file <path>        the COA file, to check against a bundle
   --seal-rpc <url>     seal-chain RPC endpoint (repeatable); --seal-chain <id> (default 1)
+  --from, --to <block> seal: check only the seals that cover these records-chain blocks
   --json               print the full result as JSON
   --single-rpc         development only: accept one RPC endpoint
   --dev                development only: accept http://localhost verification hosts
@@ -82,6 +93,8 @@ function parse(argv: string[]) {
       rpc: { type: "string", multiple: true },
       "seal-rpc": { type: "string", multiple: true },
       "seal-chain": { type: "string" },
+      from: { type: "string" },
+      to: { type: "string" },
       chain: { type: "string" },
       registry: { type: "string" },
       issuer: { type: "string" },
@@ -118,8 +131,9 @@ export async function runCli(argv: string[], io: CliIO): Promise<number> {
   try {
     const [first, ...rest] = positionals;
     if (first === "issuer") return await issuerCommand(rest, values, io);
-    if (first === "audit" || first === "seal" || first === "replay") {
-      io.err(`coa-verify ${first} is not built yet (plan P9.5, P8.6, P9.7).`);
+    if (first === "seal") return await sealCommand(rest, values, io);
+    if (first === "audit" || first === "replay") {
+      io.err(`coa-verify ${first} is not built yet (plan P9.5, P9.7).`);
       return USAGE_EXIT;
     }
     return await verifyCommand(first as string, values, io);
@@ -364,4 +378,192 @@ async function fetchDocument(baseUrl: string, io: CliIO): Promise<unknown> {
   } catch {
     return undefined;
   }
+}
+
+// ---------------------------------------------------------------------------
+// coa-verify seal (spec 8.5 "Checking that a seal is honest", 9.5): for each seal the lab
+// publishes, rebuild its root from the records chain's own logs, check the published leaf list
+// against it, and check that the seal is recorded, and not void, on the seal chain by a sealer
+// the issuer's metadata names; then walk the chain of seals for gaps and overlaps.
+
+interface SealCheckReport {
+  sealHash: string;
+  fromBlock: number;
+  toBlock: number;
+  count: number;
+  /** Empty when the seal is honest. */
+  problems: string[];
+  sealedAt?: number;
+}
+
+async function getJson(io: CliIO, url: string): Promise<unknown> {
+  const r = await io.fetch(url);
+  if (r.status !== 200) throw new Error(`${url}: HTTP ${r.status}`);
+  return safeJson(r.bytes);
+}
+
+function blockArg(v: string | undefined, name: string): number | undefined {
+  if (v === undefined) return undefined;
+  const n = Number(v);
+  if (!Number.isSafeInteger(n) || n < 0) throw new UsageError(`--${name} must be a block number`);
+  return n;
+}
+
+async function sealCommand(rest: string[], v: Options, io: CliIO): Promise<number> {
+  const target = rest[0];
+  if (target === undefined) throw new UsageError("coa-verify seal <domain | base URL>");
+  if ((v["seal-rpc"] ?? []).length === 0) {
+    throw new UsageError("give the seal chain's RPC endpoints with --seal-rpc");
+  }
+  const from = blockArg(v.from, "from");
+  const to = blockArg(v.to, "to");
+  const baseUrl = (/^https?:\/\//i.test(target) ? target : `https://${target}`).replace(/\/+$/, "");
+  const fail = (message: string, code: number) => {
+    io.out(v.json ? JSON.stringify({ error: message }) : message);
+    return code;
+  };
+
+  const meta = validateDocument(IssuerMetadataSchema, await fetchDocument(baseUrl, io));
+  if (!meta.ok) return fail(`${baseUrl} serves no valid issuer metadata`, EXIT.ERROR);
+  let issuer = pinnedIssuer(v);
+  if (issuer === undefined) {
+    try {
+      issuer = await resolveFromDomain(baseUrl, io);
+    } catch (e) {
+      if (e instanceof ResolveError) return fail(e.message, EXIT.ERROR);
+      throw e;
+    }
+  }
+  const sealChainId = Number(v["seal-chain"] ?? 1);
+  const sealers: IssuerRef[] = meta.value.registries
+    .filter((r) => r.role === "seal" && r.chainId === sealChainId)
+    .map((r) => ({ chainId: r.chainId, registry: r.address, issuerId: r.issuerId }));
+  if (sealers.length === 0) {
+    return fail(`the issuer's metadata names no sealer on chain ${sealChainId}`, EXIT.INVALID);
+  }
+
+  let listed: { sealHash: string; seal: unknown }[];
+  try {
+    listed = ((await getJson(io, `${baseUrl}/public/v1/seals`)) as { seals: typeof listed }).seals;
+  } catch (e) {
+    return fail(`could not read the published seals: ${(e as Error).message}`, EXIT.ERROR);
+  }
+
+  const chain = makeChain(v, io, issuer.chainId);
+  const docs: SealDocument[] = [];
+  const reports: SealCheckReport[] = [];
+  let startsAtRegistration: boolean | undefined;
+  try {
+    const records = await chain.snapshot(issuer.chainId, issuer.registry);
+    if (records.logs === undefined) return fail("this chain access cannot read logs", EXIT.ERROR);
+    const sealSnaps = await Promise.all(sealers.map((s) => chain.snapshot(s.chainId, s.registry)));
+    for (const entry of listed) {
+      const checked = validateDocument(SealDocumentSchema, entry.seal);
+      if (!checked.ok) {
+        reports.push({
+          sealHash: entry.sealHash,
+          fromBlock: 0,
+          toBlock: 0,
+          count: 0,
+          problems: [`not a seal document: ${checked.issues[0]}`],
+        });
+        continue;
+      }
+      const seal = checked.value;
+      docs.push(seal);
+      if ((from !== undefined && seal.toBlock < from) || (to !== undefined && seal.fromBlock > to))
+        continue;
+      const problems: string[] = [];
+      if (recordHash(seal) !== entry.sealHash)
+        problems.push("the document does not hash to its seal hash");
+      if (
+        seal.issuer.chainId !== issuer.chainId ||
+        seal.issuer.registry !== issuer.registry ||
+        seal.issuer.issuerId !== issuer.issuerId
+      ) {
+        problems.push("the seal is for another issuer");
+      }
+      // The lab's published leaf list.
+      const published = (
+        (await getJson(io, `${baseUrl}/public/v1/seals/${entry.sealHash}`)) as {
+          logs: Parameters<typeof sealRoot>[0];
+        }
+      ).logs;
+      const list = verifySealLeafList(seal, published);
+      if (!list.ok) problems.push(`the published leaf list: ${list.reason}`);
+      // The records chain itself.
+      const logs = await records.logs(issuer.issuerId, seal.fromBlock, seal.toBlock);
+      if (logs.length !== seal.count || logs.length === 0 || sealRoot(logs) !== seal.root) {
+        problems.push(
+          `the records chain's ${logs.length} logs in blocks ${seal.fromBlock} to ${seal.toBlock} do not rebuild the seal's root`,
+        );
+      }
+      if (docs.length === 1)
+        startsAtRegistration = logs[0]?.topics[0] === EVENT_TOPICS.IssuerRegistered;
+      // Recorded on the seal chain, not void, by a sealer the issuer names.
+      let sealedAt: number | undefined;
+      for (const [i, s] of sealers.entries()) {
+        const view = await (sealSnaps[i] as (typeof sealSnaps)[number]).getRecord(
+          s.issuerId,
+          entry.sealHash,
+        );
+        if (view && view.record.kind === KIND.Seal && view.effective !== EFFECTIVE.Void) {
+          sealedAt = view.record.recordedAt;
+          break;
+        }
+      }
+      if (sealedAt === undefined) {
+        problems.push(`not recorded as a seal on chain ${sealChainId} by the issuer's sealer`);
+      }
+      reports.push({
+        sealHash: entry.sealHash,
+        fromBlock: seal.fromBlock,
+        toBlock: seal.toBlock,
+        count: seal.count,
+        problems,
+        ...(sealedAt === undefined ? {} : { sealedAt }),
+      });
+    }
+  } catch (e) {
+    return fail(`could not read the chains: ${(e as Error).message}`, EXIT.ERROR);
+  }
+
+  const sorted = [...docs].sort((a, b) => a.fromBlock - b.fromBlock);
+  const walk = walkSealChain(docs, { firstBlock: sorted[0]?.fromBlock ?? 0 });
+  const chainProblems = [
+    ...walk.breaks,
+    ...walk.conflicts.map(
+      ([a, b]) => `seals from blocks ${a.fromBlock} and ${b.fromBlock} overlap (a conflict)`,
+    ),
+    ...(startsAtRegistration === false
+      ? ["the first seal does not start at the issuer's registration"]
+      : []),
+  ];
+  const bad =
+    reports.filter((r) => r.problems.length > 0).length + (chainProblems.length > 0 ? 1 : 0);
+  if (v.json) {
+    io.out(JSON.stringify({ issuer, sealers, seals: reports, chain: chainProblems }, null, 2));
+  } else {
+    const when = (s: number) =>
+      `${new Date(s * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC`;
+    const lines = [
+      `Seals of issuer ${issuer.issuerId} on chain ${issuer.chainId}, sealed on chain ${sealChainId}`,
+    ];
+    for (const r of reports) {
+      const head = `  blocks ${r.fromBlock} to ${r.toBlock}, ${r.count} logs:`;
+      lines.push(
+        r.problems.length === 0
+          ? `${head} the records chain rebuilds its root; the published list matches; sealed ${when(r.sealedAt as number)}`
+          : `${head} PROBLEM: ${r.problems.join("; ")}`,
+      );
+    }
+    lines.push(
+      chainProblems.length === 0
+        ? "Chain of seals: complete, no gaps or overlaps"
+        : `Chain of seals: ${chainProblems.join("; ")}`,
+      `${reports.length} ${reports.length === 1 ? "seal" : "seals"} checked; ${bad === 0 ? "all honest" : `${bad} with problems`}`,
+    );
+    io.out(lines.join("\n"));
+  }
+  return bad === 0 ? 0 : EXIT.INVALID;
 }

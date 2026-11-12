@@ -5,6 +5,8 @@ import { eq } from "drizzle-orm";
 
 export interface OrgContext {
   issuer: IssuerRef;
+  /** Where its seals are recorded (8.5), when it seals. */
+  sealer?: IssuerRef;
   profile: JurisdictionProfile;
   domain: string;
   verifyBaseUrl: string;
@@ -16,6 +18,15 @@ export async function orgContext(tx: Tx, orgId: string): Promise<OrgContext> {
   if (org === undefined) throw new Error(`organization ${orgId} is not visible`);
   return {
     issuer: { chainId: org.chainId, registry: org.registry, issuerId: org.issuerId },
+    ...(org.sealChainId === null
+      ? {}
+      : {
+          sealer: {
+            chainId: org.sealChainId,
+            registry: org.sealRegistry as string,
+            issuerId: org.sealIssuerId as number,
+          },
+        }),
     profile: getProfile(org.profile),
     domain: org.domain,
     verifyBaseUrl: org.verifyBaseUrl,

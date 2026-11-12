@@ -171,8 +171,12 @@ authentication (any credentials sent are ignored), `Access-Control-Allow-Origin:
 | `GET /coas/by-record/{recordHash}`, `GET /coas/by-file/{sha256}` | The bundle for a record hash or a file hash (the newest issued COA with that file) |
 | `GET /issuer`, and `/.well-known/coa-issuer.json` | The active issuer metadata document |
 | `GET /config` | Chain, registry, `issuerId`, and suggested RPC endpoints (`rpcHints`), as hints |
+| `GET /seals` | Every seal recorded on the seal chain, oldest first: the document, its hash, the transaction, when it was recorded (spec 8.5). `404` if the issuer does not seal. |
+| `GET /seals/{sealHash}` | One seal with its ordered list of logs, which rebuild its root; anyone may mirror it and check it against the records chain (`coa-verify seal`) |
 
-Seal documents (`/seals`) come with the seal job in Phase 8.
+A COA's bundle carries a seal proof (`seals`) once a recorded seal covers its block: the seal, the
+record's `Recorded` log, its position, and the audit path to the seal's root. The issuer document
+lists the lab's sealer as a registry with role `seal`, which is how verifiers accept its seals.
 
 ## Audit log
 
