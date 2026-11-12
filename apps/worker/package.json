@@ -20,9 +20,11 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "start": "node --conditions=source src/main.ts",
-    "signer:create": "node --conditions=source src/cli.ts signer:create"
+    "signer:create": "node --conditions=source src/cli.ts signer:create",
+    "signer:register-kms": "node --conditions=source src/cli.ts signer:register-kms"
   },
   "dependencies": {
+    "@aws-sdk/client-kms": "3.1166.0",
     "@vcoa/chain": "workspace:*",
     "@vcoa/core": "workspace:*",
     "@vcoa/db": "workspace:*",

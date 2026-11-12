@@ -1,19 +1,31 @@
 #!/usr/bin/env node
 // Operator commands for the worker.
 //   signer:create --org <slug>
-//     Development only: a new signing key in SECRETS_DIR (default .data/secrets), registered as
-//     the organization's active signer. Prints its address and the setSigner call the issuer
-//     admin sends to authorize it. Production keys live in the key service (plan P8.1).
+//     Development only: a new signing key in the secret store, registered as the organization's
+//     active signer.
+//   signer:register-kms --org <slug> --key-id <key id or ARN>
+//     Production (plan P8.1): a key already made in AWS KMS (key spec ECC_SECG_P256K1), registered
+//     as the organization's active signer; its address comes from the key.
+//   Each prints the address and the setSigner call the issuer admin sends to authorize it.
 import { parseArgs } from "node:util";
 import { prepareSetSigner } from "@vcoa/chain";
-import { FileSecretStore, openDatabase, organizations } from "@vcoa/db";
+import { openDatabase, organizations, secretStoreFromEnv, storageFromEnv } from "@vcoa/db";
 import { eq } from "drizzle-orm";
-import { createDevSigner } from "./signers.ts";
+import { kmsFromEnv } from "./kms-signer.ts";
+import { createDevSigner, registerKmsSigner } from "./signers.ts";
 
 const [command, ...rest] = process.argv.slice(2);
-const { values } = parseArgs({ args: rest, options: { org: { type: "string" } } });
-if (command !== "signer:create" || !values.org) {
-  process.stderr.write("usage: signer:create --org <slug>\n");
+const { values } = parseArgs({
+  args: rest,
+  options: { org: { type: "string" }, "key-id": { type: "string" } },
+});
+const known =
+  (command === "signer:create" && values.org) ||
+  (command === "signer:register-kms" && values.org && values["key-id"]);
+if (!known) {
+  process.stderr.write(
+    "usage:\n  signer:create --org <slug>\n  signer:register-kms --org <slug> --key-id <id or ARN>\n",
+  );
   process.exit(2);
 }
 const env = process.env;
@@ -29,12 +41,16 @@ try {
       .where(eq(organizations.slug, values.org as string)),
   );
   if (org === undefined) throw new Error(`no organization ${values.org}`);
-  const { address } = await createDevSigner(
-    db,
-    new FileSecretStore(env["SECRETS_DIR"] ?? ".data/secrets"),
-    org.id,
-    org.chainId,
-  );
+  const { address } =
+    command === "signer:create"
+      ? await createDevSigner(db, secretStoreFromEnv(env, storageFromEnv(env)), org.id, org.chainId)
+      : await registerKmsSigner(
+          db,
+          kmsFromEnv(env),
+          org.id,
+          org.chainId,
+          values["key-id"] as string,
+        );
   const call = prepareSetSigner({
     chainId: org.chainId,
     registry: org.registry as `0x${string}`,

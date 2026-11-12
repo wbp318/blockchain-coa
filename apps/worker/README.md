@@ -13,9 +13,28 @@ pnpm --filter @vcoa/worker start
 ```
 
 Also `FEE_CAP_GWEI` (`8453=0.5`), `EVENTS_FROM_BLOCK` (the registry's deployment block per chain),
-`SECRETS_DIR`, and `INTERVAL_MS` (default 2000). `signer:create` keeps a development key in the
-secret store; the issuer admin must authorize it on-chain with the printed call before anything is
-sent. Production keys live in the cloud key service (plan P8.1).
+`AWS_REGION` for the key service, the secret store as the API reads it (`SECRETS_MASTER_KEY` or
+`SECRETS_DIR`, and `STORAGE_*`), and `INTERVAL_MS` (default 2000).
+
+## The signing key
+
+In production each organization's signing key is a secp256k1 key in AWS KMS (key spec
+`ECC_SECG_P256K1`, key usage `SIGN_VERIFY`), which only the worker's role may use and which never
+leaves KMS (spec 10.2). Make the key, then register it:
+
+```powershell
+pnpm --filter @vcoa/worker signer:register-kms --org demo-lab --key-id <key id or ARN>
+```
+
+The address comes from the key's public key. `KmsSigner` (`src/kms-signer.ts`) hashes each
+transaction, has KMS sign the digest, makes `s` low (EIP-2), and finds the recovery id by recovering
+its own address; the worker refuses a key whose address is not the one registered. Its tests run the
+real AWS SDK against a stand-in KMS on localhost, and record with a KMS-signed transaction on a local
+chain.
+
+`signer:create` is for development: a key in the secret store. Either command prints the
+`setSigner` call the issuer admin sends from their own wallet before anything is recorded, and each
+refuses an organization that already has an active signer on that chain.
 
 ## What one tick does, per organization
 

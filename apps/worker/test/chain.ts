@@ -4,7 +4,7 @@ import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { fileURLToPath } from "node:url";
-import { coaRegistryAbi, LocalKeySigner, RegistryWriter } from "@vcoa/chain";
+import { coaRegistryAbi, LocalKeySigner, RegistryWriter, type Signer } from "@vcoa/chain";
 import {
   type Chain,
   createPublicClient,
@@ -57,10 +57,10 @@ export interface LocalChain {
   setBalance(address: Hex, wei: bigint): Promise<void>;
   /** A new issuer with its own admin; `authorize` also makes `signer` its signer. */
   issuer(
-    signer: LocalKeySigner,
+    signer: Signer,
     authorize?: boolean,
   ): Promise<{ issuerId: number; admin: RegistryWriter; adminSigner: LocalKeySigner }>;
-  writer(signer: LocalKeySigner): RegistryWriter;
+  writer(signer: Signer): RegistryWriter;
   stop(): void;
 }
 
@@ -128,7 +128,7 @@ export async function startChain(): Promise<LocalChain> {
       hash: await wallet.sendTransaction({ to: address, value: parseEther(eth) }),
     });
   };
-  const writer = (signer: LocalKeySigner) =>
+  const writer = (signer: Signer) =>
     new RegistryWriter({ publicClient: pub, transport: http(rpc), chain, registry, signer });
 
   return {

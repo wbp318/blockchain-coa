@@ -279,7 +279,7 @@ Notes:
 
 ## Phase 8 — Public test networks, Ethereum seal, and policy demo (L)
 
-- [ ] **P8.1** Production signer behind the `Signer` interface (cloud key service, secp256k1), tested against a mock. **[OWNER]** cloud account.
+- [x] **P8.1** Production signer behind the `Signer` interface (cloud key service, secp256k1), tested against a mock. **[OWNER]** cloud account.
 - [ ] **P8.2** Infrastructure as code for a staging environment: API, worker, PostgreSQL, object storage, static hosting for console and verifier, secrets. **[OWNER]** cloud account and a domain.
 - [ ] **P8.3** **[OWNER]** Choose two RPC providers per chain from different companies, after reading their acceptable-use terms for cannabis exclusions (spec 8.4, rules R1 and R2). No Coinbase account and no paid Coinbase service.
 - [ ] **P8.4** Deploy the contract to Base Sepolia and Ethereum Sepolia at the same address; verify the source on both; commit the deployment records. **[OWNER approves]** Verifying the source publishes it, so the licence (spec O2) must be settled first.
@@ -291,6 +291,13 @@ Notes:
 - [ ] **P8.10** Policy demo. A seeded environment with two fictional labs sharing one batch-reference authority, so the verifier shows a batch tested at both: lab shopping made visible. This is state mode (spec 14.1) in miniature, and needs only the wider trust policy from P1.5 and a verifier view that reads `batchIssuers`. Plus a one-page explainer in plain language. **[OWNER]** reviews wording before it is shown to anyone.
 
 **Done when:** the owner can issue and verify a COA from a phone on the staging link, see it sealed into Ethereum Sepolia the next day, and walk through the two-lab demo. **Owner checkpoint 3.**
+
+Notes:
+
+- P8.1 (done 2026-11-12; the AWS account itself is the owner's, needed for staging in P8.2):
+  - `KmsSigner` in the worker (`src/kms-signer.ts`) behind the `Signer` interface: a secp256k1 key in AWS KMS (the spec's default for O4) that signs each transaction's digest and never leaves KMS. Its address comes from the key's public key; it makes `s` low (EIP-2), finds the recovery id by recovering its own address, and refuses a key that is not secp256k1 and a signature that does not recover.
+  - The worker signs for a `kms:<key id>` signer through it, and for a development `secret:` key as before; either must match the registered address. `signer:register-kms` registers a key made in KMS as an organization's signer and prints the `setSigner` call; it and `signer:create` refuse a second active signer. The worker now reads the secret store as the API does (`secretStoreFromEnv`).
+  - Tested against a stand-in for KMS: a local HTTP server speaking its JSON protocol, so the real `@aws-sdk/client-kms` runs end to end (the same release as the S3 client), backed by a throwaway key. The signed bytes equal the key's own signing, for legacy and EIP-1559 transactions, with a high or a low `s`; and a KMS-signed record is accepted by the registry on a local chain.
 
 ## Phase 9 — Evidence, agent, audit (L)
 

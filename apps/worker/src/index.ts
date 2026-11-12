@@ -7,8 +7,22 @@ export {
   type RegistryEvent,
   ViemChainPort,
 } from "./chain.ts";
+export {
+  awsKms,
+  type KeyService,
+  KmsSigner,
+  kmsFromEnv,
+  parseDerSignature,
+  pointFromSpki,
+} from "./kms-signer.ts";
 export { queueReattestation } from "./operator.ts";
-export { createDevSigner, type SignerFor, secretStoreSigners, type WorkerOrg } from "./signers.ts";
+export {
+  createDevSigner,
+  orgSigners,
+  registerKmsSigner,
+  type SignerFor,
+  type WorkerOrg,
+} from "./signers.ts";
 export {
   AnchorWorker,
   DEFAULT_WORKER_CONFIG,
