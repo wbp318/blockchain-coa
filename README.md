@@ -2,7 +2,9 @@
 
 Tamper-evident certificates of analysis (COAs) for cannabis and hemp testing labs. A lab records each COA and each sample intake on a public blockchain; anyone holding a COA can scan its QR code, or drop in the PDF, and see whether it is the genuine, current document the lab issued, and how many times its batch was tested.
 
-"Verified COA" is a working name. Texas first.
+It was designed first for cannabis and hemp labs, but nothing in it is specific to cannabis: it works for any certificate of analysis or test certificate, in pharmaceutical ingredients, supplements, food, metals, aerospace parts, and more ([docs/financials/market.md](docs/financials/market.md)).
+
+"Verified COA" is a working name. Proprietary: owned by William Brooks Parker, all rights reserved ([LICENSE](LICENSE)).
 
 ## Contents
 
@@ -36,6 +38,9 @@ Tamper-evident certificates of analysis (COAs) for cannabis and hemp testing lab
 - [docs/protocol.md](docs/protocol.md): the protocol on its own, for independent implementations (generated from the spec)
 - [docs/policy-explainer.md](docs/policy-explainer.md): state mode and lab shopping in plain language (a draft for the owner's review)
 - [docs/research/texas-2027-bills.md](docs/research/texas-2027-bills.md): the Texas bills filed for the 2027 session
+- [docs/financials/README.md](docs/financials/README.md): what the system is worth, who would buy it, and every way to sell it, with an interactive page ([docs/financials/financials.html](docs/financials/financials.html))
+- [docs/legal/legal-plan.md](docs/legal/legal-plan.md): the legal plan and the questions for counsel
+- [LICENSE](LICENSE): proprietary, all rights reserved
 - Each part's own guide:
   - [apps/api/README.md](apps/api/README.md): the lab's API: sign-in, intakes, COAs, batch references, public endpoints, audit log
   - [apps/worker/README.md](apps/worker/README.md): the anchor worker: the outbox, signing, the seal, monitoring, restore
@@ -373,11 +378,11 @@ Today each lab's batch history covers only that lab. If a state runs one batch-r
 
 ## The code
 
-A pnpm monorepo in TypeScript 7, plus the contract in Solidity and an independent verifier in Python. The protocol, the contract, the chain client, the CLI, the verifier, and the Python verifier are meant to be open source; the service is proprietary. The open-source packages never import the proprietary ones ([CLAUDE.md](CLAUDE.md), ground rule 9).
+A pnpm monorepo in TypeScript 7, plus the contract in Solidity and an independent verifier in Python. Everything is proprietary, all rights reserved ([LICENSE](LICENSE)). The protocol, the contract, the chain client, the CLI, the verifier, and the Python verifier are built so they can be published later, which would let anyone check a certificate without the vendor; they never import the service's packages ([CLAUDE.md](CLAUDE.md), ground rule 9). Whether and when to publish them is the owner's decision (spec O2).
 
 ```mermaid
 flowchart BT
-  subgraph OPEN["Open source: Apache-2.0 proposed"]
+  subgraph OPEN["Publishable later: kept free of the service code"]
     core["packages/core<br/>the protocol"]
     contracts["packages/contracts<br/>CoaRegistry.sol"]
     chain["packages/chain<br/>registry client"]
@@ -491,4 +496,4 @@ See [PLAN.md](PLAN.md) for every task.
 
 ## Licence
 
-Not yet decided (spec O2). The proposed default is Apache-2.0 for the protocol, contract, chain client, CLI, verifier, and Python verifier, with the remaining components proprietary.
+Proprietary. Copyright (c) 2026 William Brooks Parker. All rights reserved; see [LICENSE](LICENSE). No part is licensed for use, copying, or distribution without a written agreement. The publishable parts may later be released under an open-source licence; that is the owner's decision (spec O2), and the legal plan is in [docs/legal/legal-plan.md](docs/legal/legal-plan.md).

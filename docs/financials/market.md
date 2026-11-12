@@ -1,16 +1,74 @@
-# The market
+# The markets
 
 > Part of [the financials](README.md). Research as of 12 November 2026. Every figure links to its source; **(estimate)** marks a market-research or industry estimate, **(vendor)** a company's own claim, and **(counted)** a number counted from a regulator's own list or data file on 12 November 2026. Market-research estimates of the "cannabis testing market" disagree by a factor of five; the counts from regulators are the ones to trust.
 
 ## The short version
 
-- **Labs are few, large, and shrinking.** About 138 licensed cannabis lab sites in the 16 largest markets, about 170 to 220 nationwide (estimate), each testing 5,000 to 12,000 samples a year at $235 to $525 a sample: $1.5 million to $4 million of revenue a lab. California has licensed 76 labs over the years and has 18 active today.
+- **Not only cannabis.** Any industry that relies on certificates of analysis or test certificates can use it: aerospace and metals, pharmaceutical ingredients, food, supplements, medical devices, nuclear parts, kratom, and cannabis and hemp in the US and abroad. There are more than 114,600 accredited labs worldwide, and false certificates have killed people and grounded aircraft ([below](#beyond-cannabis-every-industry-that-relies-on-certificates)).
+- **US cannabis labs are few, large, and shrinking.** About 138 licensed cannabis lab sites in the 16 largest markets, about 170 to 220 nationwide (estimate), each testing 5,000 to 12,000 samples a year at $235 to $525 a sample: $1.5 million to $4 million of revenue a lab. California has licensed 76 labs over the years and has 18 active today.
 - **Labs already pay for software.** $600 to $8,200 a month for a LIMS (vendor). A verification subscription at about half a lab's LIMS spend is plausible; a QR-code-and-link service is not, because the leading cannabis LIMS gives one away.
 - **The issuers' customers are many.** Texas alone has 582 hemp manufacturers and 12,217 hemp retail locations; brands and manufacturers, not only labs, are a paying market.
 - **The rules are moving, both ways.** Texas requires a COA QR code that verifies authenticity, and adult-use bills for 2027 would create licensed testing labs under TDLR. Federal hemp limits that could remove most intoxicating hemp products take effect on 11 December 2026.
-- **The lab market alone is a niche.** It supports a company of a few million dollars of recurring revenue. Larger outcomes need state contracts, brands, and adjacent certificate markets (supplements, kratom), or a buyer who bundles it.
+- **US cannabis labs alone are a niche.** They support a company of a few million dollars of recurring revenue. The larger value is in the other industries and in buyers who already sell to their issuers ([buyers.md](buyers.md)).
 
-## How big
+## Beyond cannabis: every industry that relies on certificates
+
+The system proves that a certificate of analysis or test certificate is the issuer's genuine, current document, and shows how many times a batch or lot was tested. Nothing in it is specific to cannabis. US cannabis labs, the market it was designed for first, are about 0.2% of the world's accredited labs.
+
+### How many issuers
+
+| Measure | Figure | Source |
+|---|---|---|
+| Labs accredited under the ILAC arrangement, worldwide | Over 114,600 (testing, calibration, and medical), up 23% in a year; plus 15,600 inspection bodies | [ILAC, Oct 2025](https://ilac.org/?p=126756) |
+| Accredited testing labs in Europe (ISO/IEC 17025) | 16,674, plus 3,352 calibration and 3,905 medical labs | [European co-operation for Accreditation, 2025](https://european-accreditation.org/wp-content/uploads/2026/04/Infographics-EA-MLA-report-2025.pdf) |
+| United States | A2LA: 4,350 active accreditations (secondary); ANAB: more than 2,000 labs (vendor); no US-only total is published | [A2LA](https://a2la.org/category/annual-reports); [ANAB](https://anab.ansi.org/accreds/laboratory/) |
+| India | About 5,200 accredited testing labs (2024, secondary) | NABL list |
+| China | Over 53,000 testing institutions issuing about 600 million reports a year (2024, secondary) | [Longbridge, Jan 2025](https://longbridge.com/news/224306930) |
+| Certificates already checked online | IAF CertSearch: 3.2 million management-system certificates with a verification API since April 2025. Nothing like it exists for lab test reports | [IAF, Sep 2025](https://iaf.news/2025/09/30/iaf-certsearch-api-real-time-verification/) |
+| Testing, inspection, and certification worldwide | $240 billion to $390 billion a year (2025 estimates; definitions differ) | [MarketsandMarkets](https://marketsandmarkets.com/PressReleases/testing-inspection-certification.asp); [Research and Markets](https://www.researchandmarkets.com/reports/5140533/testing-inspection-and-certification-tic) |
+| Outsourced pharmaceutical testing | $8 billion to $10.6 billion a year (2025 estimates) | [IMARC](https://www.imarcgroup.com/report/en/pharmaceutical-analytical-testing-outsourcing-market) |
+
+### Where false certificates have done harm
+
+| Industry | What happened | Would this have helped? |
+|---|---|---|
+| **Aerospace** | AOG Technics doctored genuine release certificates for more than 60,000 engine parts (2019 to 2023): £39.3 million of airline losses; its director was sentenced to 4 years 8 months in February 2026 ([Serious Fraud Office](https://www.gov.uk/government/news/sfo-secures-4-year-prison-sentence-for-aircraft-parts-fraud)). Forged origin papers for titanium in Boeing and Airbus parts were investigated in 2024 ([CBS](https://www.cbsnews.com/news/boeing-titanium-spirit-aerosystems-airbus-faa)). | **The strongest fit found.** Checking a certificate against its issuer's public record defeats an altered genuine one |
+| **Metals** | Sapa Profiles changed failing aluminium tests to passing for 19 years; the parts caused NASA to lose two missions worth more than $700 million; $46.9 million paid in 2019 ([Popular Science](https://www.popsci.com/nasa-aluminum-fraud/)). Bradken altered test results on more than 200 heats of steel for Navy submarines ([DOJ, 2020](https://www.justice.gov/opa/pr/bradken-inc-pays-108-million-resolve-false-claims-act-allegations-involving-substandard-naval)). Kobe Steel falsified data for 500 to 600 customers (2017). | **Strong**, if each result is recorded when it is measured and retests stay visible |
+| **Pharmaceutical ingredients** | Diethylene glycol sold as glycerin on a false certificate: Panama, 2006, at least 78 children dead ([AMA Journal of Ethics](https://journalofethics.ama-assn.org/article/how-should-regulators-and-manufacturers-prevent-avoidable-deaths-children-contaminated-cough-syrup/2024-04)); Gambia, Indonesia, Uzbekistan, 2022 to 2023, more than 300 deaths ([WHO](https://www.who.int/news/item/23-01-2023-who-urges-action-to-protect-children-from-contaminated-medicines)); India, 2025, at least 16 to 23 children. FDA warning letters in 2025 cite manufacturers that accepted ingredients on suppliers' certificates alone ([Dyno, Apr 2025](https://www.fda.gov/inspections-compliance-enforcement-and-criminal-investigations/warning-letters/dyno-manufacturing-inc-700785-04092025)) | **Partly.** It proves who issued a certificate and that no trader re-papered it; it cannot make a false analysis true |
+| **Food** | Peanut Corporation of America sent certificates saying products were free of salmonella when no test had been done or tests had found it: 714 illnesses, 9 deaths, and a 28-year sentence ([DOJ, 2015](https://www.justice.gov/opa/pr/former-peanut-company-president-receives-largest-criminal-sentence-food-safety-case-two)) | **Strong.** If the lab records the certificate, the producer cannot invent one, and retests are visible |
+| **Nuclear** | Forged safety certificates for cables shut South Korean reactors (2013); the NRC's Inspector General found counterfeit and suspect items in US plants (2022) ([NRC](https://www.nrc.gov/docs/ml2204/ml22040a111.pdf)) | **Strong** for forged third-party certificates |
+| **Medical devices** | FDA rejected all data from two contract labs whose results were fabricated or copied (May 2025) ([FDA](https://www.fda.gov/news-events/press-announcements/fda-takes-action-address-data-integrity-concerns-two-chinese-third-party-testing-firms)) | **Moderate.** It proves origin and time; a reused fingerprint flags copied results |
+
+The honest pattern: the product fits best where a genuine certificate is altered or re-papered by someone else, and where an independent lab, not the producer, issues it. It helps less where the issuer itself falsifies data, unless results are recorded when measured.
+
+### Rules that already ask for this
+
+| Rule | What it requires |
+|---|---|
+| FDA, drugs (21 CFR 211.84(d)(2)) | A supplier's report of analysis may be relied on only after an identity test and with the supplier's reliability validated at intervals ([LII](https://www.law.cornell.edu/cfr/text/21/211.84)) |
+| FDA, supplements (21 CFR 111.75) | Rely on a supplier's certificate only after qualifying the supplier by confirming its results, and re-confirm periodically ([LII](https://www.law.cornell.edu/cfr/text/21/111.75)) |
+| FDA, food (21 CFR 117.410) | Supplier verification by audit, testing, or review of the supplier's records ([LII](https://www.law.cornell.edu/cfr/text/21/117.410)) |
+| ICH Q7 / EU GMP Part II (active ingredients) | A certificate reissued by a broker must name the original lab and maker and attach the original certificate: a chain-of-custody rule for certificates |
+| FDA guidance on high-risk ingredients (2023) | Test every container of every lot of glycerin and similar ingredients for DEG and EG ([FDA](https://www.fda.gov/regulatory-information/search-fda-guidance-documents/testing-glycerin-propylene-glycol-maltitol-solution-hydrogenated-starch-hydrolysate-sorbitol)) |
+| USDA organic import certificates (from March 2024) | An electronic certificate for every organic import ([USDA](https://www.ams.usda.gov/sites/default/files/media/SOE-FR-Fact-Sheet.pdf)): the regulator built its own verified-certificate system, which shows demand |
+| EU Digital Product Passport (Regulation 2024/1781) | First priorities include iron and steel, with the delegated act due about Q4 2026; passports may carry compliance and traceability documents ([European Commission](https://single-market-economy.ec.europa.eu/single-market/digital-product-passport/iron-steel_en)) |
+| EU Battery Regulation (2023/1542) | A passport for EV and industrial batteries from 18 February 2027 |
+| EN 10204 (metals inspection certificates) | Types 3.1 and 3.2 certify test results; a revision began in 2026; no digital provisions confirmed yet |
+| Medical cannabis abroad | Germany imported about 201 tonnes in 2025, up from 73 (secondary); Australia's TGO 93 sets testing for every product; Thailand requires testing for GACP certification |
+
+### The five best markets beyond US cannabis
+
+1. **Aerospace and metals certificates**: the AOG Technics and Sapa cases; EU passports for iron and steel from about Q4 2026.
+2. **Pharmaceutical ingredients traded through brokers**: the diethylene glycol deaths; ICH Q7's broker rule; FDA warning letters about relying on suppliers' certificates.
+3. **Food and supplement supplier certificates**: FSMA and 21 CFR 111.75; Veralto paid $350 million for TraceGains, a supplier-document network ([buyers.md](buyers.md)).
+4. **Third-party test reports for device and drug submissions**: FDA's 2025 rejection of two labs' data.
+5. **Medical cannabis traded across borders**: Germany above all, and Australia; the product needs no change.
+
+## US cannabis and hemp, in detail
+
+The rest of this page is the market the system was designed for first. Texas appears as one example market, not a limit.
+
+### How big: US cannabis and hemp
 
 ```mermaid
 flowchart TB
@@ -36,9 +94,9 @@ flowchart TB
 
 Total addressable: about **$25 million to $50 million a year** in the United States, before supplements. Reachable within five years (Texas, the ten largest cannabis markets, hemp labs, and their brands): about **$8 million to $15 million**. The base case's $2.1 million in year five is roughly 15% to 25% of that: a category leader's share, not a given.
 
-## Labs
+### Labs
 
-### Cannabis labs, by state
+#### Cannabis labs, by state
 
 | State | Labs | As of | Source |
 |---|---|---|---|
@@ -79,13 +137,13 @@ pie showData
 
 There is no current national count; the last published one was 163 licences in 24 states, in 2020 (vendor, [Cannabiz Media](https://www.cannabiz.media/blog/cannacurio-testing-distribution-leaderboards-q1-2020)). Adding Missouri, Ohio, New Mexico, Maine, Connecticut, and the smaller states gives **about 170 to 220 sites** (estimate). The number is falling: Oklahoma lost more than half its labs since 2022, and California's own impact analysis said its first proposed pesticide limits "would lead to a loss of half of the licensed cannabis laboratories" ([DCC, Feb 2026](https://cdn.cannabis.ca.gov/wp-content/uploads/sites/2/2026/02/2025-03-r_pesticide_testing_15-day_notice_and_eia_02.11.2026.pdf)). Fewer, larger labs mean fewer customers, each worth more, and more consolidation: lab groups such as Smithers and Kaycha are the buyers to watch ([buyers.md](buyers.md)).
 
-### Hemp labs
+#### Hemp labs
 
 - From **1 January 2027**, hemp must be tested by DEA-registered labs; USDA allowed others until 31 December 2026 because of "inadequate DEA-registered laboratory testing capacity" ([USDA AMS, Dec 2025](https://www.ams.usda.gov/node/45789)). The registered labs are a defined, national customer list.
 - USDA's directory of those labs could not be counted (its page returned an error on 12 November 2026). Trade press counted 37 at launch, 44 in 2020, and 87 in about 2023.
 - **Texas does not license consumable-hemp labs.** Its rules require ISO/IEC 17025 accreditation and independence (25 TAC Chapter 300), and DSHS publishes no list. The Texas Department of Agriculture registers **13 labs for crop testing, only 3 of them in Texas** (counted, from [TDA](https://texasagriculture.gov/Regulatory-Programs/Hemp)). Texas hemp is tested nationally, so "Texas first" means Texas products and the labs anywhere that test them.
 
-### Volume and price
+#### Volume and price
 
 | Measure | Figure | Source |
 |---|---|---|
@@ -98,7 +156,7 @@ There is no current national count; the last published one was 163 licences in 2
 
 So a typical lab issues **400 to 1,000 COAs a month**, plus as many intake records, and earns **$1.5 million to $4 million a year**. Nationally, cannabis compliance testing is roughly 1.5 to 2.5 million samples a year: at $250 to $400 each, about **$0.3 billion to $0.9 billion** of testing revenue, which matches the low end of the market-research estimates (MarketsandMarkets $376 million for 2024; IMARC $391 million; one firm's $2 billion is an outlier).
 
-## What labs pay for software today
+### What labs pay for software today
 
 | Product | Price | Source |
 |---|---|---|
@@ -113,7 +171,7 @@ So a typical lab issues **400 to 1,000 COAs a month**, plus as many intake recor
 
 Two conclusions for pricing: a lab spends 0.2% to 2% of revenue on its LIMS, so a verification layer at about half its LIMS spend is in range; and a QR code that opens a page is free already, so the product must be sold on what a link cannot do: proof against a public record, batch history, and state mode.
 
-## Texas
+### Texas: one example market
 
 | | Figure | Source |
 |---|---|---|
@@ -126,7 +184,7 @@ Two conclusions for pricing: a lab spends 0.2% to 2% of revenue on its LIMS, so 
 
 Registrations grew through 2026 despite fees rising twentyfold, which says the industry expects to keep selling. The rule this product answers, a COA QR code "verifying the authenticity of testing" (25 TAC §300.301(d)(10)), applies to every one of those products. The 2027 adult-use bills would add licensed cannabis testing labs under TDLR ([docs/research/texas-2027-bills.md](../research/texas-2027-bills.md)).
 
-## The rules that move the market
+### The rules that move the US cannabis and hemp market
 
 ```mermaid
 timeline
@@ -151,7 +209,7 @@ timeline
 
 **Rules against lab shopping.** Oregon requires labs to report a failed result to the state within 24 hours and sends retests to a second, unaffiliated lab ([OHA](https://www.oregon.gov/oha/ph/diseasesconditions/chronicdisease/medicalmarijuanaprogram/pages/testing.aspx)); Washington requires the regulator's approval for any retest; Mississippi requires a confirmatory retest elsewhere after a passing reanalysis; California's 2026 track-and-trace rulemaking includes "lab shopping" safeguards and had not been adopted as of 12 November 2026 ([DCC](https://www.cannabis.ca.gov/cannabis-laws/rulemaking/dcc-2026-02-r/)). Regulators are writing these rules by hand. State mode gives them the same visibility without new reporting.
 
-## Demand signals
+### Demand signals
 
 | Event | What it shows | Source |
 |---|---|---|
@@ -165,7 +223,7 @@ timeline
 
 As the spec says ([SPEC.md](../../SPEC.md) section 2.1), the record shows inaccurate and unreported results much more than forged documents. The pitch follows: a COA should be provable, and a regulator should see a batch's tests, not "forgery is everywhere" ([pitch.md](pitch.md)).
 
-## Adjacent markets
+### Adjacent US markets
 
 | Market | Why it fits | Size signal | Source |
 |---|---|---|---|
@@ -176,7 +234,7 @@ As the spec says ([SPEC.md](../../SPEC.md) section 2.1), the record shows inaccu
 
 The protocol does not care what was tested. Supplements and kratom are where the same product meets the same problem with a larger customer base; they are the natural second market, and they are why a testing major (SGS, Mérieux, NSF, Eurofins) is a plausible buyer.
 
-## The money around it
+### The money around it
 
 | | Figure | Source |
 |---|---|---|
@@ -199,4 +257,7 @@ The tested, regulated market is the smaller part of what Americans spend on THC.
 
 ## What could not be found
 
+Beyond cannabis: an official US-only count of ISO/IEC 17025 labs; counts of pharma, food, or environmental contract labs; any digital mill-certificate standard or funded vendor; any accreditation-body scheme for verifying lab test reports; disclosed prices for pre-revenue tuck-in acquisitions in these categories.
+
+US cannabis: 
 A current national count of cannabis labs (the last is from 2020); a current count of DEA-registered hemp labs; any list of labs testing Texas consumable hemp; Texas hemp test volumes; official test volumes for most large states; any measured effect of the federal hemp change on testing (too early); whether California's 2026 rule has been adopted; any 2024 to 2026 enforcement case about forged COA documents, as opposed to inaccurate results; how often shoppers actually scan COA QR codes; and prices for any blockchain COA service.

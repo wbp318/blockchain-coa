@@ -1,76 +1,81 @@
-# Financials: what Verified COA is worth, who would buy it, and how to sell it
+# Financials: what Verified COA is worth, who would buy it, and every way to sell it
 
-> As of 12 November 2026. Estimates and judgments from public sources, each linked where it is used; not financial, legal, tax, or investment advice. The system itself is described in the [root README](../../README.md) and [SPEC.md](../../SPEC.md).
+> As of 12 November 2026. Estimates and judgments from public sources, each linked where it is used; not financial, legal, tax, or investment advice. The system itself is described in the [root README](../../README.md) and [SPEC.md](../../SPEC.md). Owned by William Brooks Parker, all rights reserved ([LICENSE](../../LICENSE)).
 
 ## The answer in brief
 
-- **Today**, built through phase 8 with no customers, the system is worth about **$150,000 to $600,000** to a strategic buyer. That is mostly the cost of rebuilding it, discounted because AI makes rebuilding cheap, plus the specification, the protocol, and a year's head start.
-- **Fully built out and adopted**, with all twelve phases on mainnet and 70 labs, 180 brands, and two state contracts paying by year five (the base case), it is worth about **$6.4 million to $10.6 million**, **about $8.5 million** at the midpoint, and up to about $13 million to a strategic buyer.
-- **The range is wide.** It runs from **$0.6 million** if it stays a Texas hemp tool to **$22 million to $34 million** if several states write verifiable COAs into their rules.
-- **What moves it** is labs and brands that pay and a state rule that names the property. The code is already built; adoption is what is for sale.
-- **The market is a niche.** There are about 170 to 220 cannabis labs in the country, and fewer each year, so labs alone top out at $1 million to $2 million a year. Larger outcomes come from brands (Texas alone has 582 hemp manufacturers), state contracts, and adjacent markets (supplements, kratom). That is why a strategic buyer who already sells to all of them is the natural exit.
-- **The interactive version** of these numbers, with a tornado chart of what moves the value, is [financials.html](financials.html): open it in Chrome.
-- **The best buyers** sell to labs or regulators already, and have shown they buy: Metrc, Alleaves, Smithers (which now owns the lab behind the leading blockchain COA), Crane NXT, and Confident LIMS.
-- **The recommendation:** sign one design-partner lab, get five to ten paying, talk to Texas regulators about state mode, and run a sale process with several buyers once there is revenue. Keep an asset sale as the fallback if no lab signs within about six months.
+- **Not only cannabis.** The system proves that any certificate of analysis or test certificate is the issuer's genuine, current document, and shows how many times a batch was tested. That fits aerospace parts, metals, pharmaceutical ingredients, food, supplements, medical devices, kratom, and cannabis and hemp in the US and abroad. More than 114,600 labs worldwide are accredited, and false certificates have killed people and grounded aircraft ([market.md](market.md)).
+- **The goal is to sell the finished system** to whoever will pay what it is worth, in any industry and any country.
+- **Finished and sold to a buyer with customers** (a testing major, a quality-software, trust-services, LIMS, or cannabis compliance company): about **$1.2 million**, in a range of **$0.5 million to $3 million**; about **$1 million to $4 million** with one real customer in production ([valuation.md](valuation.md)).
+- **Licensed industry by industry** instead (an exclusive licence for each industry, one buyer each): about **$1.6 million** in today's money for three industries, about $4.4 million for six.
+- **Today, as it stands** (built through phase 8, no customers): about **$150,000 to $600,000** to a strategic buyer; the finished asset alone, $250,000 to $1 million.
+- **Operated for five years first**: about **$8.5 million** in the base case ($6.4 million to $10.6 million), $22 million to $34 million in the strong case. Its value today, discounted for the risk, is about $1 million, close to what a buyer with customers would pay for the finished system now.
+- **The buyers likely to pay the most:** Veralto (TraceGains), Crane NXT, SGS, Eurofins, Honeywell (TrackWise), Bureau Veritas, Intertek, DigiCert, Veeva, and FoodChain ID or Mérieux; in cannabis, Metrc, Alleaves, Smithers, and Confident LIMS ([buyers.md](buyers.md)).
+- **Every way to sell it** (whole, in parts by industry or region, licensed inside another product, partnered, or grown first) is in [exit-plan.md](exit-plan.md).
+- **What raises the price most:** one real customer in production; a patent filed before any public disclosure; buyers from several industries at once; a clean ownership record. The legal steps are in the [legal plan](../legal/legal-plan.md), for Ellender & Ellender.
+- **The interactive version**, with a spinning tornado for each of the three main ways to sell, is [financials.html](financials.html): open it in Chrome.
 
 ```mermaid
 flowchart LR
   subgraph NOW["Now"]
     a["Built through phase 8<br/>no customers<br/>$150k to $600k"]
   end
-  subgraph NEXT["Next 12 months"]
-    b["Design partner, then<br/>5 to 10 paying labs<br/>contract reviewed, mainnet"]
+  subgraph PROTECT["First"]
+    p["Company formed, IP assigned,<br/>patent question settled"]
   end
-  subgraph LATER["Years 2 to 5"]
-    c["Texas rules 2027 to 2028<br/>more states, state mode<br/>supplements and kratom"]
+  subgraph FINISH["Finish"]
+    f["Phases 9 to 11: live on mainnet,<br/>contract reviewed<br/>one real issuer if possible"]
   end
-  subgraph EXIT["Exit"]
-    d["Base case, year 5<br/>$2.13M ARR<br/>about $8.5M"]
+  subgraph SELL["Sell"]
+    s1["To a buyer with customers<br/>$0.5M to $3M"]
+    s2["Or licences by industry<br/>about $1.6M for three"]
   end
-  a --> b --> c --> d
-  a -.->|"fallback: sell the asset"| sale["$50k to $600k"]
-  b -.->|"or license to a LIMS<br/>or lab group"| lic["Licence and royalty"]
+  a --> p --> f --> s1
+  f --> s2
+  f -.->|"or operate first"| op["Year 5, base case<br/>about $8.5M"]
+  a -.->|"fallback: sell as is"| sale["$50k to $600k"]
 ```
 
 ## The pages
 
 | Page | What it answers |
 |---|---|
-| [market.md](market.md) | How many labs, how many COAs, what labs pay today, the Texas and federal picture, and the adjacent markets |
-| [business-model.md](business-model.md) | Who pays and how much, what it costs to run, five years in three cases, the sales motion |
-| [valuation.md](valuation.md) | What it is worth now and fully built, by three methods, and what moves the number |
-| [buyers.md](buyers.md) | Thirty-seven possible buyers and partners in four tiers, with the deals that show their appetite |
-| [pitch.md](pitch.md) | The one-liners, the story, a seven-minute demo, the deck, objections and answers, email templates |
-| [exit-plan.md](exit-plan.md) | The routes to money, the milestones that raise the price, the data room, how a sale runs, sell or compete |
+| [market.md](market.md) | Every industry that relies on certificates, worldwide; the harm false ones have done; the rules; then US cannabis and hemp in detail |
+| [valuation.md](valuation.md) | What it is worth by avenue: today, finished, to a buyer with customers, licensed by industry, operated first; five methods; what moves the number |
+| [buyers.md](buyers.md) | The ten buyers likely to pay the most in any industry, then cannabis and hemp buyers in four tiers, with the deals that show their appetite |
+| [exit-plan.md](exit-plan.md) | Every way to sell it: whole, in parts, licensed, partnered, or grown first; what to protect first; the data room; how a sale runs |
+| [pitch.md](pitch.md) | One-liners for every audience, the pitch by industry, the story, a seven-minute demo, the deck, objections and answers, email templates |
+| [business-model.md](business-model.md) | If it is operated: who pays and how much, what it costs to run, five years in three cases, the sales motion |
+| [financials.html](financials.html) | All of it as an interactive page, with three spinning tornadoes (sell to a buyer, license by industry, operate then sell): open it in Chrome |
+| [../legal/legal-plan.md](../legal/legal-plan.md) | The legal plan and the questions for Ellender & Ellender |
 
 ## The numbers that matter
 
 | | Figure | Where |
 |---|---|---|
+| Finished, to a buyer with customers | $0.5 million to $3 million; about $1.2 million typical, $1.8 million for quality software | [valuation.md](valuation.md) |
+| Finished, with one real issuer in production | $1 million to $4 million | [valuation.md](valuation.md) |
+| Exclusive licences, three industries | About $1.6 million today; $750,000 at signing, $360,000 a year of royalties | [valuation.md](valuation.md) |
 | Value today, strategic buyer | $150,000 to $600,000 | [valuation.md](valuation.md) |
-| Value fully built, no customers | $250,000 to $1 million | [valuation.md](valuation.md) |
-| Value fully built and adopted, base case, year 5 | About $8.5 million ($6.4 million to $10.6 million) | [valuation.md](valuation.md) |
-| Recurring revenue, base case, year 5 | $2.13 million: 70 labs, 180 brands, 2 states | [business-model.md](business-model.md) |
-| Price to a lab | $499 to $2,999 a month (hypothesis); a typical lab pays about $2,000 a month for its LIMS | [business-model.md](business-model.md), [market.md](market.md) |
-| Price to a brand | $99 to $399 a month (hypothesis) | [business-model.md](business-model.md) |
-| Cannabis labs in the United States | About 170 to 220, fewer each year | [market.md](market.md) |
-| Texas hemp businesses | 582 manufacturers, 12,217 retail locations | [market.md](market.md) |
-| Direct cost per lab | About $10 to $40 a month, before support | [business-model.md](business-model.md) |
-| Platform cost in production | About $400 to $1,100 a month | [business-model.md](business-model.md) |
-| Multiples for small compliance software | 3x to 5x recurring revenue; cannabis-exposed sellers in trouble went for 0.4x | [valuation.md](valuation.md), [buyers.md](buyers.md) |
+| Finished, the asset alone | $250,000 to $1 million | [valuation.md](valuation.md) |
+| Operate, then sell: year 5, base case | About $8.5 million ($6.4 million to $10.6 million) on $2.13 million of recurring revenue | [valuation.md](valuation.md), [business-model.md](business-model.md) |
+| Accredited labs worldwide | More than 114,600; 16,674 accredited testing labs in Europe | [market.md](market.md) |
+| US cannabis labs | About 170 to 220, fewer each year | [market.md](market.md) |
+| Supplier-certificate software, a recent price | Veralto paid $350 million cash for TraceGains (2024) | [buyers.md](buyers.md) |
+| Verification businesses, revenue multiples | Parchment about 7.3x, rfXcel about 7x, Venafi about 10x recurring revenue | [valuation.md](valuation.md) |
+| Testing majors, revenue multiples | About 2x to 3x | [valuation.md](valuation.md) |
 | Conventional cost to build what exists | $0.8 million to $3.4 million | [valuation.md](valuation.md) |
 
 ## What to do next, in order
 
 ```mermaid
 flowchart TB
-  s1["1. Form the company and assign the IP<br/>lawyer and accountant, O6"] --> s2["2. Decide the open-source licence, O2"]
-  s2 --> s3["3. Sign a design-partner lab in Texas, O5<br/>free pilot, real COAs"]
-  s3 --> s4["4. Staging on Azure, test networks<br/>P8.2 to P8.5"]
-  s4 --> s5["5. Meet DSHS and TDLR<br/>show state mode"]
-  s5 --> s6["6. Independent contract review, O9<br/>then mainnet, phase 11"]
-  s6 --> s7["7. Five to ten paying labs"]
-  s7 --> s8["8. Talk to two Tier 1 buyers at once<br/>or raise a seed round"]
+  s1["1. Ellender & Ellender: ownership review,<br/>company formed, IP assigned"] --> s2["2. Patent attorney's view before task P8.4<br/>or any public demo; provisional if warranted"]
+  s2 --> s3["3. One pilot issuer under an NDA:<br/>a lab, a supplement maker, or a pharma supplier"]
+  s3 --> s4["4. Staging and test networks<br/>P8.2 to P8.5"]
+  s4 --> s5["5. Phases 9 and 10, contract review (O9)"]
+  s5 --> s6["6. Phase 11: live on mainnet"]
+  s6 --> s7["7. A sale or licence process<br/>with buyers from two or three groups"]
 ```
 
-The owner's decisions on this list (O2, O5, O6, O9) are already open items in [SPEC.md](../../SPEC.md) section 15; the build tasks are in [PLAN.md](../../PLAN.md).
+The owner's open items (O5, O6, O9) are in [SPEC.md](../../SPEC.md) section 15; the build tasks are in [PLAN.md](../../PLAN.md); the legal steps are in the [legal plan](../legal/legal-plan.md).

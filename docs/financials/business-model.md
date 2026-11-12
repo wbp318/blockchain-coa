@@ -7,7 +7,7 @@
 ```mermaid
 flowchart LR
   subgraph PAY["Who pays"]
-    lab["Testing labs<br/>a subscription per lab"]
+    lab["Issuers: testing labs and manufacturers<br/>in any industry, a subscription each"]
     brand["Brands and manufacturers<br/>their COAs in one place, supplier checks"]
     state["States<br/>a contract, or a fee the<br/>rule puts on each COA"]
     partner["LIMS vendors and lab groups<br/>a licence or revenue share"]
@@ -24,7 +24,7 @@ flowchart LR
 
 Verification is free for everyone, forever, and does not depend on the operator: that is the product's promise and its moat. Revenue comes from the parties who issue certificates, who rely on them, and who oversee them.
 
-The market sets two limits ([market.md](market.md)). Labs are few (about 170 to 220 cannabis lab sites nationwide, plus hemp, kratom, and supplement labs) but each is a $1.5 million to $4 million business already paying $600 to $8,200 a month for its LIMS. And a QR code that opens a page is already free from the leading cannabis LIMS. So the price is set against LIMS spend, and the product is sold on proof, batch history, and state mode, never on QR codes.
+It is not only for cannabis ([market.md](market.md)): any issuer of certificates of analysis or test certificates can use it, in pharmaceutical ingredients, supplements, food, metals, aerospace, and more, among more than 114,600 accredited labs worldwide. The prices below were first set against US cannabis labs, which are few (about 170 to 220) but each a $1.5 million to $4 million business already paying $600 to $8,200 a month for its LIMS; a QR code that opens a page is already free from the leading cannabis LIMS. So the product is sold on proof, batch history, and state mode, never on QR codes. Most of this page models running it; if it is sold or licensed once finished instead, these are the numbers a buyer will use to value it ([valuation.md](valuation.md)).
 
 ## Pricing to test
 
@@ -62,7 +62,9 @@ Planning assumes about $250 a month on average.
 
 Planning assumes $250,000 a year per state, in a range of $150,000 to $500,000 depending on size and on whether the regulator's view (14.1, item 3) is included. Industry funding at $1 a COA would bring a state like Nevada (about 95,000 samples a year) about $95,000 a year, so a contract is the likelier model for small states.
 
-**For partners.** A LIMS vendor or lab group that resells: a licence fee plus 20% to 30% of what its labs pay, or a per-COA royalty.
+**For partners.** A LIMS vendor, quality-software company, or lab group that resells: a licence fee plus 20% to 30% of what its customers pay, or a per-certificate royalty.
+
+**Outside cannabis (hypotheses to test).** In pharmaceutical ingredients, metals, and aerospace a single certificate can carry a lot worth thousands to millions of dollars, and a false one can cost lives or an aircraft: per-certificate pricing of $1 to $5, or enterprise subscriptions priced like supplier-quality software, are plausible there. For manufacturers checking the certificates they receive (21 CFR 111.75, 211.84), the brand plans below become a supplier-certificate desk.
 
 ## What it costs to run
 
@@ -165,7 +167,7 @@ flowchart LR
 
 The model's most sensitive assumptions, in order: how fast labs sign up (which depends on whether rules require verifiable COAs), whether brands pay to see and check their COAs, whether a state pays for state mode, and the price a lab accepts. Each case is a range to test against the first ten labs, not a forecast.
 
-**The ceiling.** Labs alone, at a leader's share, are worth about $1 million to $2 million a year: there are only a few hundred of them. Above that, growth comes from brands, states, and adjacent certificates (supplements, kratom, eventually food), or from a buyer who already sells to all of them ([buyers.md](buyers.md)). That is the main reason a strategic sale is the natural exit.
+**The ceiling.** US cannabis labs alone, at a leader's share, are worth about $1 million to $2 million a year: there are only a few hundred of them. Above that, growth comes from brands, contracts, and the other industries (supplements, food, pharmaceutical ingredients, metals, aerospace), or from a buyer who already sells to their issuers ([buyers.md](buyers.md)). That is the main reason selling or licensing the finished system is the natural exit.
 
 ## The sales motion
 

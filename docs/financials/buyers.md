@@ -2,9 +2,72 @@
 
 > Part of [the financials](README.md). Research as of 12 November 2026, from public sources linked in each row; deal values are as reported, and "undisclosed" means no price was published. Not investment advice.
 
-A buyer pays for one of four things: **a product to sell to customers it already has**, **a way into a regulator's contract**, **a defence against a competitor**, or **customers and revenue**. Today the system offers the first three; the fourth comes with the first labs ([exit-plan.md](exit-plan.md)). The best buyers are the ones for whom it is all three at once.
+The system was designed for cannabis and hemp, but it fits any industry that relies on certificates ([market.md](market.md)), so the buyers range from testing majors and quality-software companies to trust-services and cannabis compliance vendors. A buyer pays for one of four things: **a product to sell to customers it already has**, **a way into a regulator's contract**, **a defence against a competitor**, or **customers and revenue**. Today the system offers the first three; the fourth comes with the first labs ([exit-plan.md](exit-plan.md)). The best buyers are the ones for whom it is all three at once.
 
-## The map
+## The buyers likely to pay the most, in any industry
+
+Ranked by fit and by ability to pay for a finished system before it has revenue. Research as of 12 November 2026; sizes and deals with sources. None of these companies has disclosed a price for a small pre-revenue purchase, so expect an undisclosed technology deal unless pilots bring revenue first.
+
+```mermaid
+flowchart TB
+  product(("The finished system"))
+  subgraph Q["Quality and supplier-compliance software"]
+    q1["1 Veralto: TraceGains"]
+    q5["5 Honeywell: TrackWise"]
+    q9["9 Veeva"]
+  end
+  subgraph A["Authentication and traceability"]
+    a2["2 Crane NXT"]
+  end
+  subgraph T["Testing majors"]
+    t3["3 SGS"]
+    t4["4 Eurofins"]
+    t6["6 Bureau Veritas"]
+    t7["7 Intertek"]
+    t10["10 FoodChain ID, Mérieux"]
+  end
+  subgraph P["Trust services"]
+    p8["8 DigiCert"]
+  end
+  subgraph C["Cannabis and hemp"]
+    c1["Metrc, Alleaves, Smithers,<br/>Confident LIMS, below"]
+  end
+  product --- Q
+  product --- A
+  product --- T
+  product --- P
+  product --- C
+```
+
+| Rank | Buyer | Size | Why it fits | Appetite |
+|---|---|---|---|---|
+| 1 | **Veralto** (TraceGains) | Spun out of Danaher | TraceGains is a supplier-document network for food and supplements, the certificates this verifies; Veralto also owns the coding and marking that prints codes on packs | Paid $350 million cash for TraceGains, closed October 2024 ([Veralto 10-Q](https://www.sec.gov/Archives/edgar/data/1967680/000196768024000137/vlto-20240927.htm)) |
+| 2 | **Crane NXT** | FY2025 revenue $1.66 billion | Authentication is its business, and it now owns pharma traceability (Antares Vision, rfXcel) | OpSec $270 million (2024), De La Rue Authentication £300 million (2025), Antares Vision €445 million (announced 2025) |
+| 3 | **SGS** | 2025 sales CHF 6.9 billion; trades at about 14x EBITDA | Issues more certificates than anyone; entering hemp and kratom testing | 24 acquisitions in 2025, including the largest in its history ([SGS](https://www.sgs.com/news/2026/02/2025-full-year-results)) |
+| 4 | **Eurofins** | 2025 revenue €7.3 billion | The largest network of food, pharma, and environmental labs issuing certificates | 40 acquisitions in 2025; a cannabis lab in 2026 |
+| 5 | **Honeywell** (TrackWise) | Industrial group | Relying on suppliers' certificates is a recurring FDA finding against its pharma quality customers | Paid $1.3 billion for Sparta Systems (TrackWise) ([Honeywell](https://www.honeywell.com/us/en/press/2020/12/honeywell-expands-life-sciences-and-software-capabilities-through-acquisition-of-sparta-systems)) |
+| 6 | **Bureau Veritas** | 2025 revenue €6.5 billion | Its LEAP 28 strategy is built on digital trust | 9 acquisitions in 2025 adding about €96 million of revenue |
+| 7 | **Intertek** | 2025 revenue £3.4 billion | Supply-chain assurance | £156 million on 4 acquisitions in 2025 |
+| 8 | **DigiCert** | Private; a sale at about $8 billion was explored in 2021 | Extends document signing to lab certificates | Bought Vercara (2024) |
+| 9 | **Veeva** | Life-sciences software leader | Pharma quality documents (Vault QualityDocs); a supplier-certificate module fits | |
+| 10 | **FoodChain ID** (Berkshire Partners) or **Mérieux NutriSciences** | FoodChain ID owns certification bodies and software; Mérieux now owns Certified Group (about $300 million revenue) | Food and supplement certificates | Serial acquirers |
+
+**Others worth a call:**
+
+| Group | Who | Signal |
+|---|---|---|
+| Lab informatics | Siemens (Dotmatics), Thermo Fisher (SampleManager), STARLIMS, LabWare, LabVantage, Agilent, Waters | Siemens paid $5.1 billion for Dotmatics (2025); StarLIMS bought Lonza's MODA (2026) |
+| Trust services | Sectigo, Signicat, GlobalSign | Sectigo took Entrust's public certificates (2025); Signicat bought Inverid (2025); CyberArk paid $1.54 billion for Venafi, about 10x recurring revenue (2024) |
+| Industrial inspection | Applus, TÜV SÜD, TÜV Rheinland, DNV, DEKRA, LRQA, Element | Metals and parts certificates (EN 10204 3.2); Applus bought APEM at 3.5x revenue (2025) |
+| Supplier compliance | Avetta (EQT), Assent, SafetyChain, MasterControl, Ideagen | EQT paid about $3 billion for Avetta (2024); MasterControl bought Qualer (2025) |
+| Traceability | TraceLink, Optel, SAP | Antares Vision paid about 7x revenue for rfXcel (2021) |
+| Partners, not buyers | ILAC and IAF members (A2LA, ANAB, UKAS), USP, EDQM, ASTM D37 | IAF already runs a certificate-verification database for management systems |
+
+How each would value it is modelled in [valuation.md](valuation.md) and in tornado 1 of [financials.html](financials.html).
+
+## Cannabis and hemp buyers
+
+### The map
 
 ```mermaid
 flowchart TB
@@ -42,7 +105,7 @@ flowchart TB
   product -.- T4
 ```
 
-## Tier 1: the best fit
+### Tier 1: the best fit
 
 | Buyer | What they are | Why this fits | Appetite shown | What they would pay for |
 |---|---|---|---|---|
@@ -52,7 +115,7 @@ flowchart TB
 | **Crane NXT** (Crane Authentication) | Authentication and security printing; FY2025 revenue $1.66B ([results](https://www.barchart.com/story/news/166298/crane-nxt-announces-fourth-quarter-and-full-year-2025-results-raises-annual-dividend-by-6)) | Document and product authentication is its business; this is authentication of lab documents | OpSec for $270M (2024), De La Rue Authentication for £300M (2025), Antares Vision for €445M (announced 2025) | A vertical product and a regulated-market foothold |
 | **Confident LIMS** (formerly Confident Cannabis) | The cannabis and hemp LIMS most labs know | Its COA-sharing integration makes anchoring a natural add-on: the LIMS produces the COA, this proves it | No acquisitions found; private | A differentiating feature for its labs; licensing is the likelier first deal. Its free tier already gives clients QR codes and shareable links ([pricing](https://confidentlims.com/pricing)), so it competes with a QR service but not with verification |
 
-## Tier 2: a step from their core
+### Tier 2: a step from their core
 
 | Buyer | What they are | Why this fits | Signal |
 |---|---|---|---|
@@ -68,7 +131,7 @@ flowchart TB
 | **Authentix** (Blue Water) | Authentication | Bought Nanotech Security's assets for $10M (2024) | Small, opportunistic deals |
 | **Dover / Markem-Imaje** | Coding, marking, track and trace | Bought Systech (serialization, about 170 staff) in 2020 | Track and trace for regulated products |
 
-## Tier 3: partners first
+### Tier 3: partners first
 
 These are better as partners, endorsers, or customers than as buyers, and each makes the product easier to sell or to sell later:
 
@@ -80,7 +143,7 @@ These are better as partners, endorsers, or customers than as buyers, and each m
 | **Lab groups:** Kaycha (nine states; the Massachusetts state testing contract), SC Labs (Riverside-backed), ACT LAB (expanding, bought a New Jersey lab in 2026) | Customers first | A paid pilot; later, the buyer of last resort for a lab-owned product |
 | **Texas labs** accredited for consumable hemp | The first customers (owner input O5) | A design partnership |
 
-## Tier 4: weak buyers today
+### Tier 4: weak buyers today
 
 | Who | Why not now |
 |---|---|

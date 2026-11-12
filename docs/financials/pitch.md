@@ -6,11 +6,22 @@
 
 | For | Say |
 |---|---|
-| Anyone | Scan the QR code on a hemp or cannabis product and know in two seconds whether its lab report is the real one, whether it is still current, and how many times that batch was tested. |
+| Anyone | Scan the code on any certificate of analysis or test certificate (for a hemp product, a drug ingredient, a steel plate, an aircraft part) and know in two seconds whether it is the issuer's real, current document, and how many times that batch was tested. |
 | A lab | Every COA you issue becomes provably yours: anyone can check it against a public record, without trusting a website, ours included. |
 | A regulator | See lab shopping as it happens, without collecting a single result. |
-| A buyer | The verification layer for lab certificates: an open protocol, a hosted service, and a state mode for regulators, built and tested. |
+| A buyer | The verification layer for certificates of analysis and test certificates in any industry: a protocol, a hosted service, and a regulator mode, built and tested, ready to sell to the issuers you already serve. |
 | An investor | Texas already requires a QR code that verifies a COA's authenticity. This is the product that makes that requirement mean something, and it scales to every state's lab rules. |
+
+## By industry
+
+| Industry | The problem, in their words | The pitch |
+|---|---|---|
+| Aerospace parts | AOG Technics doctored genuine release certificates for more than 60,000 engine parts | "Every release certificate checkable against the issuer's own public record, in seconds, by anyone in the chain." |
+| Metals | Falsified mill and material test results (Sapa, Bradken, Kobe Steel); EU product passports for iron and steel are coming | "Record each EN 10204 certificate when it is issued; any later edit, and every retest, shows." |
+| Pharmaceutical ingredients | Diethylene glycol sold as glycerin on false certificates has killed hundreds of children; FDA cites manufacturers who rely on suppliers' certificates | "Prove the certificate came from the original maker and no trader re-papered it, as ICH Q7 already asks brokers to." |
+| Food and supplements | Peanut Corporation of America's invented certificates; 21 CFR 111.75 supplier qualification | "Supplier certificates you can verify on arrival, and re-confirm without a phone call." |
+| Testing majors | Their certificates are their product, and their brand is what gets forged | "Make every certificate you issue provable, worldwide, without anyone trusting a website." |
+| Cannabis and hemp | Inflated potency and lab shopping | The story below |
 
 ## The story, in order
 
@@ -36,7 +47,7 @@ flowchart LR
 
 | | Others, as publicly described | This |
 |---|---|---|
-| Check a COA without the vendor's website | Not shown | Yes: open contract, open verifier, a Python verifier written separately |
+| Check a COA without the vendor's website | Not shown | Yes: anyone can read the contract on the public chain, and the verifier and protocol are built to be published, with a Python verifier written separately |
 | Sample committed before the result exists | Not described | Yes |
 | How often a batch was tested | Not described | Yes, and across every lab in state mode |
 | A lab can leave the vendor and keep its history | Not described | Yes: the lab holds its own identity |
@@ -92,7 +103,7 @@ What it asks of them: record each sample at intake, and publish each COA through
 
 The offer: a free pilot of three months, then a price fixed for the first year. A design partner shapes the product and gets the lowest price.
 
-Their likely worries: "It's more work" (intake is one form; the agent and LIMS integrations come in phase 9). "Batch history will show our clients' retests" (only to people holding a COA for that batch, and only counts; every lab using it is in the same position, which is the point). "What if you go out of business?" (the lab owns its identity; every COA stays verifiable with the open verifier, forever).
+Their likely worries: "It's more work" (intake is one form; the agent and LIMS integrations come in phase 9). "Batch history will show our clients' retests" (only to people holding a COA for that batch, and only counts; every lab using it is in the same position, which is the point). "What if you go out of business?" (the lab owns its identity, and its records stay on a public blockchain; once the verifier and protocol are published, every COA stays verifiable without us).
 
 ### A regulator (Texas DSHS today, TDLR for adult use)
 
@@ -106,6 +117,10 @@ Lead with the fit from [buyers.md](buyers.md):
 
 | Buyer type | The value story |
 |---|---|
+| Quality software (Veralto's TraceGains, Honeywell's TrackWise, Veeva) | "Your customers already collect supplier certificates in your product. This makes each one provable, which FDA keeps citing them for not doing." |
+| Testing majors (SGS, Eurofins, Bureau Veritas, Intertek) | "Every certificate you issue, verifiable by anyone, anywhere: a trust service you can sell to every client." |
+| Authentication (Crane NXT) | "Document authentication for regulated industries, with traceability you already own (Antares, rfXcel)." |
+| Trust services (DigiCert, Sectigo) | "You sign documents; this proves lab certificates, with batch history no signature can show." |
 | Track and trace (Metrc) | "Retail ID shows a COA; this proves it, and adds a regulator product your contracts can carry." |
 | A lab group (Smithers) | "Own the verification feature across all your labs instead of renting one on someone else's chain." |
 | Authentication (Crane NXT, SICPA) | "Document authentication for a regulated vertical, with a regulator product and an open protocol." |
@@ -144,7 +159,7 @@ Lead with why now (the Texas rule and the 2027 session), the built product (the 
 | "What if Base goes down or changes history?" | Issuing never waits on the chain, and every day's records are sealed into Ethereum, so they stay provable without Base. |
 | "Labs won't want batch history public." | It is shown only to someone holding a COA for that batch, as counts and dates. Honest labs gain from it: lab shopping takes their customers. |
 | "Can you see our results?" | Only fingerprints go on-chain; results stay on the lab's service and are served only to someone with the COA's link. |
-| "Who runs this in seven years?" | The lab owns its identity, the verifier is open source, and the protocol is published with test vectors and a second implementation. Any COA stays verifiable even if the operator disappears. |
+| "Who runs this in seven years?" | The lab owns its identity, the records are on a public blockchain, and the verifier and protocol, with test vectors and a second implementation, are built to be published. Once they are, any COA stays verifiable even if the operator disappears. |
 | "Was it built by AI?" | Yes, from a detailed specification, with 80 test files, a Python verifier written separately that agrees on every vector, and CI on two operating systems. The contract gets an independent review before mainnet. |
 | "It's one person." | True today. The ask funds the first labs; the code was built to be handed over. |
 
