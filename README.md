@@ -40,13 +40,14 @@ On the laptop, open a link and use the browser's device toolbar (F12, then Ctrl+
 
 ## Status
 
-As of 2026-11-11:
+As of 2026-11-12:
 
 - **Done:** the protocol library, the registry contract, the `coa-verify` CLI and a Python verifier, and a walking skeleton that runs the whole flow on a local chain (phases 0 to 3).
 - **Done:** phase 4, the service: the database, sign-in with a second factor, the hash-chained audit log, intakes, COAs (upload, approve, supersede, revoke, QR artwork, proof bundles), the public endpoints, and the anchor worker that records approved records on-chain. End-to-end tests run the API, the worker, a local chain, and `coa-verify` through every scenario, with failures injected.
 - **Done:** phase 5, the public verifier: a page that checks a COA in the visitor's own browser against the blockchain, by link or by dropping in the PDF (never uploaded), in English and Spanish, with batch history, a PDF viewer, strict security headers, a phone-speed budget, and a reproducible build whose hash is published.
 - **Done:** phase 6, the lab console: sign-in with an authenticator app; intakes and COAs following the lab's state rules, with a preview drawn by the verifier itself; corrections and withdrawals; QR codes, print sheets, and stamped PDFs; a dashboard with alerts; settings for staff, API keys, and the lab's details, with the changes only the lab's own wallet can make prepared for it and confirmed from the chain; and the audit log with export. A browser test takes an empty organization to a verified COA using only the console and the verifier.
-- **Next:** batch history in full (phase 7), then public test networks with the Ethereum seal and the policymaker demo (phase 8). The owner's review of the console (checkpoint 2) is deferred and still open.
+- **Done:** phase 7, batch history: the lab's batch reference keys are kept encrypted, backed up offline, replaced, or declared lost without splitting a batch's history; readers see every sample and COA recorded for a batch with its purpose and what became of it, from the chain alone if the lab's server is down; tests show a lab cannot hide a retest and the chain gives nothing away about which batch is which.
+- **Next:** public test networks with the Ethereum seal and the policymaker demo (phase 8), which needs the owner's cloud account, domain, RPC providers, and licence decision. The owner's review of the console (checkpoint 2) is deferred and still open.
 
 CI runs every test on Windows and Linux, with real PostgreSQL on Linux. See [`PLAN.md`](./PLAN.md) for every task.
 

@@ -1,7 +1,14 @@
 // Verification in the browser (plan P5.2, P5.4) gives the protocol vectors' verdicts, reports the
 // verdict before the extended checks, and never sends a dropped file anywhere.
 import { describe, expect, test, vi } from "vitest";
-import { browserEnv, type Progress, recordedFile, verifyFile, verifyLink } from "../src/verify.ts";
+import {
+  browserEnv,
+  type Progress,
+  recordedFile,
+  verifyBundle,
+  verifyFile,
+  verifyLink,
+} from "../src/verify.ts";
 import { BASE, envFor, hex, vectors } from "./vectors.ts";
 
 async function run(kind: "link" | "file", v: (typeof vectors)[number], apiDown = false) {
@@ -83,6 +90,58 @@ describe("a dropped file", () => {
       expect(c.init?.credentials).toBe("omit");
       expect(c.init?.referrerPolicy).toBe("no-referrer");
     }
+  });
+});
+
+describe("a saved proof bundle (plan P7.5)", () => {
+  const bytesOf = (v: (typeof vectors)[number]) =>
+    new TextEncoder().encode(JSON.stringify(v.input.bundle));
+
+  // Each link vector's bundle, saved and dropped: the same verdict, except that a bundle a reader
+  // supplies is never PENDING; unrecorded, it is INVALID (6.7).
+  for (const v of vectors.filter((x) => x.input.mode === "link")) {
+    const expected = v.expected.verdict === "PENDING" ? "INVALID" : v.expected.verdict;
+    test(`saved from ${v.name}: ${expected}`, async () => {
+      const { env } = envFor(v);
+      const steps: Progress[] = [];
+      await verifyBundle(bytesOf(v), undefined, env, (p) => steps.push(p));
+      const last = steps.at(-1) as Progress;
+      expect((last.full ?? last.core)?.verdict).toBe(expected);
+    });
+  }
+
+  test("checks against the chain alone: its batch history, and nothing asked of the lab's API", async () => {
+    const v = vectors.find((x) => x.name === "VALID") as (typeof vectors)[number];
+    const { env, fetched } = envFor(v, { apiDown: true });
+    const steps: Progress[] = [];
+    await verifyBundle(bytesOf(v), undefined, env, (p) => steps.push(p));
+    const last = steps.at(-1) as Progress;
+    expect(last.full?.verdict).toBe("VALID");
+    expect(last.full?.extended.find((c) => c.id === "batch.proof")?.outcome).toBe("pass");
+    expect(last.full?.history?.length).toBeGreaterThan(0);
+    expect(fetched.filter((u) => u.includes("/public/"))).toEqual([]);
+  });
+
+  test("with the COA's file: the file is checked against the bundle; another file fails", async () => {
+    const v = vectors.find((x) => x.name === "VALID") as (typeof vectors)[number];
+    const file = hex(vectors.find((x) => x.name === "VALID-file-only")?.input.fileHex as string);
+    const verdictWith = async (f: Uint8Array) => {
+      const steps: Progress[] = [];
+      await verifyBundle(bytesOf(v), f, envFor(v).env, (p) => steps.push(p));
+      const last = steps.at(-1) as Progress;
+      return { verdict: (last.full ?? last.core)?.verdict, file: last.file };
+    };
+    expect(await verdictWith(file)).toEqual({ verdict: "VALID", file });
+    expect((await verdictWith(new TextEncoder().encode("%PDF-1.7 other"))).verdict).toBe("INVALID");
+  });
+
+  test("what is not a bundle is INVALID, never an error of the page", async () => {
+    const v = vectors.find((x) => x.name === "VALID") as (typeof vectors)[number];
+    const steps: Progress[] = [];
+    await verifyBundle(new TextEncoder().encode("not json"), undefined, envFor(v).env, (p) =>
+      steps.push(p),
+    );
+    expect(steps.at(-1)?.core?.verdict).toBe("INVALID");
   });
 });
 

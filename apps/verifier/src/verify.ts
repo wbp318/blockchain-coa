@@ -237,6 +237,35 @@ export async function verifyLink(id: string, env: Env, on: (p: Progress) => void
 }
 
 /**
+ * A proof bundle the reader saved from a verification page, with the COA's file if they have it
+ * (6.7 inputs; plan P7.5). Everything is checked against the chain, and nothing is fetched from
+ * the lab's server, so it works with that server off, batch history included.
+ */
+export async function verifyBundle(
+  bundleBytes: Uint8Array,
+  file: Uint8Array | undefined,
+  env: Env,
+  report: (p: Progress) => void,
+): Promise<void> {
+  const on = (p: Progress) => report(file ? { ...p, file } : p);
+  try {
+    on({ stage: "resolving" });
+    const trust = await trustFor(env);
+    const deps = depsFor(env, trust.issuer.chainId);
+    const bundle = asBundle(bundleBytes);
+    const input: VerifyInput = { mode: "bundle", bundle, ...(file ? { file } : {}) };
+    on({ stage: "checking", ...(bundle ? { bundle } : {}) });
+    const core = await verifyCore(input, trust, deps);
+    const { context: _c, ...shown } = core;
+    on({ stage: "extended", core: shown, ...(bundle ? { bundle } : {}) });
+    const full = await complete(core, input, trust, deps);
+    on({ stage: "done", core: shown, full, ...(bundle ? { bundle } : {}) });
+  } catch (e) {
+    on({ stage: "done", core: errorResult(e instanceof Stop ? e.message : String(e)) });
+  }
+}
+
+/**
  * A file the reader holds: hashed here, never uploaded (9.4). Looked up on the chain by its hash,
  * which works with the lab's API switched off; if the API answers, its bundle adds the details.
  */

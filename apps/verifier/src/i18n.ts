@@ -18,6 +18,8 @@ const en = {
     idLabel: "Or enter the COA's ID or verification link",
     idSubmit: "Check",
     badId: "That is not a COA ID or a verification link.",
+    bundleHint:
+      "Saved a proof bundle (.json) from a verification page? Drop it here, with the PDF if you have it: it is checked against the blockchain alone, even when the lab's server is down.",
   },
   verdict: {
     VALID: [
@@ -265,6 +267,8 @@ const es: Strings = {
     idLabel: "O escriba el ID del COA o su enlace de verificación",
     idSubmit: "Verificar",
     badId: "Eso no es un ID de COA ni un enlace de verificación.",
+    bundleHint:
+      "¿Guardó un paquete de prueba (.json) desde una página de verificación? Suéltelo aquí, con el PDF si lo tiene: se verifica solo contra la cadena de bloques, aun cuando el servidor del laboratorio no responda.",
   },
   verdict: {
     VALID: [

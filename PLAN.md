@@ -247,7 +247,7 @@ The pieces exist from phases 1 and 4. This phase finishes the behaviour and the 
 - [x] **P7.2** Rotation: `retired` and `lost`. Bundles carry a proof for every key not lost; the verifier takes the union; the `lost` warning from 6.3.
 - [x] **P7.3** Records with no tracking key: console and verifier wording.
 - [x] **P7.4** Tests for threats T6 and T15: two samples of one batch always share a reference; a tag number alone yields nothing; a COA holder can list the batch from the chain; the counts match.
-- [ ] **P7.5** The timeline: purpose labels, revoked intakes, superseded COAs, and void records shown and marked with the date their key was invalidated. A missing or invalid batch proof shows as a warning in place of the timeline.
+- [x] **P7.5** The timeline: purpose labels, revoked intakes, superseded COAs, and void records shown and marked with the date their key was invalidated. A missing or invalid batch proof shows as a warning in place of the timeline.
 
 **Done when:** a batch with two intakes and three COAs, one superseded, displays correctly from the chain alone with the API switched off.
 
@@ -271,6 +271,11 @@ Notes:
   - T6, one batch, one reference: two samples of a lot typed differently ("HEMP-9|LOT-77", "hemp 9 | lot 77") share a reference, another lot does not, and a third sample after a key rotation (published from the admin's wallet and activated by the worker) still shares it; the registry's batch index holds all three.
   - T6, the holder's view: a batch of two intakes and three COAs, one superseded; a reader with only a saved bundle and the lab's server off lists all five from the chain with `coa-verify`, statuses included, and the counts match the lab's own records and the chain's index.
   - T15, a tag alone: every reference an outsider could compute from the tag (hashes of the id, the normalized id, the VRF message, and a valid construction under their own key) differs from the real one and finds nothing on-chain; no log or transaction sent to the registry contains the tag, the lot number, the lab sample ID, or the product name; what the chain does show is that records share an unnamed reference (10.3).
+- P7.5 (done 2026-11-12), and with it Phase 7:
+  - The timeline (most of it came with P7.2): each record's kind and purpose (compliance, R&D, retest, QA, regulatory, other), what became of it (replaced, withdrawn, void), a count of each beside the totals, the COA being read, and for a void record the date its key was declared invalid from (core's `HistoryEntry.voidFrom`). A revoked intake reads "Sample received · withdrawn". A missing or invalid proof is a warning in place of the timeline; a lost key is a warning above it. English and Spanish; page tests cover each.
+  - The done-when needed a way for a reader to reach the chain without the lab's server: the verifier now takes a proof bundle saved from a result page, alone or with the PDF (`verifyBundle`), and checks it against the chain only (spec 9.4 gains the route and the rule). Every link vector's bundle, dropped, gives its verdict, PENDING becoming INVALID as 6.7 requires.
+  - The done-when, in a browser (`specs/verifier.spec.ts`, phone): the e2e lab's new `/__e2e/batch` control records two intakes (one a retest) and three COAs, one superseded. The reader opens the retest's COA, sees "2 samples and 3 COAs ... Of these: 1 replaced" and five entries, and saves the bundle; the lab's server is switched off; the bundle dropped on the home page gives the same verdict and the same five entries, with no request to the lab's API.
+  - Owner checkpoint 2 is still open (deferred).
 
 ## Phase 8 — Public test networks, Ethereum seal, and policy demo (L)
 
@@ -409,8 +414,8 @@ Work that is not code and can run alongside the build.
 | 4 Service | Done 2026-11-11; the two-worker test passes on CI's PostgreSQL |
 | 5 Public verifier | Done 2026-11-11 |
 | 6 Lab console | Done 2026-11-11; owner checkpoint 2 deferred, still open |
-| 7 Batch history | In progress |
-| 8 Test networks, Ethereum seal, policy demo | Not started |
+| 7 Batch history | Done 2026-11-12 |
+| 8 Test networks, Ethereum seal, policy demo | Next; needs the owner's cloud account, domain, RPC providers, and licence decision (O2) |
 | 9 Evidence, agent, audit | Not started |
 | 10 Hardening | Not started |
 | 11 Launch | Not started |

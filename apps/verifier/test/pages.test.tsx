@@ -138,7 +138,7 @@ describe("the result page", () => {
         voidFrom: at("2026-11-05T09:00:00Z"),
       },
     ];
-    const withProof = (outcome: "warn" | "skip", h?: HistoryEntry[]) => {
+    const withProof = (outcome: "warn" | "skip" | "fail", h?: HistoryEntry[]) => {
       const { history: _h, ...rest } = full;
       return {
         ...progress,
@@ -171,6 +171,11 @@ describe("the result page", () => {
     expect(es).toContain("De ellos: 1 reemplazado, 1 retirado, 1 anulado.");
     expect(es).toContain("Muestra recibida · reanálisis · retirado");
     expect(es).toContain(STRINGS.es.history.lostKey);
+
+    // A missing or invalid proof: a warning in place of the timeline, never silence (6.7).
+    const failed = read(render(withProof("fail"), env));
+    expect(failed).toContain(STRINGS.en.history.proofFailed);
+    expect(failed).not.toContain("This lab recorded");
 
     // No tracking ID: the page says the history is unavailable, and why.
     const none = read(render(withProof("skip"), env));

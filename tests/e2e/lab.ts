@@ -227,6 +227,7 @@ export async function startLab(o: LabOptions): Promise<Lab> {
     file: Uint8Array,
     product = PRODUCTS[0] as string,
     lot = "LOT-42",
+    purpose = "compliance",
   ) {
     const rx = await signedIn(env, `rx-${tag}@demolab.example`, ["receiver"]);
     const pub = await signedIn(env, `pub-${tag}@demolab.example`, ["publisher"]);
@@ -236,12 +237,13 @@ export async function startLab(o: LabOptions): Promise<Lab> {
     const intake = (
       await rx.post(
         "/api/v1/intakes",
-        intakeBody({ receivedAt: nowIso() }, { tracking, labSampleId, name: product }),
+        intakeBody({ receivedAt: nowIso(), purpose }, { tracking, labSampleId, name: product }),
       )
     ).json;
     const draft = coaDraft();
     draft.report.issuedAt = nowIso();
     draft.report.number = `R-${tag.toUpperCase()}`;
+    draft.report.purpose = purpose;
     draft.lab.name = "Demo Testing Laboratory (fictional)";
     draft.sample.name = product;
     draft.sample.labSampleId = labSampleId;
@@ -525,6 +527,44 @@ export async function startLab(o: LabOptions): Promise<Lab> {
       );
       await settle();
       return Response.json({ coaId: made.coaId, link: `${base}/v/${made.coaId}` });
+    }
+    // Phase 7's batch (plan P7.5): a sample and its COA, a retest sample and its COA, and a
+    // correction of the first COA. Two intakes and three COAs, one superseded, under one lot.
+    if (path === "/__e2e/batch" && req.method === "POST") {
+      const n = ++testCoas;
+      const product = "Hemp Gummies 25mg";
+      const lot = `LOT-B${n}`;
+      const pdf = (report: string) => coaPdf(coaLines(product, lot, report, "0.2"));
+      const first = await publish(`b${n}a`, pdf(`R-B${n}A`), product, lot);
+      const retest = await publish(`b${n}b`, pdf(`R-B${n}B`), product, lot, "retest");
+      await settle();
+      const correction = (
+        await first.ap.post(`/api/v1/coas/${first.coaId}/supersede`, {
+          reasonCode: "minor-correction",
+          reason: "Report number misprinted",
+        })
+      ).json.coaId as string;
+      const draft = coaDraft();
+      draft.report.issuedAt = nowIso();
+      draft.report.number = `R-B${n}A-REV1`;
+      draft.lab.name = "Demo Testing Laboratory (fictional)";
+      draft.sample.name = product;
+      draft.sample.tracking = { scheme: "lot", jurisdiction: "US-TX", id: `HEMP-9|${lot}` };
+      (draft.sample as Record<string, unknown>)["batch"] = { number: lot };
+      await first.pub.patch(
+        `/api/v1/coas/${correction}`,
+        coaForm({ draft, file: pdf(`R-B${n}A-REV1`), name: "COA-corrected.pdf" }),
+      );
+      await first.pub.post(`/api/v1/coas/${correction}/submit`);
+      const approved = await first.ap.post(`/api/v1/coas/${correction}/approve`);
+      if (approved.status !== 200) throw new Error(JSON.stringify(approved.json));
+      await settle();
+      return Response.json({
+        first: first.coaId,
+        retest: retest.coaId,
+        correction,
+        link: `${base}/v/${retest.coaId}`,
+      });
     }
     // The worker records what is queued, as a minute or so of real time would.
     if (path === "/__e2e/settle" && req.method === "POST") {

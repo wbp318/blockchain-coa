@@ -1,6 +1,7 @@
 // The public verifier in a phone-sized browser against the whole local stack (plans P5.7, P5.8).
 // Every verdict; and on every page: no request to a host other than the lab's verification host
 // and the RPC endpoint, no Content Security Policy violation, and no accessibility violation.
+import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 
@@ -141,4 +142,74 @@ test.describe("a file", () => {
       await request.get("/__e2e/api?on=1");
     }
   });
+});
+
+// Phase 7's done-when (plan P7.5): a batch with two intakes and three COAs, one superseded, shown
+// correctly from the chain alone with the lab's server switched off. The reader saved the proof
+// bundle from the verification page while the server was up, and drops it in later.
+test("a batch's history from the chain alone, with the lab's server off", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  const b = (await (await request.post("/__e2e/batch")).json()) as { link: string };
+  const history = page.locator("section", {
+    has: page.getByRole("heading", { name: "Batch history" }),
+  });
+  const items = history.locator("ol.timeline li");
+  const expectBatch = async () => {
+    await expect(
+      history.getByText(
+        "This lab recorded 2 samples and 3 COAs for this batch. Of these: 1 replaced.",
+      ),
+    ).toBeVisible();
+    await expect(items).toHaveCount(5);
+    for (const [text, n] of [
+      [/Sample received · compliance$/, 1],
+      [/Sample received · retest$/, 1],
+      [/COA issued · compliance · replaced$/, 1],
+      [/COA issued · retest · this COA$/, 1],
+      [/COA issued · compliance$/, 1],
+    ] as const) {
+      await expect(items.filter({ hasText: text })).toHaveCount(n);
+    }
+    await expect(page.getByText(/did not supply a valid batch proof/)).toHaveCount(0);
+  };
+
+  // With the server up: the retest's COA by its link, and its proof bundle saved.
+  await page.goto(b.link);
+  await expect(verdict(page, HEADING["VALID"] as string)).toBeVisible();
+  await expectBatch();
+  await page.getByText("Technical details").click();
+  const download = page.waitForEvent("download");
+  await page.getByRole("link", { name: "Download the proof bundle" }).click();
+  const file = await download;
+  const saved = {
+    name: file.suggestedFilename(),
+    mimeType: "application/json",
+    buffer: readFileSync(await file.path()),
+  };
+  expect(saved.name).toBe("coa-bundle.json");
+
+  await request.get("/__e2e/api?on=0");
+  try {
+    const seen = watch(page);
+    const asked: string[] = [];
+    page.on("request", (r) => {
+      const path = new URL(r.url()).pathname;
+      if (path.startsWith("/public/")) asked.push(path);
+    });
+    await page.goto("/");
+    await expect(page.getByText(/Saved a proof bundle \(\.json\)/)).toBeVisible();
+    await page.locator('input[type="file"]').setInputFiles(saved);
+    await expect(verdict(page, HEADING["VALID"] as string)).toBeVisible();
+    await expectBatch();
+    // Nothing asked of the lab's API; the chain was read. (The domain check still tries the
+    // lab's .well-known file, and only warns that it is unreachable, as spec 6.5 says.)
+    expect(asked).toEqual([]);
+    expect([...seen.hosts]).toEqual(expect.arrayContaining([new URL(s.rpc).host]));
+    await expectClean(page, seen);
+  } finally {
+    await request.get("/__e2e/api?on=1");
+  }
 });

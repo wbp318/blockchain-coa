@@ -1095,7 +1095,7 @@ Turns approved records into on-chain records. It is the only component allowed t
 
 A static single-page application. Every check in 6.7 runs in the visitor's browser using the `core` library.
 
-**Routes.** `/` (drop a file, or type an id); `/v/{coaId}` and `/V/{COAID}` (QR landing); `/about` (what a result does and does not prove); `/independent` (how to verify without this site).
+**Routes.** `/` (drop a file, a proof bundle saved from a result page with or without its file, or type an id); `/v/{coaId}` and `/V/{COAID}` (QR landing); `/about` (what a result does and does not prove); `/independent` (how to verify without this site).
 
 **The result page, top to bottom.**
 
@@ -1112,6 +1112,7 @@ A static single-page application. Every check in 6.7 runs in the visitor's brows
 
 - Chain reads go to at least two independent RPC endpoints and must agree. A visitor may supply their own.
 - A dropped file is hashed locally and is never uploaded.
+- A dropped bundle is checked against the chain without the lab's server, batch history included, so a reader who saved one can check the COA and its batch while that server is down.
 - No cookies, no analytics scripts, no third-party requests other than the lab API, the RPC endpoints, and the issuer's `.well-known` file.
 - Works on a three-year-old mid-range phone on a 4G connection: verdict visible within 2.5 seconds at the 75th percentile. The PDF viewer and the BLS code are loaded only when needed.
 - WCAG 2.2 AA. English and Spanish at launch.

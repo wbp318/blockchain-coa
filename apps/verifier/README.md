@@ -30,7 +30,7 @@ replaces it. A visitor may bring their own endpoints with `?rpc=<url>&rpc=<url>`
 
 ## Routes
 
-`/` (drop a file, or type an id or link), `/v/{coaId}` and `/V/{COAID}` (the QR landing), `/about`,
+`/` (drop a file or a saved proof bundle, or type an id or link), `/v/{coaId}` and `/V/{COAID}` (the QR landing), `/about`,
 `/independent`. English and Spanish: `?lang=es`, else the browser's preference; nothing is stored.
 
 ## The result
@@ -49,6 +49,10 @@ sees a draft exactly as a reader will; the console gives them React, the verifie
 A dropped file is read and hashed on the device. Only its hash, and lookups by it, leave; a test
 proves no request carries a body. The file check works with the lab's API switched off when the
 issuer is pinned, since the record is found on-chain by the file's hash.
+
+A proof bundle saved from a result page ("Download the proof bundle") can be dropped later, alone or
+with the PDF (`verifyBundle`). It is checked against the chain only: nothing is asked of the lab's
+API, so the verdict and the batch history work with that server off (plan P7.5).
 
 ## Tests
 
