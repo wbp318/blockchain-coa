@@ -1,7 +1,7 @@
 # pyverify
 
 An independent verifier for Verified COA records, written in Python with the standard library
-only, from `docs/protocol.md` and the test vectors alone. It exists to prove the protocol is
+only, from [docs/protocol.md](../../docs/protocol.md) and the test vectors alone. It exists to prove the protocol is
 complete enough to implement without reading the TypeScript (spec section 13). Where the
 document is not enough, the document is fixed, not this code.
 
@@ -20,6 +20,6 @@ record-hash vectors, and agrees with `coa-verify` on every record in `pnpm demo`
 
 **Not yet (plan P10.2).** The full 6.2 schema, extended checks, batch proofs (BLS12-381),
 Merkle and seal proofs, file-only and link modes, and replay. Each will be written from
-`docs/protocol.md` and checked against every vector.
+[docs/protocol.md](../../docs/protocol.md) and checked against every vector.
 
 Tests: `python -m unittest discover -s tests -t .`

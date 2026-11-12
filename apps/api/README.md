@@ -18,7 +18,7 @@ pnpm --filter @vcoa/api start
 
 `user:create` prints a generated password once; set `VCOA_PASSWORD` to choose one. `vrf-key:create`
 makes the organization's first VRF key for batch references (spec 6.3). Configuration is in
-[`.env.example`](.env.example).
+[.env.example](.env.example).
 
 ## VRF keys and their secrets
 
@@ -72,18 +72,18 @@ scopes, never `admin`, and can approve a COA only when the organization enables 
 
 ## Rules every route follows
 
-Each route is declared in a registry (`src/http.ts`) with its permission, whether it needs step-up,
+Each route is declared in a registry ([src/http.ts](src/http.ts)) with its permission, whether it needs step-up,
 whether it changes state, and its request schema. From that:
 
 - The guard checks the permission before the handler runs.
 - A route that changes state does it through `ctx.mutate`, one transaction inside the organization's
   row-level security. The transaction must append to the audit log or it rolls back. A route that
   succeeds without an audit entry is a `500`.
-- `test/audit.test.ts` holds one working example per state-changing route and fails if a route has
+- [test/audit.test.ts](test/audit.test.ts) holds one working example per state-changing route and fails if a route has
   no example or its example adds nothing to the audit log. A new route needs an example there.
 - Errors are `application/problem+json` (RFC 9457), with a `requestId` that matches the response's
   `x-request-id` header and the logs.
-- Every authenticated write accepts an `Idempotency-Key` header (`src/idempotency.ts`): a repeat
+- Every authenticated write accepts an `Idempotency-Key` header ([src/idempotency.ts](src/idempotency.ts)): a repeat
   with the same key gets the first answer, marked `Idempotent-Replayed: true`, and acts once. Keys
   belong to their caller and last 24 hours; a different request under the same key is `422`, and a
   repeat while the first runs is `409`. A multipart upload is matched by its fields and file

@@ -1,7 +1,7 @@
 # Deployments
 
 One record per chain the registry is deployed to, written by
-`packages/contracts/scripts/deploy.ts` as `<chainId>.json`: the address, the deterministic deployer
+[packages/contracts/scripts/deploy.ts](../packages/contracts/scripts/deploy.ts) as `<chainId>.json`: the address, the deterministic deployer
 and salt, the deployment transaction and block, the init-code and runtime-bytecode hashes, and the
 compiler settings (spec 7.6).
 

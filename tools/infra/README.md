@@ -4,8 +4,8 @@ The staging environment (plan P8.2; spec 12, Hosting; owner input O4, decided 20
 
 | Piece | Azure resource | Notes |
 |---|---|---|
-| Web process (`apps/gateway`): the API, the console, the verifier, each on its own host | Container App, 0.5 vCPU, 1 GiB; 0 to 2 replicas | HTTPS only; managed certificates once DNS is in place |
-| Anchor worker (`apps/worker`) | Container App, 0.25 vCPU, 0.5 GiB; exactly 1 replica, no ingress | One transaction in flight per signer (spec 9.3) |
+| Web process ([apps/gateway](../../apps/gateway)): the API, the console, the verifier, each on its own host | Container App, 0.5 vCPU, 1 GiB; 0 to 2 replicas | HTTPS only; managed certificates once DNS is in place |
+| Anchor worker ([apps/worker](../../apps/worker)) | Container App, 0.25 vCPU, 0.5 GiB; exactly 1 replica, no ingress | One transaction in flight per signer (spec 9.3) |
 | Signing keys | Key Vault Premium: an HSM-backed EC key on P-256K per lab | Only the worker's identity may sign (spec 10.2) |
 | The secret store's master key, the database URL | Key Vault secrets, read by the apps' identities | Never in an output, a log, or the repository |
 | Files and bundles | Blob Storage, versioned, version-level immutability | No public access, no shared keys; every version locked for `retentionDays` |
@@ -14,10 +14,41 @@ The staging environment (plan P8.2; spec 12, Hosting; owner input O4, decided 20
 | Logs | Log Analytics, 30 days | |
 | Alerts to the operator | An action group emailing `operatorEmail`, and two log alert rules on the worker's alert lines: critical within 5 minutes, warnings every 15 | Spec 9.3; plan P8.7 |
 
-Everything is in `main.bicep`. `pnpm --filter @vcoa/infra test` compiles it with a pinned Bicep
+```mermaid
+flowchart LR
+  gh["GitHub Actions<br/>Deploy staging, run by hand"] -->|"OpenID Connect,<br/>no stored password"| rg
+  subgraph rg["Resource group vcoa-staging, South Central US"]
+    acr[("Container Registry<br/>the two images")]
+    subgraph env["Container Apps environment"]
+      gw["Gateway app<br/>API · console · verifier<br/>0 to 2 replicas, HTTPS"]
+      wk["Worker app<br/>exactly 1 replica, no ingress"]
+    end
+    kv["Key Vault Premium<br/>HSM P-256K key per lab<br/>secrets: master key, database URL"]
+    pg[("PostgreSQL 17<br/>Flexible Server")]
+    st[("Blob Storage<br/>versioned, immutable versions")]
+    la["Log Analytics"]
+    ag["Action group and two<br/>log alert rules"]
+  end
+  users["Lab staff and readers"] -->|"console and verification hosts"| gw
+  acr -->|"pulled by the apps' identities"| gw
+  acr --> wk
+  gw -->|"secrets by reference"| kv
+  wk -->|"signs; the key never leaves"| kv
+  gw --> pg
+  wk --> pg
+  gw --> st
+  wk --> st
+  gw --> la
+  wk -->|"metrics and alert lines"| la
+  la --> ag
+  ag -->|"email"| op["Operator"]
+  wk -->|"transactions"| rpcs["RPC providers<br/>Base Sepolia, Ethereum Sepolia"]
+```
+
+Everything is in [main.bicep](main.bicep). `pnpm --filter @vcoa/infra test` compiles it with a pinned Bicep
 release (downloaded once from Microsoft and checked against the SHA-256 GitHub records for it) and
 checks the properties above. The images come from `Dockerfile`; CI builds and starts both on every
-push (`.github/workflows/ci.yml`, job *Container images*), since no development machine has Docker.
+push ([.github/workflows/ci.yml](../../.github/workflows/ci.yml), job *Container images*), since no development machine has Docker.
 
 Rough cost for staging: $30 to $55 a month, most of it the database (about $15), the always-on
 worker (about $10), the registry ($5), and Key Vault HSM keys ($1 each a month). The gateway costs

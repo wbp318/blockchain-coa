@@ -26,7 +26,7 @@ is never asked which chain endpoints to trust.
 | `state` | State mode (spec 14.1): `{ authority, name, metadataUrl?, labs? }`. Batch proofs are accepted only from the state's `authority` (an issuer), whose VRF key is read from its issuer metadata at `metadataUrl` (absolute, or on this host; by default the on-chain `metadataURI`, which the Content Security Policy admits only on this host) and used only if the document hashes to its on-chain `metadataHash`. The batch history then counts every lab under the batch, named from `labs` (issuer id to name). |
 | `allowSingleRpc`, `allowDevelopmentHosts` | Development only |
 
-`public/verifier.json` is the development file (a local chain, one endpoint). Every deployment
+[public/verifier.json](public/verifier.json) is the development file (a local chain, one endpoint). Every deployment
 replaces it. A visitor may bring their own endpoints with `?rpc=<url>&rpc=<url>`.
 
 ## Routes
@@ -67,7 +67,7 @@ checked them: valid, replaced, withdrawn, or "recording in progress", which says
 verified. An invalid result shows what failed, not the lab's claims. Every page states what a result
 does not prove (spec 3.3). Text from a COA is rendered as text.
 
-The product to match and the results are drawn by `src/record-view.tsx`, exported as
+The product to match and the results are drawn by [src/record-view.tsx](src/record-view.tsx), exported as
 `@vcoa/verifier/record-view`. The lab console renders the same components in its preview, so a lab
 sees a draft exactly as a reader will; the console gives them React, the verifier Preact.
 
@@ -81,20 +81,20 @@ API, so the verdict and the batch history work with that server off (plan P7.5).
 
 ## Tests
 
-`pnpm --filter @vcoa/verifier test`: every verdict vector in `packages/core/test-vectors/verdicts`
+`pnpm --filter @vcoa/verifier test`: every verdict vector in [packages/core/test-vectors/verdicts](../../packages/core/test-vectors/verdicts)
 run through the browser code path (link and file), the order in which results arrive, the file
 never leaving the device, routes, languages, and the result page for every verdict in both
 languages, including that COA text cannot inject markup.
 
 The BLS code behind batch history and the PDF viewer (pdf.js) are separate chunks, fetched only
-when needed; `test/build.test.ts` builds the app and checks it. The viewer draws pages onto
+when needed; [test/build.test.ts](test/build.test.ts) builds the app and checks it. The viewer draws pages onto
 canvases only: no forms, no live links, and no PDF JavaScript, since pdf.js's scripting sandbox is
 never part of the build (the test checks that too). It shows a file from the lab's server only if
 its SHA-256 is the one on record.
 
 ## Security
 
-`tooling/sri.ts` adds Subresource Integrity at build time: integrity attributes on the entry script
+[tooling/sri.ts](tooling/sri.ts) adds Subresource Integrity at build time: integrity attributes on the entry script
 and stylesheet, and an import map whose `integrity` table covers every chunk, including those loaded
 later (browsers apply it to dynamic imports). The import map is the page's only inline script; its
 hash goes to `dist/csp-hashes.json`.
@@ -105,12 +105,12 @@ build`, with the deployment's `dist/verifier.json` in place, `pnpm headers` writ
 only to the site and the configured RPC endpoints, no framing; `Referrer-Policy: no-referrer`,
 `X-Robots-Tag: noindex`, `nosniff`, and more) and `dist/_redirects` (every route to the one page).
 Hosts that read neither file must serve the same headers (`securityHeaders()` in
-`tooling/headers.ts`) and must compress (gzip or brotli). `robots.txt` disallows everything.
+[tooling/headers.ts](tooling/headers.ts)) and must compress (gzip or brotli). [robots.txt](public/robots.txt) disallows everything.
 
 ## Budgets
 
 - The script every visitor downloads before a verdict: under 110 KB gzipped (92 KB now; the build
-  test fails above the budget). The page ships Preact in place of React (`vite.config.ts` aliases
+  test fails above the budget). The page ships Preact in place of React ([vite.config.ts](vite.config.ts) aliases
   it), and its chain client carries only the three reads the registry reader makes.
 - Time to verdict: under 2.5 s on Lighthouse's "slow 4G" (1.6 Mbps, 150 ms latency) with the CPU
   slowed four times, from a cold cache (2.2 s now). The configuration is preloaded, the bundle is
@@ -119,7 +119,7 @@ Hosts that read neither file must serve the same headers (`securityHeaders()` in
 
 ## Browser tests
 
-`tests/e2e` runs a phone-sized Chromium against the whole local stack (chain, API, worker, and this
+[tests/e2e](../../tests/e2e) runs a phone-sized Chromium against the whole local stack (chain, API, worker, and this
 verifier served with its real headers): every verdict, the file check with the lab's API switched
 off, the PDF viewer, Spanish, the uppercase QR route, and the budget. On every page it fails on a
 request to any host other than the verification host and the RPC endpoint, on any CSP violation,

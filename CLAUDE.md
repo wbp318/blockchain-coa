@@ -4,20 +4,20 @@ Guidance for anyone, human or model, building this repository.
 
 ## Start here
 
-Read `SPEC.md` (what to build and why) and `PLAN.md` (the order, and how to know each step is done), then continue with the next unchecked task in `PLAN.md`.
+Read [SPEC.md](SPEC.md) (what to build and why) and [PLAN.md](PLAN.md) (the order, and how to know each step is done), then continue with the next unchecked task in [PLAN.md](PLAN.md).
 
 ## Ground rules
 
-These are copied from `PLAN.md`; if the two ever differ, `PLAN.md` wins.
+These are copied from [PLAN.md](PLAN.md); if the two ever differ, [PLAN.md](PLAN.md) wins.
 
-1. `SPEC.md` is the source of truth. If the plan and the spec disagree, the spec wins. If the spec is silent, ambiguous, or wrong, stop, raise it with the owner, and write the resolution into the spec before continuing.
+1. [SPEC.md](SPEC.md) is the source of truth. If the plan and the spec disagree, the spec wins. If the spec is silent, ambiguous, or wrong, stop, raise it with the owner, and write the resolution into the spec before continuing.
 2. Work in phase order. Do not start a phase until the previous phase's acceptance checks pass.
-3. Write tests first for `packages/core` and `packages/contracts`. These two define what "verified" means.
-4. The protocol (spec sections 6, 7, and 8.5) is stable from Phase 3 and frozen at mainnet deployment in Phase 11. A change before then updates the spec, the test vectors, the TypeScript and Python implementations, and `docs/protocol.md` together, and the owner is told. After Phase 11 a change needs a new protocol version and the owner's agreement.
+3. Write tests first for [packages/core](packages/core) and [packages/contracts](packages/contracts). These two define what "verified" means.
+4. The protocol (spec sections 6, 7, and 8.5) is stable from Phase 3 and frozen at mainnet deployment in Phase 11. A change before then updates the spec, the test vectors, the TypeScript and Python implementations, and [docs/protocol.md](docs/protocol.md) together, and the owner is told. After Phase 11 a change needs a new protocol version and the owner's agreement.
 5. Tasks marked **[OWNER]** need the owner: real keys, real money, purchases, legal questions, publishing, and anything on a production chain. Prepare everything up to that point, then stop and ask.
 6. Never commit a secret. Never use a real private key or real funds in development or tests.
 7. The development machine is Windows 11 with Node 24, git, Python 3.13, and the GitHub CLI. No Docker, no WSL. Every development and test command must work there.
-8. Tick each task's box in `PLAN.md` when its tests pass. Commit after each task with a message that names the task id.
+8. Tick each task's box in [PLAN.md](PLAN.md) when its tests pass. Commit after each task with a message that names the task id.
 9. Keep `core`, `contracts`, `chain`, `cli`, `verifier`, and `pyverify` free of imports from anything proprietary (spec section 12).
 
 **Definition of done** for any task (spec section 13): tests written and passing; lint and type checks clean; documentation updated; no secret in the repository; any new action appears in the audit log.
@@ -33,11 +33,11 @@ Run from the repository root.
 | `pnpm lint` | Biome lint and format check. `pnpm format` fixes what it can. |
 | `pnpm typecheck` | `tsc --noEmit` in every package. In `contracts` it compiles first, because contract types are generated. |
 | `pnpm build` | Build every package (`tsc` for libraries, Vite for the two web apps, Hardhat for contracts) |
-| `pnpm --filter @vcoa/e2e browsers` | Once per machine: download the Chromium the verifier's browser tests use (`tests/e2e`) |
-| `pnpm check:licenses` | Fail if any dependency's licence is not allowed by `license-policy.json` |
+| `pnpm --filter @vcoa/e2e browsers` | Once per machine: download the Chromium the verifier's browser tests use ([tests/e2e](tests/e2e)) |
+| `pnpm check:licenses` | Fail if any dependency's licence is not allowed by [license-policy.json](license-policy.json) |
 | `pnpm dev` | Dev servers (the web apps for now) |
 | `pnpm demo` | The walking skeleton: a local chain, the registry, a fictional lab, and `coa-verify` through every change of state. Fails if any verdict is unexpected. Output in `demo-output/`. |
-| `pnpm present` | A demonstration: the local chain, a fictional lab, its worker, and the built verifier at http://localhost:8800, with a presenter page at `/present` (example COAs for every verdict, QR codes, sample PDFs, a button that issues a COA live), and the built lab console at http://localhost:8801 with a demo login printed in the terminal. `--phone` adds a public HTTPS address for the verifier through a Cloudflare quick tunnel (needs `cloudflared`). `--policy` is state mode in miniature (spec 14.1): a fictional regulator's batch references, a second lab, and a second chain standing in for Ethereum that the lab seals into every minute. Code in `tests/e2e/lab.ts`, shared with the browser tests. |
+| `pnpm present` | A demonstration: the local chain, a fictional lab, its worker, and the built verifier at http://localhost:8800, with a presenter page at `/present` (example COAs for every verdict, QR codes, sample PDFs, a button that issues a COA live), and the built lab console at http://localhost:8801 with a demo login printed in the terminal. `--phone` adds a public HTTPS address for the verifier through a Cloudflare quick tunnel (needs `cloudflared`). `--policy` is state mode in miniature (spec 14.1): a fictional regulator's batch references, a second lab, and a second chain standing in for Ethereum that the lab seals into every minute. Code in [tests/e2e/lab.ts](tests/e2e/lab.ts), shared with the browser tests. |
 | `pnpm --filter @vcoa/console dev` | The console with hot reload at http://localhost:5173, sending `/api` to `pnpm present`'s console host (port 8801) or `VCOA_API` |
 
 One package: `pnpm --filter @vcoa/core test`, or run `pnpm test` inside its directory.
@@ -71,19 +71,19 @@ Package names are `@vcoa/<dir>`. The `license` field in each `package.json` foll
 - **TypeScript 7**, strict, ESM only. TypeScript 7 worked with every tool in the stack at Phase 0 (Vitest 5, Vite 8, Hardhat 3.21, Biome 2.6), so no fallback to 6.x was needed. Biome is used instead of ESLint partly because typescript-eslint depends on the TypeScript compiler API.
 - **Erasable TypeScript only** (`erasableSyntaxOnly`): no enums, namespaces, or constructor parameter properties, so any source file runs directly under Node 24's type stripping, e.g. `node packages/core/scripts/gen-json-schema.ts`.
 - **Relative imports use the `.ts` extension** (`import { x } from "./x.ts"`). `rewriteRelativeImportExtensions` turns them into `.js` in the build.
-- **Workspace packages export source under a `source` condition** (`exports["."].source` → `src/index.ts`). `tsconfig.base.json` sets `customConditions: ["source"]` and `vitest.shared.ts` adds it to Vite's resolve conditions, so tests, typechecks, and dev servers never need a build first. Published builds use `dist/`.
-- **Generated JSON Schema** in `packages/core/json-schema/` comes from the zod schemas. After changing a schema run `pnpm --filter @vcoa/core gen:schemas`; `pnpm test` fails if the files are stale.
-- **`docs/protocol.md`** is generated from SPEC.md sections 6, 7, and 8.5 plus the contract's ABI constants (`pnpm gen:protocol-doc`). Edit SPEC.md, then regenerate; `pnpm test` fails if it is stale. From Phase 3 the protocol is stable (ground rule 4).
-- **Test vectors** in `packages/core/test-vectors/` are part of the protocol; `README.md` there says what each proves. `pnpm --filter @vcoa/core gen:vectors` regenerates them, but only on purpose: a changed vector is a protocol change (ground rule 4). `test/vectors.test.ts` checks core against the committed files.
-- **core must run in a browser.** Its tsconfig has no Node or DOM types, and `pnpm test` in core bundles it for the browser with Vite and fails on any Node import (`scripts/check-browser-bundle.ts`). Node-only test helpers live in files typechecked by `tsconfig.scripts.json`.
-- **Tests**: Vitest in `test/` next to `src/` for TypeScript packages; Hardhat's Solidity tests (`*.t.sol`) and `node:test` TypeScript tests in `packages/contracts`; `unittest` in `tools/pyverify/tests`.
-- **Line endings**: LF everywhere (`.gitattributes`). PDFs and everything under `packages/core/test-vectors/` are binary, so no conversion can change a fixture's hash. Never edit a vector by hand in an editor that might rewrite it.
-- **Markdown is not formatted by Biome.** Its table formatter treats a `|` inside a code span as a column break and corrupted a row of `docs/protocol.md` once; `biome.json` excludes `**/*.md`.
-- **Dependency install scripts** are denied unless allowed in `pnpm-workspace.yaml` under `allowBuilds`. Do not approve one without a reason.
+- **Workspace packages export source under a `source` condition** (`exports["."].source` → `src/index.ts`). [tsconfig.base.json](tsconfig.base.json) sets `customConditions: ["source"]` and [vitest.shared.ts](vitest.shared.ts) adds it to Vite's resolve conditions, so tests, typechecks, and dev servers never need a build first. Published builds use `dist/`.
+- **Generated JSON Schema** in [packages/core/json-schema/](packages/core/json-schema/) comes from the zod schemas. After changing a schema run `pnpm --filter @vcoa/core gen:schemas`; `pnpm test` fails if the files are stale.
+- **[docs/protocol.md](docs/protocol.md)** is generated from SPEC.md sections 6, 7, and 8.5 plus the contract's ABI constants (`pnpm gen:protocol-doc`). Edit SPEC.md, then regenerate; `pnpm test` fails if it is stale. From Phase 3 the protocol is stable (ground rule 4).
+- **Test vectors** in [packages/core/test-vectors/](packages/core/test-vectors/) are part of the protocol; [README.md](packages/core/test-vectors/README.md) there says what each proves. `pnpm --filter @vcoa/core gen:vectors` regenerates them, but only on purpose: a changed vector is a protocol change (ground rule 4). [test/vectors.test.ts](packages/core/test/vectors.test.ts) checks core against the committed files.
+- **core must run in a browser.** Its tsconfig has no Node or DOM types, and `pnpm test` in core bundles it for the browser with Vite and fails on any Node import ([scripts/check-browser-bundle.ts](packages/core/scripts/check-browser-bundle.ts)). Node-only test helpers live in files typechecked by [tsconfig.scripts.json](tsconfig.scripts.json).
+- **Tests**: Vitest in `test/` next to `src/` for TypeScript packages; Hardhat's Solidity tests (`*.t.sol`) and `node:test` TypeScript tests in [packages/contracts](packages/contracts); `unittest` in [tools/pyverify/tests](tools/pyverify/tests).
+- **Line endings**: LF everywhere ([.gitattributes](.gitattributes)). PDFs and everything under [packages/core/test-vectors/](packages/core/test-vectors/) are binary, so no conversion can change a fixture's hash. Never edit a vector by hand in an editor that might rewrite it.
+- **Markdown is not formatted by Biome.** Its table formatter treats a `|` inside a code span as a column break and corrupted a row of [docs/protocol.md](docs/protocol.md) once; [biome.json](biome.json) excludes `**/*.md`.
+- **Dependency install scripts** are denied unless allowed in [pnpm-workspace.yaml](pnpm-workspace.yaml) under `allowBuilds`. Do not approve one without a reason.
 - **New dependencies** must pass `pnpm check:licenses`. `core` may depend only on `@noble/hashes`, `@noble/curves`, and zod.
 
 ## Windows notes
 
 - `corepack enable` with no options fails without administrator rights, because it writes into `C:\Program Files\nodejs`. Install the shims into a user directory already on `PATH` instead: `corepack enable --install-directory "$env:APPDATA\npm" pnpm` (PowerShell). Alternatively prefix commands with `corepack`, e.g. `corepack pnpm install`.
 - Hardhat downloads the solc compiler on first use; it needs network access once.
-- The staging template's tests (`tools/infra`) download a pinned Bicep compiler once (about 125 MB) into `~/.cache/vcoa`, checked against its published SHA-256. Container images are built only by CI.
+- The staging template's tests ([tools/infra](tools/infra)) download a pinned Bicep compiler once (about 125 MB) into `~/.cache/vcoa`, checked against its published SHA-256. Container images are built only by CI.

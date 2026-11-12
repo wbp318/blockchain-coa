@@ -19,9 +19,15 @@ function between(start: string, end: string): string {
   return spec.slice(i, j).trimEnd();
 }
 
-const section6and7 = between("## 6. Protocol (normative)", "## 8. Blockchain selection");
-const section85 = between("### 8.5 The Ethereum seal (normative)", "### 8.6 Operating details");
-const publicEndpoints = between("**Public endpoints**", "**COA states.**");
+/** The spec's relative links point from the repository root; this document is one folder down. */
+const relink = (md: string) =>
+  md.replace(/\]\((?!https?:|#|mailto:|\/)([^)\s]+)\)/g, (_m, path: string) => `](../${path})`);
+
+const section6and7 = relink(between("## 6. Protocol (normative)", "## 8. Blockchain selection"));
+const section85 = relink(
+  between("### 8.5 The Ethereum seal (normative)", "### 8.6 Operating details"),
+);
+const publicEndpoints = relink(between("**Public endpoints**", "**COA states.**"));
 
 // ---------------------------------------------------------------- ABI appendix
 
@@ -72,7 +78,7 @@ const layoutSection = reads
 
 const appendix = `## Appendix A. Contract constants (normative)
 
-Computed from the compiled registry (\`packages/contracts\`, solc 0.8.38, EVM version osaka). A
+Computed from the compiled registry ([packages/contracts](../packages/contracts), solc 0.8.38, EVM version osaka). A
 verifier needs no Keccak-256 implementation: it uses these constants (6.1).
 
 ### A.1 Event topics
@@ -130,10 +136,10 @@ ${publicEndpoints}
 
 ## Appendix C. Test vectors and schemas
 
-- **Test vectors**: \`packages/core/test-vectors/\`. Every conforming implementation reproduces
-  every vector; its \`README.md\` says what each proves. The verdict scenarios include the
+- **Test vectors**: [packages/core/test-vectors/](../packages/core/test-vectors/). Every conforming implementation reproduces
+  every vector; its [README.md](../packages/core/test-vectors/README.md) says what each proves. The verdict scenarios include the
   registry's event logs, so a verifier can be tested without a chain by replaying them (8.5).
-- **JSON Schema** for every document: \`packages/core/json-schema/\`. JSON Schema cannot express
+- **JSON Schema** for every document: [packages/core/json-schema/](../packages/core/json-schema/). JSON Schema cannot express
   the cross-member rules or the canonical JSON profile; the text above is normative.
 `;
 
@@ -142,7 +148,7 @@ const doc = `# Verified COA protocol, version ${PROTOCOL_VERSION}
 | | |
 |---|---|
 | Status | Stable; frozen at the first production deployment |
-| Source | Generated from \`SPEC.md\` sections 6, 7, and 8.5 by \`scripts/gen-protocol-doc.ts\`. Edit the specification, not this file. |
+| Source | Generated from [SPEC.md](../SPEC.md) sections 6, 7, and 8.5 by [scripts/gen-protocol-doc.ts](../scripts/gen-protocol-doc.ts). Edit the specification, not this file. |
 | Licence | To be decided (system specification, open decision O2) |
 
 This document is everything needed to implement a verifier for Verified COA records

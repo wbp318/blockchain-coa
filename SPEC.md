@@ -4,7 +4,7 @@
 |---|---|
 | Status | Draft 2. Reviewed once by a reader with no context, and its findings applied; the sections rewritten in response (6.7, 7.2 to 7.5, 8.5) have not been reviewed again. The protocol stays open to correction until mainnet launch (see the plan's ground rule 4). |
 | Date | 2026-11-09 |
-| Companion | [`PLAN.md`](./PLAN.md), the phased build plan |
+| Companion | [PLAN.md](./PLAN.md), the phased build plan |
 | Working name | "Verified COA" (repo `blockchain-coa`); rename freely |
 
 ## Decisions already made
@@ -93,7 +93,7 @@ Texas regulates consumable hemp products under 25 TAC Chapter 300, as amended ef
 
 The rule does not say how a QR code verifies authenticity. A QR code that opens a web page satisfies it today. A QR code whose target anyone can check against a public ledger is the strongest available reading of the requirement, and it is this system's way into Texas.
 
-Context, as reported in the week after the 3 November 2026 election and to be confirmed before it is relied on: Democrats won the statewide executive offices and the Texas House, Republicans kept the Senate, the Legislature convenes 12 January 2027, and adult-use legalization bills were among the first filed (confirmed by the bill texts: HB 362, HB 369, and SB 237, each a "Texas Regulation of Cannabis Act" that would have the Texas Department of Licensing and Regulation license testing labs and set every testing, labelling, and tracking standard by rule, due by 1 July 2028; none mentions certificates of analysis or QR codes; see [`docs/research/texas-2027-bills.md`](./docs/research/texas-2027-bills.md)) ([Houston Public Media](https://www.houstonpublicmedia.org/articles/news/politics/2026/11/09/566649/texas-democrats-set-sights-on-2027-legislative-session-as-bill-filing-begins/)). Separately, the federal definition of hemp narrows on 11 December 2026, which removes most intoxicating hemp products from the federal carve-out and makes a state framework the live question ([Foley Hoag](https://foleyhoag.com/news-and-insights/blogs/cannabis-and-the-law/2026/september/a-temporary-reprieve-for-hemp-thc-products%E2%80%A6-but-what-now/)). A testing regime that officials can check without taking the industry's word is a concrete thing to bring to that debate. Section 14 describes the state-level mode that follows from it.
+Context, as reported in the week after the 3 November 2026 election and to be confirmed before it is relied on: Democrats won the statewide executive offices and the Texas House, Republicans kept the Senate, the Legislature convenes 12 January 2027, and adult-use legalization bills were among the first filed (confirmed by the bill texts: HB 362, HB 369, and SB 237, each a "Texas Regulation of Cannabis Act" that would have the Texas Department of Licensing and Regulation license testing labs and set every testing, labelling, and tracking standard by rule, due by 1 July 2028; none mentions certificates of analysis or QR codes; see [docs/research/texas-2027-bills.md](./docs/research/texas-2027-bills.md)) ([Houston Public Media](https://www.houstonpublicmedia.org/articles/news/politics/2026/11/09/566649/texas-democrats-set-sights-on-2027-legislative-session-as-bill-filing-begins/)). Separately, the federal definition of hemp narrows on 11 December 2026, which removes most intoxicating hemp products from the federal carve-out and makes a state framework the live question ([Foley Hoag](https://foleyhoag.com/news-and-insights/blogs/cannabis-and-the-law/2026/september/a-temporary-reprieve-for-hemp-thc-products%E2%80%A6-but-what-now/)). A testing regime that officials can check without taking the industry's word is a concrete thing to bring to that debate. Section 14 describes the state-level mode that follows from it.
 
 ### 2.4 The gap this system fills
 
@@ -842,9 +842,9 @@ These are the properties the contract tests must establish, by fuzzing and invar
 ### 7.6 Build and deployment
 
 - Solidity compiler pinned to an exact version; optimizer settings and EVM version set explicitly to what the chosen chain supports.
-- Gas for a single `record` call, whole transaction, storage cold, measured on 2026-11-10 (`packages/contracts/gas-snapshot.json`): 167,312 for the first intake of a batch (it opens two index lists), against a target of 185,000; 150,795 for a COA on an existing batch (target 165,000); 224,864 for a COA that supersedes another (target 225,000, which it meets with 136 to spare). Also measured: a second intake of a batch 105,743; a COA with no batch reference 100,820; an evidence root 56,077; a revocation 85,275; `recordBatch` of 10 COAs 141,988 a record. The snapshot test fails on any change, and on any of the three targets being exceeded.
+- Gas for a single `record` call, whole transaction, storage cold, measured on 2026-11-10 ([packages/contracts/gas-snapshot.json](packages/contracts/gas-snapshot.json)): 167,312 for the first intake of a batch (it opens two index lists), against a target of 185,000; 150,795 for a COA on an existing batch (target 165,000); 224,864 for a COA that supersedes another (target 225,000, which it meets with 136 to spare). Also measured: a second intake of a batch 105,743; a COA with no batch reference 100,820; an evidence root 56,077; a revocation 85,275; `recordBatch` of 10 COAs 141,988 a record. The snapshot test fails on any change, and on any of the three targets being exceeded.
 - Deployed with CREATE2 through the standard deterministic deployer, so the address can be the same on any chain it is later deployed to.
-- Source verified on the chain's block explorer and on Sourcify. The deployment transaction, address, block, compiler settings, and bytecode hash are committed to the repository under `deployments/`.
+- Source verified on the chain's block explorer and on Sourcify. The deployment transaction, address, block, compiler settings, and bytecode hash are committed to the repository under [deployments/](deployments/).
 - Static analysis (Slither) with every finding fixed or justified in writing. An independent review before mainnet is recommended; the contract holds no funds, so what is at risk is the integrity of the record, which is the product.
 
 ## 8. Blockchain selection
@@ -1169,7 +1169,7 @@ An optional program for a lab workstation or instrument PC. It is the bridge to 
 
 ### 9.7 Data model
 
-PostgreSQL. Every table has `org_id`, and row-level security enforces it in addition to application scoping: requests run as a role `app` that sees only the organization named in its transaction, and operator tasks run as the owning role. Migrations are plain SQL in `packages/db/migrations/`, applied the same way to PGlite and PostgreSQL. Users belong to one organization; a person who works for two labs has two accounts.
+PostgreSQL. Every table has `org_id`, and row-level security enforces it in addition to application scoping: requests run as a role `app` that sees only the organization named in its transaction, and operator tasks run as the owning role. Migrations are plain SQL in [packages/db/migrations/](packages/db/migrations/), applied the same way to PGlite and PostgreSQL. Users belong to one organization; a person who works for two labs has two accounts.
 
 | Table | Holds |
 |---|---|
@@ -1368,7 +1368,7 @@ Versions are those current on npm on 2026-11-09. Use the latest stable release o
 | PDF | `@cantoo/pdf-lib` 2 for stamping, `pdfjs-dist` 6 for viewing, `qrcode` | The original `pdf-lib` has had no release since 2022; use the maintained fork |
 | Tests | Vitest 5, Playwright | |
 | Signing | A `Signer` interface with a local-key implementation for development and a cloud key service for production: Azure Key Vault (an HSM-backed EC key on P-256K, algorithm ES256K) in the chosen deployment, AWS KMS (ECC_SECG_P256K1) also implemented | Other key services can be added behind the same interface |
-| Hosting | Azure (O4): Container Apps for the web process and the worker (images built by CI, so no container tooling is needed on a development machine), Azure Database for PostgreSQL Flexible Server, Blob Storage with immutability, Key Vault for the signing key and the secret store's master key, and infrastructure as code in Bicep. The web process (`apps/gateway`) serves the API, the console, and the verifier, each on its own host, because the verifier must share an origin with the lab's public endpoints and the console with the API, which a static host cannot give | Staging from Phase 8 |
+| Hosting | Azure (O4): Container Apps for the web process and the worker (images built by CI, so no container tooling is needed on a development machine), Azure Database for PostgreSQL Flexible Server, Blob Storage with immutability, Key Vault for the signing key and the secret store's master key, and infrastructure as code in Bicep. The web process ([apps/gateway](apps/gateway)) serves the API, the console, and the verifier, each on its own host, because the verifier must share an origin with the lab's public endpoints and the console with the API, which a static host cannot give | Staging from Phase 8 |
 
 **The development machine** has Node 24, git, Python 3.13, and the GitHub CLI, and has neither Docker nor WSL. Everything needed for development and tests must run without them: Hardhat's built-in network, PGlite, filesystem storage, and the local signer.
 
@@ -1399,14 +1399,14 @@ deployments/    one record per chain
 
 | Layer | What is tested |
 |---|---|
-| Test vectors | Golden files under `packages/core/test-vectors/`: canonical JSON cases, record hashes, id encoding, batch references under a fixed test key, Merkle roots and proofs, and complete bundles with the verdict each must produce. They are part of the protocol and are shared by the TypeScript tests, the contract tests, the CLI, and the Python verifier. |
+| Test vectors | Golden files under [packages/core/test-vectors/](packages/core/test-vectors/): canonical JSON cases, record hashes, id encoding, batch references under a fixed test key, Merkle roots and proofs, and complete bundles with the verdict each must produce. They are part of the protocol and are shared by the TypeScript tests, the contract tests, the CLI, and the Python verifier. |
 | `core` | Unit tests, and property tests: canonicalization is idempotent; any change to a record changes its hash; an inclusion proof verifies for every leaf of every tree from 1 to 257 leaves and fails when any byte is altered; the batch reference is deterministic |
 | Contract | An example test for every rule in 7.4; fuzz tests on inputs; invariant tests for I1 to I10; a gas snapshot checked against 7.6 |
 | Integration | API, worker, local chain, and PGlite together, running scenarios S1 to S8 from section 4 |
 | Concurrency and isolation | Against real PostgreSQL in CI: two workers with one signer never double-send; one organization can never read another's rows |
 | End to end | Playwright: console flows; the verifier at a phone viewport; automated accessibility checks |
 | Threat tests | Every threat in 10.1 that has a defence has a test that attempts it and fails |
-| Second implementation | `tools/pyverify` must reach the same verdict as `core` on every vector. This is the proof that section 6 is complete enough to implement from. |
+| Second implementation | [tools/pyverify](tools/pyverify) must reach the same verdict as `core` on every vector. This is the proof that section 6 is complete enough to implement from. |
 | Budgets | Verifier bundle size and time-to-verdict are measured in CI and fail the build when exceeded |
 
 **Validation pack.** An accredited lab must validate software in its reporting path before using it (ISO/IEC 17025, 7.11). The project ships what an assessor asks for: user requirements traced to tests; a qualification script the lab runs on its own deployment, which exercises the full flow and produces a dated report; a change log per release; and the operating procedures. This is required by customers and is also a sales asset.
@@ -1423,7 +1423,7 @@ Texas is likely to need a testing framework for an adult-use program, and other 
 
 **2. Batch history across every lab.** The state, or a contractor on its behalf, holds one VRF key for the jurisdiction and runs a small service that returns the proof for a tracking id to any licensed lab. Every lab then derives the same batch reference for the same batch, and the registry's `batchIssuers` list shows every lab that has recorded under it. Anyone holding a COA sees how many labs and samples the batch has had. The regulator sees it for every batch. This makes lab shopping visible as it happens, and it needs no central database of results, because the results never leave the labs.
 
-A lab joins by a setting the operator turns on, after which its batch references come only from the state's service; the first proof for a batch is kept, so a later change of the state's key never moves a batch. A verifier configured for the state accepts batch proofs only under the state's key. It reads that key from the state's issuer metadata, and uses the document only when it hashes to the state's on-chain `metadataHash`, so the host serving it cannot substitute a key. It then reads the batch's records under every issuer in `batchIssuers` and shows each lab's counts and dates, never another lab's results. Plan P8.10 demonstrates this with two fictional labs (`pnpm present --policy`); `docs/policy-explainer.md` explains it in plain language.
+A lab joins by a setting the operator turns on, after which its batch references come only from the state's service; the first proof for a batch is kept, so a later change of the state's key never moves a batch. A verifier configured for the state accepts batch proofs only under the state's key. It reads that key from the state's issuer metadata, and uses the document only when it hashes to the state's on-chain `metadataHash`, so the host serving it cannot substitute a key. It then reads the batch's records under every issuer in `batchIssuers` and shows each lab's counts and dates, never another lab's results. Plan P8.10 demonstrates this with two fictional labs (`pnpm present --policy`); [docs/policy-explainer.md](docs/policy-explainer.md) explains it in plain language.
 
 **3. A regulator's view.** A read-only console over the chain: records per lab over time, time from intake to report, retest rates, supersession and revocation rates, batches sampled at more than one lab, and requests for audit packages.
 

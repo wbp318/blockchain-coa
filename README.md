@@ -2,31 +2,454 @@
 
 Tamper-evident certificates of analysis (COAs) for cannabis and hemp testing labs. A lab records each COA and each sample intake on a public blockchain; anyone holding a COA can scan its QR code, or drop in the PDF, and see whether it is the genuine, current document the lab issued, and how many times its batch was tested.
 
-"Verified COA" is a working name.
+"Verified COA" is a working name. Texas first.
 
-- [`SPEC.md`](./SPEC.md) — what the system does and why
-- [`PLAN.md`](./PLAN.md) — the build plan and its status
-- [`CLAUDE.md`](./CLAUDE.md) — commands, layout, and conventions for developers
-- [`docs/protocol.md`](./docs/protocol.md) — the protocol on its own, for independent implementations
-- [`apps/api/README.md`](./apps/api/README.md) — the lab's API: sign-in, intakes, COAs, public endpoints
+## Contents
+
+- [Documents](#documents)
+- [Why it exists](#why-it-exists)
+- [How it works](#how-it-works)
+  - [The whole system](#the-whole-system)
+  - [The life of one COA](#the-life-of-one-coa)
+  - [What goes on the blockchain, and what never does](#what-goes-on-the-blockchain-and-what-never-does)
+  - [Checking a COA](#checking-a-coa)
+  - [Batch history: one batch, every sample](#batch-history-one-batch-every-sample)
+  - [Corrections, withdrawals, and a COA's states](#corrections-withdrawals-and-a-coas-states)
+  - [Who holds which key](#who-holds-which-key)
+  - [When a key is stolen](#when-a-key-is-stolen)
+  - [The Ethereum seal](#the-ethereum-seal)
+  - [State mode: every lab, one batch](#state-mode-every-lab-one-batch)
+- [The code](#the-code)
+- [Where it runs](#where-it-runs)
+- [Requirements](#requirements)
+- [Getting started](#getting-started)
+- [Showing it to someone](#showing-it-to-someone)
+- [Tests](#tests)
+- [Status](#status)
+- [Licence](#licence)
+
+## Documents
+
+- [SPEC.md](SPEC.md): what the system does and why. The source of truth.
+- [PLAN.md](PLAN.md): the build plan, phase by phase, with notes on every task and its status
+- [CLAUDE.md](CLAUDE.md): commands, layout, and conventions for developers
+- [docs/protocol.md](docs/protocol.md): the protocol on its own, for independent implementations (generated from the spec)
+- [docs/policy-explainer.md](docs/policy-explainer.md): state mode and lab shopping in plain language (a draft for the owner's review)
+- [docs/research/texas-2027-bills.md](docs/research/texas-2027-bills.md): the Texas bills filed for the 2027 session
+- Each part's own guide:
+  - [apps/api/README.md](apps/api/README.md): the lab's API: sign-in, intakes, COAs, batch references, public endpoints, audit log
+  - [apps/worker/README.md](apps/worker/README.md): the anchor worker: the outbox, signing, the seal, monitoring, restore
+  - [apps/console/README.md](apps/console/README.md): the lab console staff use
+  - [apps/verifier/README.md](apps/verifier/README.md): the public verifier and its configuration
+  - [apps/gateway/README.md](apps/gateway/README.md): the production web process
+  - [tools/infra/README.md](tools/infra/README.md): staging on Azure, and the owner's setup steps
+  - [tools/pyverify/README.md](tools/pyverify/README.md): the independent verifier in Python
+  - [packages/core/test-vectors/README.md](packages/core/test-vectors/README.md): the protocol's test vectors
+  - [packages/contracts/SLITHER.md](packages/contracts/SLITHER.md): the contract's static analysis
+  - [deployments/README.md](deployments/README.md): contract deployment records
+
+## Why it exists
+
+A COA is a PDF. Anyone with a PDF editor can change a number on it, and a shopper, a store, or a regulator holding one has no way to tell. Three things go wrong today:
+
+- **Edited COAs.** A failing potency or contaminant result is changed to a passing one after the lab issued it.
+- **Borrowed COAs.** A genuine COA for one batch is attached to a different product.
+- **Lab shopping.** A batch that fails at one lab is sent to others until one passes, and only the passing COA is shown.
+
+Verified COA records a fingerprint of every COA, and of every sample when it arrives, on a public blockchain the lab cannot rewrite. Checking a COA compares it with that record.
+
+What a check proves, and what it does not ([SPEC.md](SPEC.md) section 3.3; the verifier says this on every result):
+
+| A verified COA proves | It does not prove |
+|---|---|
+| The lab's authorized key recorded this exact file and data | That the measurements are accurate |
+| It existed no later than the recorded block time | That the product in your hand came from the tested batch |
+| It has not been altered since | That the sample was representative of the batch |
+| It is current, superseded, or revoked, as of now | That the lab tested everything it received (only what it committed) |
+| How many intakes and COAs the lab recorded for the batch | Anything about tests at other labs, unless the state runs state mode |
+
+## How it works
+
+A lab's staff use the console to record each sample when it arrives and to publish its COA. The API writes every change, its audit entry, and a row in an outbox in one database transaction. The anchor worker turns the outbox into transactions on Base, signed by a key that never leaves the cloud key service, and once a day seals everything the lab recorded into Ethereum. Only hashes go on-chain: no results, no names, no files.
+
+Anyone holding a COA checks it with the public verifier, which runs every check in their own browser. It takes the record from the lab's server but trusts none of it: it recomputes every hash and compares it with what the blockchain says, read from two independent providers that must agree. The lab owns its identity on-chain through an admin wallet it holds, so the operator of the service can never forge a lab's past.
+
+### The whole system
+
+```mermaid
+flowchart TB
+  subgraph LAB["The lab"]
+    staff["Lab staff<br/>receiver · publisher · approver"]
+    wallet["Issuer admin's own wallet<br/>a Safe or hardware wallet the lab holds"]
+    agent["coa-agent: drafts from a watched folder<br/>planned, phase 9"]
+  end
+
+  subgraph CLOUD["The operator's service on Azure"]
+    subgraph GW["Gateway: one web process, a host each"]
+      chost["Console host<br/>the console's files · /api"]
+      vhost["Verification host, one per lab<br/>the verifier's files · /verifier.json<br/>/public/v1 · /.well-known"]
+      api["API<br/>sign-in with 2FA · intakes · COAs<br/>batch references · audit log"]
+    end
+    db[("PostgreSQL<br/>records · outbox chain_ops<br/>hash-chained audit log · seals")]
+    blob[("Blob Storage<br/>PDFs · proof bundles · sealed secrets<br/>locked, immutable versions")]
+    worker["Anchor worker<br/>batches · sends · confirms<br/>seals · monitors · alerts"]
+    kv["Key Vault HSM<br/>secp256k1 signing key<br/>never leaves the vault"]
+  end
+
+  subgraph CHAINS["Public blockchains: hashes only"]
+    base["CoaRegistry on Base<br/>issuers · signers · record hashes<br/>status · batch index"]
+    eth["CoaRegistry on Ethereum<br/>seals: one Merkle root<br/>per lab per day"]
+  end
+
+  subgraph PUBLIC["Anyone checking a COA"]
+    shopper["Shopper, store, or regulator<br/>scans the QR code or drops the PDF"]
+    verifier["Public verifier<br/>every check runs in the browser"]
+    cli["coa-verify CLI<br/>and pyverify in Python"]
+    rpc["Two or more RPC providers<br/>from different companies"]
+  end
+
+  state["State batch authority<br/>state mode, optional"]
+
+  staff -->|"record samples, upload PDFs,<br/>approve with a fresh code"| chost
+  chost --> api
+  agent -.->|"API key"| api
+  state -.->|"batch reference proofs"| api
+  api -->|"one transaction: the change,<br/>its audit entry, an outbox row"| db
+  api -->|"files and bundles"| blob
+  worker -->|"takes queued operations"| db
+  worker -->|"has each transaction signed"| kv
+  worker -->|"recordBatch: record hash, file hash,<br/>batch reference"| base
+  worker -->|"daily seal of the lab's logs"| eth
+  wallet -->|"registers the issuer, authorizes the<br/>service's signer, sets its metadata"| base
+  shopper --> verifier
+  verifier -->|"page, record, and PDF<br/>from the lab's host"| vhost
+  vhost --> api
+  verifier -->|"the same reads at one block;<br/>answers must agree"| rpc
+  cli --> rpc
+  rpc --> base
+  rpc --> eth
+```
+
+| Part | What it does | Trusted by a reader? |
+|---|---|---|
+| Registry contract ([packages/contracts](packages/contracts)) | The public record on Base and Ethereum: issuers, their signers, record hashes, status, and the batch index. No owner, no upgrade, no fees. | It is the authority, through the chain's consensus |
+| Protocol library ([packages/core](packages/core)) | Canonical JSON, hashing, schemas, batch references, Merkle trees, proof bundles, and the verification algorithm. Runs in browsers and Node. | Open source; anyone can read it or use [tools/pyverify](tools/pyverify) instead |
+| API ([apps/api](apps/api)) | Sign-in, intakes, COAs, files, the audit log, and the public read endpoints | No: everything it returns is checked against the chain |
+| Anchor worker ([apps/worker](apps/worker)) | The only part that uses the signing key: sends, confirms, seals, watches the registry, raises alerts | No |
+| Lab console ([apps/console](apps/console)) | What staff use: intakes, COAs, corrections, withdrawals, settings, the audit log | Private to the lab |
+| Public verifier ([apps/verifier](apps/verifier)) | A static page that runs every check in the reader's browser | Open source, with a reproducible build whose hash is published |
+| `coa-verify` ([packages/cli](packages/cli)) | The same checks from a terminal, plus `coa-verify seal` | Open source |
+| Gateway ([apps/gateway](apps/gateway)) | The production web process: the API, the console, and the verifier, each on its own host | No |
+
+### The life of one COA
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor Staff as Lab staff
+  participant Console
+  participant API
+  participant DB as PostgreSQL and outbox
+  participant Worker as Anchor worker
+  participant Base as Registry on Base
+  participant Eth as Registry on Ethereum
+  actor Reader as Shopper
+  participant Verifier as Verifier in the browser
+
+  Staff->>Console: Sample arrives: record the intake with its lot number
+  Console->>API: POST /api/v1/intakes
+  API->>API: Batch reference from the lot number, with the lab's VRF key
+  API->>DB: Intake, audit entry, outbox row, in one transaction
+  Worker->>DB: Take queued operations: up to 50, or once the oldest is 5 s old
+  Worker->>Base: recordBatch(intake hash, batch reference), signed in Key Vault
+  Base-->>Worker: Receipt, then the block becomes final
+  Staff->>Console: Upload the COA PDF, fill in the draft, submit
+  Console->>API: POST /api/v1/coas (the PDF and its SHA-256)
+  Staff->>Console: Approve, with a fresh second-factor code
+  API->>DB: Final record, hashed (SHA-256 of canonical JSON), and an outbox row
+  Worker->>Base: recordBatch(COA hash, file hash, batch reference)
+  Note over Staff,Base: The COA is issued at approval. Recording takes seconds and never holds it up
+  Reader->>Verifier: Scan the QR code: /v/{coaId}
+  Verifier->>API: Proof bundle from /public/v1 on the lab's host (the PDF when the reader opens it)
+  Verifier->>Base: Read the record at one block, from two providers
+  Verifier->>Verifier: Recompute every hash and compare it with the chain
+  Verifier-->>Reader: Authentic and current, with the batch's history
+  Note over Worker,Eth: Once a day
+  Worker->>Base: Read the lab's logs since the last seal
+  Worker->>Eth: Record the seal: the Merkle root of those logs
+  Verifier-->>Reader: Later checks also show "Sealed into Ethereum"
+```
+
+The sample is recorded when it arrives, before any result exists. A COA names its intake, and the verifier checks the intake was on-chain first, so a result cannot be matched to a sample after the fact. The worker ends a batch of transactions before a COA whose intake is in it, so the intake always lands in an earlier block.
+
+### What goes on the blockchain, and what never does
+
+```mermaid
+flowchart LR
+  subgraph OFF["Kept by the lab's service: private"]
+    rec["The COA record, JSON<br/>sample, results, lab, report<br/>+ a 128-bit random nonce"]
+    pdf["The PDF, exact bytes"]
+    track["Tracking key<br/>e.g. a Metrc tag or a lot number"]
+  end
+  rec -->|"canonical JSON, then SHA-256"| rh["recordHash"]
+  pdf -->|"SHA-256"| fh["fileHash"]
+  track -->|"VRF: the lab's BLS key, then SHA-256"| br["batchRef"]
+  subgraph ON["On the registry: public, permanent"]
+    entry["Record under the lab's issuerId<br/>recordHash → kind · purpose · batchRef<br/>fileHash · supersedes · recordedAt<br/>signer · status"]
+  end
+  rh --> entry
+  fh --> entry
+  br --> entry
+```
+
+The nonce makes every `recordHash` unguessable, so nobody can confirm a guess about a COA's contents from the chain. The batch reference cannot be computed from a tag number without the lab's key, so nobody can look up a producer's batches. What anyone can see on the chain is how many records each lab makes and when, and how many records share each unnamed batch reference ([SPEC.md](SPEC.md) section 10.3).
+
+| On-chain, for anyone to read | Off-chain, kept by the lab's service |
+|---|---|
+| Hashes of records and files | The records and PDFs themselves: results, product names, clients. Served only to someone with the COA's link, which carries 128 random bits. |
+| Kind (intake, COA, seal), purpose code, time | Which real batch a reference belongs to: known to the lab, and checkable by whoever holds a COA for the batch |
+| Status: active, superseded (with the successor's hash), revoked (with a reason code and the hash of the notice) | The withdrawal notice's text, served with the COA |
+| The lab's issuer, its signers, the hash of its public details | Staff, users, API keys, the audit log |
+
+### Checking a COA
+
+```mermaid
+flowchart TB
+  how{"How the reader came"}
+  how -->|"QR code or link /v/{coaId}"| link["Fetch the proof bundle<br/>from /public/v1 on the lab's host"]
+  how -->|"drops the PDF"| file["Hash it on the device<br/>it is never uploaded"]
+  how -->|"drops a saved proof bundle"| saved["Use the saved bundle<br/>the lab's server is not needed"]
+  file --> lookup["Find the record by the file's hash<br/>under the pinned issuer"]
+  lookup -->|"no record that is not void"| nf["NOT_FOUND: no record of this file"]
+  lookup --> fetch["Its bundle from the lab,<br/>when the lab's server answers"]
+  link --> core
+  fetch --> core
+  saved --> core
+  rpc["Every chain read: one block, from two<br/>RPC providers whose answers must agree"] -.-> core
+  core["Core checks<br/>bundle and record schemas · record hash · coaId · issuer<br/>file hash · on-chain record and fields · effective status<br/>issuer binding when resolved from a domain"]
+  core -->|"chain unreadable, providers disagree"| err["ERROR: could not check"]
+  core -->|"from the lab's API, issued in the last 24 hours,<br/>not on-chain yet"| pend["PENDING: recording in progress"]
+  core -->|"a core check fails"| inv["INVALID: does not match the lab's record"]
+  core -->|"every core check passes"| status{"Effective status<br/>on-chain"}
+  status -->|active| valid["VALID: authentic and current"]
+  status -->|superseded| sup["VALID_SUPERSEDED: replaced, with a link"]
+  status -->|revoked| rev["REVOKED: withdrawn, with the reason"]
+  valid & sup & rev & pend --> ext["Extended checks, shown beside the verdict as warnings, never hidden:<br/>finality · time of issue · the intake and its timing · batch proof<br/>batch history · results consistency · the Ethereum seal"]
+```
+
+| Verdict | Shown as |
+|---|---|
+| `VALID` | Authentic and current |
+| `VALID_SUPERSEDED` | Authentic, but replaced by a newer COA, with a link to it |
+| `REVOKED` | Withdrawn by the lab, with the reason |
+| `PENDING` | Recording in progress: not verified yet. Only for a bundle fresh from the lab's own server, so a forged bundle cannot sit at "pending" forever. |
+| `INVALID` | Does not match the lab's record |
+| `NOT_FOUND` | A dropped file that is not on record. Byte-for-byte copies only: a re-saved or printed copy will not match. |
+| `ERROR` | Could not check: the chain could not be read, or its providers disagree. Never a judgment of the COA. |
+
+The verifier is a static page that anyone can host: no cookies, no analytics, no requests to anyone but the lab's host and the chain's providers, under a strict Content Security Policy, in English and Spanish, and fast on a mid-range phone (a verdict in about 2.2 seconds on slow 4G). Its build is reproducible, and its hash is published so a mirror can prove it serves the same code. The same checks run from a terminal (`coa-verify`) and, independently written, in Python ([tools/pyverify](tools/pyverify)); all three reach the same verdict on every test vector.
+
+### Batch history: one batch, every sample
+
+```mermaid
+flowchart LR
+  tag["Tracking key<br/>scheme · jurisdiction · id<br/>e.g. lot HEMP-9|LOT-42"] --> norm["Normalized<br/>NFKC, uppercase,<br/>only A-Z 0-9 |"]
+  norm --> sign["BLS signature with the<br/>lab's VRF key: sigma"]
+  sign --> ref["batchRef =<br/>SHA-256 of sigma"]
+  ref --> idx["Registry batch index<br/>batchRef → every record"]
+  sign -->|"sigma travels in the bundle<br/>as the batch proof"| verify["A reader's verifier checks sigma<br/>against the lab's published key"]
+  verify --> idx
+  idx --> hist["Batch history: every intake and COA<br/>for this batch, with purpose, date, status"]
+```
+
+- **The lab cannot hide a retest.** The reference is deterministic: every sample of the batch gets the same one, and the reference is fixed the first time a batch is seen, even if the key changes later.
+- **A reader can check it.** The bundle carries the proof, and the verifier checks it against the key in the lab's published details, whose hash is on-chain. A missing or wrong proof is shown as a warning: the lab controls the server that supplies it.
+- **Outsiders learn nothing.** Track-and-trace tags are sequential, so a plain hash would let anyone count a producer's tests. Without the lab's key the reference cannot be computed.
+
+The reader sees, for example: "This lab recorded 2 samples and 3 COAs for this batch. Of these: 1 replaced." with a timeline of each record's kind, purpose (compliance, retest, R&D, and so on), date, and what became of it. Never the contents of other records. A saved proof bundle shows the same history from the chain alone if the lab's server is down.
+
+### Corrections, withdrawals, and a COA's states
+
+```mermaid
+stateDiagram-v2
+  [*] --> reserved: reserve a link first, for a QR code printed on the PDF
+  [*] --> draft: upload the PDF
+  reserved --> draft: upload the PDF
+  draft --> submitted: submit, once the profile's rules pass
+  submitted --> draft: edit
+  submitted --> approved: approve, with a fresh second-factor code
+  approved --> recorded: the worker sees it on-chain
+  recorded --> approved: a reorganization dropped its block, sent again
+  approved --> failed: the registry refuses it
+  approved --> superseded: a correction is approved
+  recorded --> superseded: a correction is approved
+  approved --> revoked: withdrawn
+  recorded --> revoked: withdrawn
+```
+
+A correction is a new COA that names the one it replaces; the registry marks the old one superseded and the verifier links to the new one. A withdrawal records a reason code and the hash of a notice that explains it. Nothing is ever edited or deleted: the old record stays on the chain and in the batch's history, marked for what became of it. A retest is not a correction: it is a new sample with its own intake and COA, and both stay current in the batch's history.
+
+### Who holds which key
+
+```mermaid
+flowchart TB
+  subgraph LABKEYS["Held by the lab"]
+    admin["Issuer admin<br/>a 2-of-3 Safe on hardware keys<br/>used a few times a year"]
+  end
+  subgraph SERVICEKEYS["Held by the service, never shown to staff"]
+    signer["Signing key, secp256k1<br/>in Key Vault, one per lab<br/>pays gas from a small balance"]
+    vrf["VRF key, BLS12-381<br/>in the encrypted secret store<br/>with an offline backup"]
+  end
+  admin -->|"authorizes, ends, or invalidates"| signer
+  admin -->|"sets the hash of the lab's public details,<br/>which list the VRF public keys"| reg["The registry, Base and Ethereum"]
+  vrf -->|"makes the batch references<br/>the signing key records"| signer
+  signer -->|"records and seals"| reg
+```
+
+| Key | Held by | If lost | If stolen |
+|---|---|---|---|
+| Issuer admin | The lab: a 2-of-3 multi-signature wallet on hardware keys, one kept offline | One lost key changes nothing; losing two freezes signer management, while every record already made stays valid | Any signer the thief authorizes is a public event and the worker alerts on it; recovery is a new issuer, announced by the lab |
+| Signing key | Azure Key Vault (HSM), usable only by the worker's identity | Authorize a new one | Invalidate it from the time of compromise and re-attest the genuine records (below) |
+| VRF key | The secret store, encrypted, with an offline backup | Restore from the backup, or declare it lost and use a new one | Outsiders could count records per batch; nothing can be forged. Rotate. |
+
+**The lab owns its identity; the operator only borrows a signing key.** The lab's admin can remove the operator's signer at any time. A lab that leaves keeps its issuer, its history, and every COA it ever issued remains verifiable. Staff never handle cryptocurrency.
+
+### When a key is stolen
+
+```mermaid
+sequenceDiagram
+  participant Thief
+  participant Admin as Lab's admin wallet
+  participant Reg as Registry
+  participant Worker
+  Thief->>Reg: Records false COAs with the stolen signing key
+  Admin->>Reg: invalidateSigner(stolen key, from the time of compromise)
+  Note over Reg: Every action by that key from then on is void.<br/>Void records stay on the chain, marked void.
+  Admin->>Reg: setSigner(a new key)
+  Worker->>Reg: Re-attest the genuine records from the void window, with the new key
+  Note over Reg: Re-attested records keep their original time.<br/>The thief's records stay void for every reader.
+```
+
+Nothing is overwritten. A lab cannot stage a "compromise" to make one unwelcome result disappear: the voided record stays in the batch history marked void, the invalidation is a public event, and the original entry is already sealed into Ethereum ([SPEC.md](SPEC.md) section 7.3, threat T23).
+
+### The Ethereum seal
+
+```mermaid
+flowchart LR
+  subgraph BASE["Base: the records chain"]
+    d1["Day 1: the lab's logs<br/>blocks 100 to 900"]
+    d2["Day 2: the lab's logs<br/>blocks 901 to 1700"]
+  end
+  subgraph ETH["Ethereum: the seal chain"]
+    s1["Seal 1<br/>root of day 1's logs"]
+    s2["Seal 2<br/>root of day 2's logs<br/>prev = hash of seal 1"]
+  end
+  d1 -->|"Merkle root"| s1
+  d2 -->|"Merkle root"| s2
+  s1 --> s2
+  s2 --> proof["A COA's bundle gets a seal proof:<br/>its log, its position, the path to the root"]
+  proof --> shown["The verifier shows<br/>Sealed into Ethereum"]
+```
+
+Base is fast and cheap but younger; Ethereum is slower, costlier, and the most secure. Once a day the worker seals everything the registry logged for the lab into Ethereum: one transaction, the Merkle root of the day's logs, chained to the previous seal. A COA can then be proven from Ethereum alone, and if Base were ever lost or rewritten, the lab's whole history could be replayed from the seals and their published leaf lists. Anyone can rebuild a seal's root from Base and compare (`coa-verify seal`), and a regulator or auditor can seal a lab's logs independently under its own issuer. A record waiting 48 hours for a seal raises a critical alert.
+
+### State mode: every lab, one batch
+
+```mermaid
+flowchart LR
+  auth["The state's batch authority<br/>one VRF key for the jurisdiction"]
+  labA["Lab A<br/>tests lot 77 first: fails"]
+  labB["Lab B<br/>tests the same lot: passes"]
+  labA -->|"asks for the reference"| auth
+  labB -->|"asks for the reference"| auth
+  auth -->|"the same reference to both,<br/>however the lot is typed"| refs["One batch reference"]
+  labA -->|"records the sample and COA"| reg["Registry<br/>batchIssuers: Lab A, Lab B"]
+  labB -->|"records the sample and COA"| reg
+  refs --> reg
+  reg --> page["Lab B's COA, checked by the state's verifier:<br/>Labs recorded 2 samples and 2 COAs<br/>for this batch, at 2 labs"]
+```
+
+Today each lab's batch history covers only that lab. If a state runs one batch-reference key for all its licensed labs ([SPEC.md](SPEC.md) section 14.1), every lab gets the same reference for the same batch, and a COA's batch history shows every lab that tested it: lab shopping made visible as it happens. Only counts and dates are shown, never another lab's results, and the results never leave the labs. The state's verifier takes the state's key only from a document whose hash is on-chain, so no website can substitute one. `pnpm present --policy` runs it with two fictional labs; [docs/policy-explainer.md](docs/policy-explainer.md) explains it in plain language.
+
+## The code
+
+A pnpm monorepo in TypeScript 7, plus the contract in Solidity and an independent verifier in Python. The protocol, the contract, the chain client, the CLI, the verifier, and the Python verifier are meant to be open source; the service is proprietary. The open-source packages never import the proprietary ones ([CLAUDE.md](CLAUDE.md), ground rule 9).
+
+```mermaid
+flowchart BT
+  subgraph OPEN["Open source: Apache-2.0 proposed"]
+    core["packages/core<br/>the protocol"]
+    contracts["packages/contracts<br/>CoaRegistry.sol"]
+    chain["packages/chain<br/>registry client"]
+    cli["packages/cli<br/>coa-verify"]
+    verifier["apps/verifier<br/>public verifier"]
+    py["tools/pyverify<br/>Python, standard library only"]
+  end
+  subgraph PROP["Proprietary"]
+    db["packages/db<br/>schema, migrations"]
+    api["apps/api"]
+    worker["apps/worker"]
+    console["apps/console"]
+    gateway["apps/gateway"]
+    agent["apps/agent<br/>planned"]
+  end
+  chain --> core
+  cli --> chain
+  verifier --> chain
+  db --> core
+  api --> chain
+  api --> db
+  worker --> chain
+  worker --> db
+  console --> api
+  console --> verifier
+  gateway --> api
+  gateway --> console
+  gateway --> verifier
+  agent --> core
+```
+
+| Directory | What is there |
+|---|---|
+| [packages/core](packages/core) | The protocol: canonical JSON, SHA-256, record and bundle schemas (zod, with generated JSON Schema), batch references (BLS12-381), Merkle trees, seals, and the verification algorithm. No Node built-ins: it runs in the browser. |
+| [packages/contracts](packages/contracts) | [CoaRegistry.sol](packages/contracts/contracts/CoaRegistry.sol) with Hardhat 3 tests in Solidity and TypeScript, gas snapshots, and Slither |
+| [packages/chain](packages/chain) | The registry client: reads from several RPC endpoints at one block that must agree, and the writer behind a `Signer` interface |
+| [packages/cli](packages/cli) | `coa-verify`: verify a link, file, or bundle; `coa-verify seal` |
+| [packages/db](packages/db) | PostgreSQL schema and migrations with row-level security, PGlite for development, storage drivers (filesystem, S3, Azure Blob), the secret store |
+| [apps/api](apps/api) | The API (Hono) |
+| [apps/worker](apps/worker) | The anchor worker, its key-service signers, monitoring, and `chain:reconcile` |
+| [apps/console](apps/console) | The lab console (React and Vite) |
+| [apps/verifier](apps/verifier) | The public verifier (React API on Preact, Vite) |
+| [apps/gateway](apps/gateway) | The production web process |
+| [apps/agent](apps/agent) | The lab agent (phase 9) |
+| [tests/e2e](tests/e2e) | Browser tests against the whole local stack, and `pnpm present` |
+| [tools/pyverify](tools/pyverify) | The Python verifier |
+| [tools/infra](tools/infra) | Staging on Azure: the Bicep template, the container images, the runbook |
+| [scripts](scripts) | The demo, the licence check, the protocol document generator |
+
+## Where it runs
+
+Production and staging run on Azure (owner decision O4): one Container App for the web process (the API, the console, and every lab's verifier, each on its own host), exactly one for the worker, PostgreSQL Flexible Server, Blob Storage with immutable versions, and Key Vault with an HSM-backed signing key per lab that only the worker can use. Deployment is from GitHub Actions with OpenID Connect, so no cloud password is stored. Staging costs roughly $30 to $55 a month. Every resource is in a tested Bicep template; [tools/infra/README.md](tools/infra/README.md) has a diagram and the owner's setup steps. AWS (KMS and S3) is also supported by the code.
 
 ## Requirements
 
 - Node.js 24
-- Python 3.13 (for `tools/pyverify`)
+- Python 3.13 (for [tools/pyverify](tools/pyverify))
 - git
 
-No Docker and no WSL are needed. Development uses Hardhat's built-in network, PGlite, filesystem storage, and a local signer.
+No Docker and no WSL are needed. Development uses Hardhat's built-in network, PGlite, filesystem storage, and a local signer. Everything works on Windows 11.
 
 ## Getting started
 
 ```sh
 corepack enable        # on Windows without admin rights, see CLAUDE.md
 pnpm install
-pnpm test
+pnpm test              # every package's tests
 pnpm demo              # a local chain, a fictional lab, and coa-verify through every change of state
 pnpm present           # the whole system in a browser, for showing people (below)
 ```
+
+[CLAUDE.md](CLAUDE.md) lists every command: lint, typecheck, build, the licence check, and the dev servers.
 
 ## Showing it to someone
 
@@ -34,9 +457,23 @@ pnpm present           # the whole system in a browser, for showing people (belo
 
 - an example COA for each outcome, each with its QR code and link: genuine and current, corrected by a later COA, the correction itself, withdrawn by the lab, and altered on the lab's server after recording;
 - a button that issues a new COA live: the verifier shows "Recording in progress", then "Authentic and current" about 10 seconds later, once the worker has recorded it;
-- two PDFs to drop into the verifier: the genuine COA (found on the blockchain) and the same file with one number changed (not on record).
+- two PDFs to drop into the verifier: the genuine COA (found on the blockchain) and the same file with one number changed (not on record);
+- the lab console at http://localhost:8801, with a demo login printed in the terminal.
 
 On the laptop, open a link and use the browser's device toolbar (F12, then Ctrl+Shift+M) for the phone view. `pnpm present --phone` makes the demo reachable from real phones through a temporary public HTTPS address (a Cloudflare quick tunnel; install `cloudflared` first, e.g. `winget install --id Cloudflare.cloudflared`). Anyone with that address can open the verifier while it runs; the data is fictional, and the presenter page and its button answer only on the laptop itself. Phones need HTTPS because the verifier accepts plain HTTP only for `localhost` (spec 6.5). Press Ctrl+C to stop; nothing is kept.
+
+`pnpm present --policy` adds state mode in miniature: a fictional regulator makes every lab's batch references, a second fictional lab tests one lot first and fails it, and the demo lab then tests the same lot. That COA's batch history shows both labs, with counts and dates and never the other lab's results. A second local chain stands in for Ethereum, and the lab seals into it every minute, so a minute or two after a COA is recorded its page says "Sealed into Ethereum".
+
+## Tests
+
+`pnpm test` runs everything, and CI runs it on Windows and Linux on every push:
+
+- **Protocol:** unit tests and committed test vectors ([packages/core/test-vectors](packages/core/test-vectors)) that every implementation must match; a change to a vector is a protocol change.
+- **Contract:** Hardhat tests in Solidity and TypeScript, invariants, gas snapshots with targets, and Slither.
+- **Service:** the API and the worker against a real local chain, through every scenario with failures injected (the chain unreachable, a duplicate submission, a bad operation in a batch, the worker killed mid-batch, a reorganization, a stolen key), with `coa-verify` giving the verdict a reader would get. On Linux, the same against real PostgreSQL, including two workers on one database.
+- **Browser:** Playwright against the whole local stack (three labs, four local chains): every verdict on a phone-sized screen, the console from an empty organization to a verified COA, state mode, accessibility (axe, WCAG 2.2 AA), the Content Security Policy, and the phone-speed budget.
+- **Independent:** the Python verifier reaches the same verdict as the TypeScript one on every vector.
+- **Infrastructure:** the Bicep template compiled with a pinned release and its security properties checked; CI also builds and starts both container images.
 
 ## Status
 
@@ -47,9 +484,10 @@ As of 2026-11-12:
 - **Done:** phase 5, the public verifier: a page that checks a COA in the visitor's own browser against the blockchain, by link or by dropping in the PDF (never uploaded), in English and Spanish, with batch history, a PDF viewer, strict security headers, a phone-speed budget, and a reproducible build whose hash is published.
 - **Done:** phase 6, the lab console: sign-in with an authenticator app; intakes and COAs following the lab's state rules, with a preview drawn by the verifier itself; corrections and withdrawals; QR codes, print sheets, and stamped PDFs; a dashboard with alerts; settings for staff, API keys, and the lab's details, with the changes only the lab's own wallet can make prepared for it and confirmed from the chain; and the audit log with export. A browser test takes an empty organization to a verified COA using only the console and the verifier.
 - **Done:** phase 7, batch history: the lab's batch reference keys are kept encrypted, backed up offline, replaced, or declared lost without splitting a batch's history; readers see every sample and COA recorded for a batch with its purpose and what became of it, from the chain alone if the lab's server is down; tests show a lab cannot hide a retest and the chain gives nothing away about which batch is which.
-- **Next:** public test networks with the Ethereum seal and the policymaker demo (phase 8), which needs the owner's cloud account, domain, RPC providers, and licence decision. The owner's review of the console (checkpoint 2) is deferred and still open.
+- **In progress:** phase 8, public test networks. Done: the production signer (Azure Key Vault, or AWS KMS), the daily Ethereum seal with `coa-verify seal`, monitoring and alerts that reach the operator, the backup and restore rehearsal with the tool that rebuilds chain state, and the two-lab policy demo. Staging on Azure is prepared up to the owner's part (the Bicep template, the container images, the deploy workflow). Waiting on the owner: the Azure subscription and a domain, the RPC providers, the licence decision, deployment to the test networks, and the three-day soak test. The owner's review of the console (checkpoint 2) is deferred and still open, and the policy explainer awaits the owner's review.
+- **Then:** phase 9 (evidence of raw data, the lab agent, audit packages), phase 10 (hardening), phase 11 (launch on mainnet), and phase 12 (state mode and transparency reports in full).
 
-CI runs every test on Windows and Linux, with real PostgreSQL on Linux. See [`PLAN.md`](./PLAN.md) for every task.
+See [PLAN.md](PLAN.md) for every task.
 
 ## Licence
 

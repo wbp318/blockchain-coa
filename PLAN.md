@@ -1,6 +1,6 @@
 # Verified COA — Build Plan
 
-Companion to [`SPEC.md`](./SPEC.md). The spec says what to build and why. This plan says in what order, and how to know each step is finished.
+Companion to [SPEC.md](./SPEC.md). The spec says what to build and why. This plan says in what order, and how to know each step is finished.
 
 ## How to use this plan
 
@@ -8,10 +8,10 @@ Companion to [`SPEC.md`](./SPEC.md). The spec says what to build and why. This p
 
 **Ground rules for whoever is implementing.**
 
-1. `SPEC.md` is the source of truth. If this plan and the spec disagree, the spec wins. If the spec is silent, ambiguous, or wrong, stop, raise it with the owner, and write the resolution into the spec before continuing.
+1. [SPEC.md](SPEC.md) is the source of truth. If this plan and the spec disagree, the spec wins. If the spec is silent, ambiguous, or wrong, stop, raise it with the owner, and write the resolution into the spec before continuing.
 2. Work in phase order. Do not start a phase until the previous phase's acceptance checks pass. The order exists because later phases build on tested earlier ones.
-3. Write tests first for `packages/core` and `packages/contracts`. These two define what "verified" means; everything else can be fixed later, and these cannot.
-4. The protocol (spec sections 6, 7, and 8.5) is stable from Phase 3 and frozen at mainnet deployment in Phase 11. Between the two, a change is allowed when building or review shows it is needed, but it must update the spec, the test vectors, the TypeScript and Python implementations, and `docs/protocol.md` together, and the owner is told. After Phase 11 a change needs a new protocol version and the owner's agreement, because real COAs depend on it.
+3. Write tests first for [packages/core](packages/core) and [packages/contracts](packages/contracts). These two define what "verified" means; everything else can be fixed later, and these cannot.
+4. The protocol (spec sections 6, 7, and 8.5) is stable from Phase 3 and frozen at mainnet deployment in Phase 11. Between the two, a change is allowed when building or review shows it is needed, but it must update the spec, the test vectors, the TypeScript and Python implementations, and [docs/protocol.md](docs/protocol.md) together, and the owner is told. After Phase 11 a change needs a new protocol version and the owner's agreement, because real COAs depend on it.
 5. Tasks marked **[OWNER]** need the owner: real keys, real money, purchases, legal questions, publishing, and anything on a production chain. Prepare everything up to that point, then stop and ask.
 6. Never commit a secret. Never use a real private key or real funds in development or tests.
 7. The development machine is Windows 11 with Node 24, git, Python 3.13, and the GitHub CLI. It has no Docker and no WSL. Every development and test command must work there.
@@ -39,20 +39,20 @@ Companion to [`SPEC.md`](./SPEC.md). The spec says what to build and why. This p
 
 ## Phase 0 — Repository and tooling (S)
 
-- [x] **P0.1** `git init`. Add `.gitignore`, `.editorconfig`, and `.gitattributes`. Mark `*.pdf` and everything under `packages/core/test-vectors/` as binary so Windows line-ending conversion can never change a fixture's hash.
+- [x] **P0.1** `git init`. Add [.gitignore](.gitignore), [.editorconfig](.editorconfig), and [.gitattributes](.gitattributes). Mark `*.pdf` and everything under [packages/core/test-vectors/](packages/core/test-vectors/) as binary so Windows line-ending conversion can never change a fixture's hash.
 - [x] **P0.2** pnpm workspace through corepack. Root scripts: `build`, `test`, `lint`, `typecheck`, `dev`, `demo`.
-- [x] **P0.3** TypeScript strict, ESM only. Linter and formatter. Vitest. Try TypeScript 7; if any tool in the stack breaks, pin the newest 6.x and note it in `CLAUDE.md`.
+- [x] **P0.3** TypeScript strict, ESM only. Linter and formatter. Vitest. Try TypeScript 7; if any tool in the stack breaks, pin the newest 6.x and note it in [CLAUDE.md](CLAUDE.md).
 - [x] **P0.4** Create every package and app in spec section 12 as a skeleton with one passing smoke test.
-- [x] **P0.5** Hardhat 3 in `packages/contracts` with a trivial contract, one Solidity test, and one TypeScript test, to prove the toolchain on Windows before real work depends on it.
+- [x] **P0.5** Hardhat 3 in [packages/contracts](packages/contracts) with a trivial contract, one Solidity test, and one TypeScript test, to prove the toolchain on Windows before real work depends on it.
 - [x] **P0.6** GitHub Actions: install, lint, typecheck, test, on Windows and Linux. The Linux job also starts a PostgreSQL service for later phases. **[OWNER]** create a private GitHub repository first; until one exists, write the workflow file and run the same commands locally.
-- [x] **P0.7** `CLAUDE.md` (commands, layout, these ground rules), `README.md`, `.env.example`.
+- [x] **P0.7** [CLAUDE.md](CLAUDE.md) (commands, layout, these ground rules), [README.md](README.md), [.env.example](.env.example).
 - [x] **P0.8** A license check that fails CI when a dependency's license is not on an allowlist. The owner intends to sell the codebase, so this starts on day one.
 
 **Done when:** on a fresh clone with only Node 24 installed, `corepack enable`, `pnpm install`, and `pnpm test` pass on Windows, and CI is green.
 
 ## Phase 1 — Protocol core (L)
 
-`packages/core`. Implements spec section 6. No dependencies beyond `@noble/hashes`, `@noble/curves`, and zod. No Node-only APIs, because it must run in a browser.
+[packages/core](packages/core). Implements spec section 6. No dependencies beyond `@noble/hashes`, `@noble/curves`, and zod. No Node-only APIs, because it must run in a browser.
 
 - [x] **P1.1** Scalars and identifiers (6.1): Hash, Address, Decimal, Timestamp, Date, Nonce, and Id26 with generate, parse, and normalize.
 - [x] **P1.2** Canonical JSON (6.1): a profile validator that rejects floats, `null`, non-NFC strings, and bad member names; and the RFC 8785 serializer.
@@ -65,7 +65,7 @@ Companion to [`SPEC.md`](./SPEC.md). The spec says what to build and why. This p
 - [x] **P1.9** Jurisdiction profiles `generic` and `us-tx-hemp` (9.9), and `validateDraft(profile, draft)`.
 - [x] **P1.10** Code tables for purpose and revocation reason; verification link builder and parser, including the uppercase QR form.
 - [x] **P1.11** Ethereum seal (8.5): seal document schema, leaf hashing from a log and its block timestamp, seal proof verification, seal-chain walking with conflict detection, and the `seal.inclusion` check. The format is settled here even though the job that produces seals comes in Phase 8.
-- [x] **P1.12** `packages/core/test-vectors/`: canonical JSON cases, hashes, ids, batch references under a fixed test key, Merkle cases, seal cases, and one complete bundle for every verdict. A README says what each vector proves.
+- [x] **P1.12** [packages/core/test-vectors/](packages/core/test-vectors/): canonical JSON cases, hashes, ids, batch references under a fixed test key, Merkle cases, seal cases, and one complete bundle for every verdict. A README says what each vector proves.
 
 **Property tests:** canonicalization is idempotent; changing any byte of a record changes its hash; for every tree of 1 to 257 leaves, every leaf's proof verifies and fails if any byte changes; the batch reference is deterministic and differs for different tracking keys.
 
@@ -73,15 +73,15 @@ Companion to [`SPEC.md`](./SPEC.md). The spec says what to build and why. This p
 
 ## Phase 2 — Registry contract (L)
 
-`packages/contracts` and `packages/chain`. Implements spec section 7.
+[packages/contracts](packages/contracts) and [packages/chain](packages/chain). Implements spec section 7.
 
-- [x] **P2.1** `CoaRegistry.sol`, exactly as 7.2 to 7.4. Pin the compiler. Set the EVM version explicitly to one that both Base and Ethereum mainnet support, after checking Base's current documentation.
+- [x] **P2.1** [CoaRegistry.sol](packages/contracts/contracts/CoaRegistry.sol), exactly as 7.2 to 7.4. Pin the compiler. Set the EVM version explicitly to one that both Base and Ethereum mainnet support, after checking Base's current documentation.
 - [x] **P2.2** A Solidity test for every rule in 7.4 and every custom error.
 - [x] **P2.3** Fuzz tests on inputs. Invariant tests for I1 to I10 (7.5), using a handler that performs random sequences of register, set signer, record, batch record, re-attest, revoke, invalidate, and time jumps. For I10, feed the emitted events through `core`'s `replay` and compare every record's effective status with the contract's.
 - [x] **P2.4** Gas snapshot. Compare against the estimates in 7.6; if a measured value is higher, report it and update the spec's targets and budget before treating the snapshot as the regression guard.
 - [x] **P2.5** Static analysis with Slither. Record every finding as fixed or justified.
 - [x] **P2.6** Deployment script using CREATE2 through the standard deterministic deployer, for the local network, Base Sepolia, Ethereum Sepolia, Base, and Ethereum mainnet. Writes `deployments/<chainId>.json`. Only the local network is deployed to in this phase.
-- [x] **P2.7** `packages/chain`: typed ABI; a reader that queries several endpoints and errors unless they agree; a writer; the `Signer` interface with a local-key implementation; custom-error decoding.
+- [x] **P2.7** [packages/chain](packages/chain): typed ABI; a reader that queries several endpoints and errors unless they agree; a writer; the `Signer` interface with a local-key implementation; custom-error decoding.
 - [x] **P2.8** TypeScript tests on the Hardhat network for the whole lifecycle, including: invalidate a signer; confirm its records are void and still listed in every index; re-attest the genuine ones with a new signer and confirm they keep their original `recordedAt`; redo a supersession made in the void window; confirm a record the lab chose not to re-attest stays visible as void. Assert that the contract's effective status always equals `core`'s (P1.7).
 
 **Done when:** all tests pass; invariants hold across a long run; gas is measured and the spec's figures updated; the contract is about 400 lines or fewer without comments, or the reason it is longer is written down; two fresh local networks produce the same contract address.
@@ -91,14 +91,14 @@ Companion to [`SPEC.md`](./SPEC.md). The spec says what to build and why. This p
 - [x] **P3.1** `coa-verify` for a file, a bundle, or a link (9.5), with `--json` and the exit codes in the spec.
 - [x] **P3.2** `pnpm demo`: deploy locally, register an issuer, authorize a signer, record an intake and a COA for a fixture PDF, write the bundle, and verify. Then show each change of state: alter one byte of the PDF (`NOT_FOUND`), supersede (`VALID_SUPERSEDED`), revoke (`REVOKED`), invalidate the signer (`INVALID`, with the record still listed as void), re-attest with a new signer (`VALID` again, original time kept).
 - [x] **P3.3** `coa-verify issuer <domain>` with the binding check (6.5), tested against a local static server.
-- [x] **P3.4** Write `docs/protocol.md` as the publishable form of spec sections 6, 7, and 8.5. The protocol is now stable (ground rule 4).
-- [x] **P3.5** First cut of `tools/pyverify`: verify the demo's bundle in Python, working only from `docs/protocol.md` and the test vectors. Wherever the document has to be supplemented by reading the TypeScript, fix the document. Doing this now, while a format change is cheap, is the point. Contract calls and event checks use selector and topic constants from the ABI, so no Keccak implementation is needed (Python's `hashlib.sha3_256` is not Keccak-256).
+- [x] **P3.4** Write [docs/protocol.md](docs/protocol.md) as the publishable form of spec sections 6, 7, and 8.5. The protocol is now stable (ground rule 4).
+- [x] **P3.5** First cut of [tools/pyverify](tools/pyverify): verify the demo's bundle in Python, working only from [docs/protocol.md](docs/protocol.md) and the test vectors. Wherever the document has to be supplemented by reading the TypeScript, fix the document. Doing this now, while a format change is cheap, is the point. Contract calls and event checks use selector and topic constants from the ABI, so no Keccak implementation is needed (Python's `hashlib.sha3_256` is not Keccak-256).
 
 **Done when:** `pnpm demo` runs on Windows in under a minute and prints each expected verdict, and the Python verifier agrees on the demo bundle. **Owner checkpoint 1.**
 
 ## Phase 4 — Service: database, API, worker (L)
 
-- [x] **P4.1** `packages/db`: every table in 9.7, migrations, row-level security, drivers for PGlite and PostgreSQL, and an `org:create` command.
+- [x] **P4.1** [packages/db](packages/db): every table in 9.7, migrations, row-level security, drivers for PGlite and PostgreSQL, and an `org:create` command.
 - [x] **P4.2** Storage interface with filesystem and S3 implementations. Test that bytes written are the bytes read.
 - [x] **P4.3** Authentication: users, sessions, second factor, roles, organization membership, API keys with scopes, and a step-up check for sensitive actions.
 - [x] **P4.4** Audit log: append-only, hash-chained, with update and delete revoked. A test enumerates every mutating route and fails if one writes no entry.
@@ -112,7 +112,7 @@ Companion to [`SPEC.md`](./SPEC.md). The spec says what to build and why. This p
 
 **Done when:** the scenarios pass, and a test that kills the worker mid-batch and restarts it shows nothing lost and nothing recorded twice.
 
-**Phase 4 notes (2026-11-10).** `apps/api/README.md` describes every endpoint built so far.
+**Phase 4 notes (2026-11-10).** [apps/api/README.md](apps/api/README.md) describes every endpoint built so far.
 
 - Decisions made where the spec was silent, all recorded in code and the API README:
   - A profile's tracking rules apply to intakes (`validateIntakeDraft`); written into spec 9.9.
@@ -128,7 +128,7 @@ Companion to [`SPEC.md`](./SPEC.md). The spec says what to build and why. This p
   - After a VRF key rotation a bundle could lack a proof under the new key, which fails `batch.proof`. Bundles now compute it; reading a bundle stores nothing.
   - The body was validated before the access check, so a caller without access got schema errors instead of `403`.
   - A list test depended on the order of equal timestamps.
-- P4.8 (done 2026-11-10), as `apps/worker/README.md` describes:
+- P4.8 (done 2026-11-10), as [apps/worker/README.md](apps/worker/README.md) describes:
   - Business states move only with conditional updates, so a revocation requested while its record is in flight is never overwritten.
   - A COA whose successor's operation fails is restored from `superseded` to `recorded` or `approved`.
   - Every metadata change on-chain is compared with the active document; a mismatch is a critical alert.
@@ -146,7 +146,7 @@ Companion to [`SPEC.md`](./SPEC.md). The spec says what to build and why. This p
 
 ## Phase 5 — Public verifier (M)
 
-`apps/verifier` (9.4).
+[apps/verifier](apps/verifier) (9.4).
 
 - [x] **P5.1** Application shell; routes including the uppercase `/V/` form; English and Spanish.
 - [x] **P5.2** Verification in the browser with `core`: fetch the bundle, read the chain from two or more endpoints, produce the result.
@@ -160,14 +160,14 @@ Companion to [`SPEC.md`](./SPEC.md). The spec says what to build and why. This p
 
 **Done when:** every verdict passes end-to-end at a phone viewport, budgets are met, and the file check works with the API switched off.
 
-- After Phase 5 (2026-11-11), at the owner's request, `pnpm present`: the whole system on one computer for demonstrations, with a presenter page (an example COA for each verdict, QR codes, sample PDFs, live issuance) and `--phone` for a temporary public HTTPS address. It shares `tests/e2e/lab.ts` with the browser tests and has its own test, `tests/e2e/present.test.ts`.
+- After Phase 5 (2026-11-11), at the owner's request, `pnpm present`: the whole system on one computer for demonstrations, with a presenter page (an example COA for each verdict, QR codes, sample PDFs, live issuance) and `--phone` for a temporary public HTTPS address. It shares [tests/e2e/lab.ts](tests/e2e/lab.ts) with the browser tests and has its own test, [tests/e2e/present.test.ts](tests/e2e/present.test.ts).
 - Found while building it, both fixed with tests:
   - The worker now ends a batch before a COA whose intake is in it, so the intake lands in an earlier block and `intake.timing` passes when a lab enters both at once. This closes the item left open in Phase 4; spec 9.3 now says so.
   - A record not yet final showed a warnings banner as well as its note. Spec 8.6 asks for the note only, which matters on Base, where finality takes about 20 minutes.
 
 ## Phase 6 — Lab console (L)
 
-`apps/console` (9.1).
+[apps/console](apps/console) (9.1).
 
 - [x] **P6.1** Sign-in with second factor; organization context; navigation by role.
 - [x] **P6.2** Intakes: profile-driven form, list, detail, revoke.
@@ -184,8 +184,8 @@ Companion to [`SPEC.md`](./SPEC.md). The spec says what to build and why. This p
 
 Notes:
 
-- P6.1 (done 2026-11-11), as `apps/console/README.md` describes:
-  - The console and the API share an origin, as when deployed; `tests/e2e/lab.ts` serves the built console on the port after the verifier's, so `pnpm present` has it at http://localhost:8801 with a demo login, and the browser tests sign in for real (`specs/console.spec.ts`, desktop Chromium, with accessibility and CSP checks).
+- P6.1 (done 2026-11-11), as [apps/console/README.md](apps/console/README.md) describes:
+  - The console and the API share an origin, as when deployed; [tests/e2e/lab.ts](tests/e2e/lab.ts) serves the built console on the port after the verifier's, so `pnpm present` has it at http://localhost:8801 with a demo login, and the browser tests sign in for real ([specs/console.spec.ts](tests/e2e/specs/console.spec.ts), desktop Chromium, with accessibility and CSP checks).
   - The API gained what the console needed: `/auth/me` names the organization; enrolment returns the authenticator QR code; the role table is its own dependency-free module (`@vcoa/api/roles`), which the console imports rather than copies.
   - Step-up is generic: when the API answers `401` with `stepUp: true`, a dialog asks for a code and the action runs again (`useStepUp`).
   - `pnpm present --phone` is untested on real phones: GitHub issue #1.
@@ -193,18 +193,18 @@ Notes:
   - The intake form follows the organization's profile, named in `/auth/me`: tracking schemes, default, whether a key is required, and the ID hint. `validateIntakeDraft` runs in the browser as the user types; the API repeats the check.
   - The intake list gained a search (`q`: part of the lab sample ID, product, or tracking ID, case-insensitive, with `%` and `_` literal) and the product and tracking ID in each row.
   - The detail page shows progress onto the chain and polls nothing: a Refresh button reloads it. Withdrawal goes through the step-up dialog; the browser test checks the whole path, including a code asked for after five minutes.
-  - Test controls in `lab.ts` let browser tests run the worker (`/__e2e/settle`) and move the lab's clock (`/__e2e/clock`).
-- P6.3 (done 2026-11-11), as `apps/console/README.md` describes:
+  - Test controls in [lab.ts](tests/e2e/lab.ts) let browser tests run the worker (`/__e2e/settle`) and move the lab's clock (`/__e2e/clock`).
+- P6.3 (done 2026-11-11), as [apps/console/README.md](apps/console/README.md) describes:
   - The editor does not re-implement the rules: saving returns the API's findings (schema, profile, intake link, results consistency), shown beside each field and in a checks panel with the rule cited.
   - A new draft starts from its intake and the lab's issuer document. The analyte import reads CSV with a header row or JSON, understands ND and <LOQ, and reports a row it cannot read by line rather than guessing; a number with an unquoted thousands separator is one.
-  - The preview is the verifier's own `Match` and `Results`, moved into `apps/verifier/src/record-view.tsx` and exported as `@vcoa/verifier/record-view`; the console bundles them with React (deduplicated in its Vite config), the verifier with Preact.
+  - The preview is the verifier's own `Match` and `Results`, moved into [apps/verifier/src/record-view.tsx](apps/verifier/src/record-view.tsx) and exported as `@vcoa/verifier/record-view`; the console bundles them with React (deduplicated in its Vite config), the verifier with Preact.
   - The print sheet is print-only CSS on the COA's page, so it needs no extra page or script.
   - The COA list gained a search (report number, lab sample ID, or product) and the product in each row.
-  - `specs/console-coas.spec.ts` takes a sample from intake to a COA the verifier calls authentic and current, using only the console and the verifier: most of this phase's done-when, short of starting from an empty organization (P6.6, P6.10).
+  - [specs/console-coas.spec.ts](tests/e2e/specs/console-coas.spec.ts) takes a sample from intake to a COA the verifier calls authentic and current, using only the console and the verifier: most of this phase's done-when, short of starting from an empty organization (P6.6, P6.10).
 - P6.4 (done 2026-11-11):
   - An approver corrects an approved or recorded COA from its page: the kind of correction, the reason, and the regulator's authorization when the profile requires it (`always`, or `when-results-change` for a result correction). A profile that forbids result corrections says so before anything is sent. The correction is a new draft, pre-filled, which needs its own PDF; the editor asks for it, and the schema's "file expected" finding reads "no PDF yet".
   - Withdrawal takes a reason code and an explanation. Both go through the step-up dialog. A correction already started is opened rather than started twice.
-  - `specs/console-corrections.spec.ts` checks the verifier afterwards: the old COA "Authentic, but replaced" with a link to the correction, which is current; a withdrawn COA "Withdrawn by the lab". A browser test cannot reach the authorization fields, since neither built-in profile requires authorization; the API's tests cover that rule.
+  - [specs/console-corrections.spec.ts](tests/e2e/specs/console-corrections.spec.ts) checks the verifier afterwards: the old COA "Authentic, but replaced" with a link to the correction, which is current; a withdrawn COA "Withdrawn by the lab". A browser test cannot reach the authorization fields, since neither built-in profile requires authorization; the API's tests cover that rule.
   - A lab test control (`/__e2e/coa`) issues and records a fresh COA, so these tests never change the examples the verifier's tests rely on.
 - P6.5 (done 2026-11-11):
   - `GET /api/v1/dashboard`: chain operations, intakes, and COAs by state; the signer's balance per chain with the days it lasts at last week's spend; open alerts by severity; the last ten audit entries, people named by email.
@@ -220,21 +220,21 @@ Notes:
 - P6.7 (done 2026-11-11):
   - The console shows each admin call (setting the issuer document, authorizing the signer) in plain words, with the network, the registry address, and the call data to paste into the lab's own wallet, and says when the blockchain has it.
   - The console has no chain access, so the worker now keeps what the chain says about the issuer metadata hash and the service's own signer. When the hash set on-chain is the prepared document's, the worker makes it the active one and audits it, so nobody activates it by hand and there is no window of false critical alerts (spec 9.3 now says so). Manual activation remains in the API.
-  - `specs/console-lab.spec.ts` prepares new details, sends the call from the admin's wallet through a lab control (`/__e2e/admin-send`), and sees the console and the public issuer document update.
+  - [specs/console-lab.spec.ts](tests/e2e/specs/console-lab.spec.ts) prepares new details, sends the call from the admin's wallet through a lab control (`/__e2e/admin-send`), and sees the console and the public issuer document update.
 - P6.8 (done 2026-11-11):
   - A new permission, `audit`, held by auditors and administrators: the log was readable by any role before, which spec 9.1 does not intend.
   - `GET /api/v1/audit`: newest first, a page at a time (`before`), filtered by action prefix, actor, subject, and time; people named by email; the hash chain checked over the whole log, whatever the page shows.
   - `POST /api/v1/audit/export`: JSON lines (every entry with its hashes, oldest first, so anyone can recompute the chain without the service; the test does) or CSV (RFC 4180 quoting) for a date range. The export is itself audited, after what it exports; it is a POST because it writes.
   - The console's audit page: the chain's state, filters, a person's actions in one click, and both exports. Audit packages by COA, sample, or date range (spec 9.1) are P9.5.
 - P6.9 (done 2026-11-11):
-  - `@cantoo/pdf-lib` 2.11.1 (MIT) in the API, stamping in `apps/api/src/coas/stamp.ts`: a verification page at the end (QR code, link, and what it is for; the page is the size of the COA's first page) or the QR code in the bottom-right corner of the first page on a white ground.
+  - `@cantoo/pdf-lib` 2.11.1 (MIT) in the API, stamping in [apps/api/src/coas/stamp.ts](apps/api/src/coas/stamp.ts): a verification page at the end (QR code, link, and what it is for; the page is the size of the COA's first page) or the QR code in the bottom-right corner of the first page on a white ground.
   - `stamp=page|corner` on creating a COA or replacing its file. The API checks the browser's hash of the original, stamps it with the COA's own link, stores and records the stamped file, and keeps the original's hash as `file.sourceSha256` (new column, migration 0008).
   - A locked (encrypted) or digitally signed PDF is refused with `422` and a code (`pdf.locked`, `pdf.signed`), saying what to do instead; spec 9.1 now has that rule. The tests build both with the library itself and read the stamped text back with pdf.js to check the link is on the page.
   - In the console, stamped mode is a choice on the new-COA page (the default where a profile's QR mode is `stamped`) and for a replacement file. The browser test downloads a stamped COA and drops it into the verifier: authentic and current, since the stamped file is the one on record.
   - Not done: the corner position ignores page rotation and a crop box smaller than the media box; the lab's QA is asked to check the layout, as the spec says.
 - P6.10 (done 2026-11-11), and with it Phase 6:
-  - The done-when, in a browser: `specs/empty-org.spec.ts` starts from an organization as the operator leaves it (its issuer registered on-chain by the lab's admin, and an administrator account; no issuer document, the service's signer not authorized, no staff, no COAs). The administrator signs in and enrols an authenticator app, sets up the lab's public details and authorizes the signer (each from the admin's own wallet through the console's call panels), takes on the receiver, publisher, and approver roles, records an intake, publishes and approves a COA, and the verifier says it is authentic and current, by its link and by the file alone.
-  - The test stack now runs two labs: the full one with an example COA for each verdict, and the empty one on the ports 20 above (`lab.ts` `empty` option; it builds the apps once). A Playwright project, `empty`, runs against the empty lab's console.
+  - The done-when, in a browser: [specs/empty-org.spec.ts](tests/e2e/specs/empty-org.spec.ts) starts from an organization as the operator leaves it (its issuer registered on-chain by the lab's admin, and an administrator account; no issuer document, the service's signer not authorized, no staff, no COAs). The administrator signs in and enrols an authenticator app, sets up the lab's public details and authorizes the signer (each from the admin's own wallet through the console's call panels), takes on the receiver, publisher, and approver roles, records an intake, publishes and approves a COA, and the verifier says it is authentic and current, by its link and by the file alone.
+  - The test stack now runs two labs: the full one with an example COA for each verdict, and the empty one on the ports 20 above ([lab.ts](tests/e2e/lab.ts) `empty` option; it builds the apps once). A Playwright project, `empty`, runs against the empty lab's console.
   - The remaining flows got tests: a reserved link (its QR code before the PDF exists, then the COA under that link) and an issued COA's outputs (QR artwork as PNG and SVG, the proof bundle, the print sheet). Every console flow now has a browser test, each page with accessibility and CSP checks.
   - A new lab with no issuer document could not open the details form; it now can, starting empty.
   - **Owner checkpoint 2:** the owner tries the console and verifier, e.g. with `pnpm present` (the console at http://localhost:8801 with the login on the presenter page). Deferred by the owner on 2026-11-11: Phase 7 starts now and the checkpoint stays open, to be done later.
@@ -260,21 +260,21 @@ Notes:
   - Tests: the store (altered, swapped, wrong master key), the backup format (relabelled, wrong or short passphrase), the console route (step-up, roles, audit), and a restore after the store loses a secret; a browser test downloads a backup.
 - P7.2 (done 2026-11-11):
   - Rotation and loss, written into spec 10.2 in this task. A new key waits as `pending` (migration 0009, which also allows at most one active and one waiting key per organization) while the old one keeps signing; the issuer document prepared with it lists it active and the old one retired, and when that document becomes active (the worker sees its hash on-chain, or an admin activates it) the statuses take effect (`applyPublishedKeyStatuses` in `@vcoa/db`). Declaring a key lost takes effect at once, with a waiting or new key taking over if it was in use, and needs the key's id typed again.
-  - The console: replace the key in use, declare a key lost, and each key's status beside what readers see. The CLI: `vrf-key:rotate` and `vrf-key:lost`. Building the issuer document moved to `apps/api/src/issuer-document.ts`, shared by settings, key changes, and the CLI.
+  - The console: replace the key in use, declare a key lost, and each key's status beside what readers see. The CLI: `vrf-key:rotate` and `vrf-key:lost`. Building the issuer document moved to [apps/api/src/issuer-document.ts](apps/api/src/issuer-document.ts), shared by settings, key changes, and the CLI.
   - Bundles already carried a proof under every key not lost (P4.5) and core already took the union and warned about a lost key (P1); the verifier's batch history now says in words when a key is lost. The verifier's timeline changes for P7.3 and P7.5 (the wording for no tracking ID; purpose labels, counts of replaced, withdrawn, and void records, and the date a void record's key was invalidated, from core's new `HistoryEntry.voidFrom`) came in the same commit, with their page tests; those tasks finish the rest.
   - Tests: rotation and loss through the API (which key makes each reference, which proofs a bundle carries), activation by the worker on a real chain, and a browser test that rotates the key from the console and the admin's wallet, after which an earlier COA's bundle proves its batch under both keys and the verifier shows its history.
 - P7.3 (done 2026-11-12):
   - The verifier's wording came with P7.2: the lab recorded this COA without a batch tracking ID, so its history is not available, and what that means for the reader, in English and Spanish.
   - The console now says the same where a record is made (rule added to spec 9.1): a note under the intake form's scheme when it is None (and the field's description for screen readers), "None" with the note on the intake's page, a hint in the draft editor, and a warning finding on the draft from the API. Where the profile requires a key (Texas) the profile's error says so and there is no second warning.
   - Tests: the API finding (and its absence under us-tx-hemp), a browser test that records an intake with no tracking ID.
-- P7.4 (done 2026-11-12), in `apps/worker/test/scenarios.test.ts` against a real local chain, the worker, and `coa-verify`:
+- P7.4 (done 2026-11-12), in [apps/worker/test/scenarios.test.ts](apps/worker/test/scenarios.test.ts) against a real local chain, the worker, and `coa-verify`:
   - T6, one batch, one reference: two samples of a lot typed differently ("HEMP-9|LOT-77", "hemp 9 | lot 77") share a reference, another lot does not, and a third sample after a key rotation (published from the admin's wallet and activated by the worker) still shares it; the registry's batch index holds all three.
   - T6, the holder's view: a batch of two intakes and three COAs, one superseded; a reader with only a saved bundle and the lab's server off lists all five from the chain with `coa-verify`, statuses included, and the counts match the lab's own records and the chain's index.
   - T15, a tag alone: every reference an outsider could compute from the tag (hashes of the id, the normalized id, the VRF message, and a valid construction under their own key) differs from the real one and finds nothing on-chain; no log or transaction sent to the registry contains the tag, the lot number, the lab sample ID, or the product name; what the chain does show is that records share an unnamed reference (10.3).
 - P7.5 (done 2026-11-12), and with it Phase 7:
   - The timeline (most of it came with P7.2): each record's kind and purpose (compliance, R&D, retest, QA, regulatory, other), what became of it (replaced, withdrawn, void), a count of each beside the totals, the COA being read, and for a void record the date its key was declared invalid from (core's `HistoryEntry.voidFrom`). A revoked intake reads "Sample received · withdrawn". A missing or invalid proof is a warning in place of the timeline; a lost key is a warning above it. English and Spanish; page tests cover each.
   - The done-when needed a way for a reader to reach the chain without the lab's server: the verifier now takes a proof bundle saved from a result page, alone or with the PDF (`verifyBundle`), and checks it against the chain only (spec 9.4 gains the route and the rule). Every link vector's bundle, dropped, gives its verdict, PENDING becoming INVALID as 6.7 requires.
-  - The done-when, in a browser (`specs/verifier.spec.ts`, phone): the e2e lab's new `/__e2e/batch` control records two intakes (one a retest) and three COAs, one superseded. The reader opens the retest's COA, sees "2 samples and 3 COAs ... Of these: 1 replaced" and five entries, and saves the bundle; the lab's server is switched off; the bundle dropped on the home page gives the same verdict and the same five entries, with no request to the lab's API.
+  - The done-when, in a browser ([specs/verifier.spec.ts](tests/e2e/specs/verifier.spec.ts), phone): the e2e lab's new `/__e2e/batch` control records two intakes (one a retest) and three COAs, one superseded. The reader opens the retest's COA, sees "2 samples and 3 COAs ... Of these: 1 replaced" and five entries, and saves the bundle; the lab's server is switched off; the bundle dropped on the home page gives the same verdict and the same five entries, with no request to the lab's API.
   - Owner checkpoint 2 is still open (deferred).
 
 ## Phase 8 — Public test networks, Ethereum seal, and policy demo (L)
@@ -295,20 +295,20 @@ Notes:
 Notes:
 
 - P8.1 (done 2026-11-12; the AWS account itself is the owner's, needed for staging in P8.2):
-  - `KmsSigner` in the worker (`src/kms-signer.ts`) behind the `Signer` interface: a secp256k1 key in AWS KMS (the spec's default for O4) that signs each transaction's digest and never leaves KMS. Its address comes from the key's public key; it makes `s` low (EIP-2), finds the recovery id by recovering its own address, and refuses a key that is not secp256k1 and a signature that does not recover.
+  - `KmsSigner` in the worker ([src/kms-signer.ts](apps/worker/src/kms-signer.ts)) behind the `Signer` interface: a secp256k1 key in AWS KMS (the spec's default for O4) that signs each transaction's digest and never leaves KMS. Its address comes from the key's public key; it makes `s` low (EIP-2), finds the recovery id by recovering its own address, and refuses a key that is not secp256k1 and a signature that does not recover.
   - The worker signs for a `kms:<key id>` signer through it, and for a development `secret:` key as before; either must match the registered address. `signer:register-kms` registers a key made in KMS as an organization's signer and prints the `setSigner` call; it and `signer:create` refuse a second active signer. The worker now reads the secret store as the API does (`secretStoreFromEnv`).
   - Tested against a stand-in for KMS: a local HTTP server speaking its JSON protocol, so the real `@aws-sdk/client-kms` runs end to end (the same release as the S3 client), backed by a throwaway key. The signed bytes equal the key's own signing, for legacy and EIP-1559 transactions, with a high or a low `s`; and a KMS-signed record is accepted by the registry on a local chain.
 - P8.2 (in progress):
   - The owner chose Azure on 2026-11-12 (O4; spec 9.8, 10.2, 12, and 15 updated): Container Apps for the API and worker, PostgreSQL Flexible Server, Blob Storage with version-level immutability, Static Web Apps, Key Vault, and Bicep. Rough staging cost $30 to $50 a month.
   - Done so far: a Key Vault adapter for `KmsSigner` (an HSM-backed P-256K key, ES256K; the key version read first is the one that signs; tokens only to the vault's host, over HTTPS), chosen with `KEY_SERVICE` (azure by default, or aws); and `AzureBlobStorage` (`STORAGE_DRIVER=azure`, managed identity). Tested against stand-ins on localhost, including a record signed through Key Vault on a local chain; the Blob driver passes the storage tests the filesystem and S3 drivers do.
-  - The web process, `apps/gateway`: the API, the console, and the verifier in one container, each on its own host, because the verifier must share an origin with the lab's public endpoints and the console with the API, which Static Web Apps cannot do (it forwards only a fixed `/api` path, and only on its paid tier). So staging needs no static hosting service, and the spec's Hosting row says so. A lab's verification host gets `/verifier.json` with its own issuer pinned and the deployment's RPC endpoints; a host that is no lab's gets nothing. The verifier's config type moved to a DOM-free file so the gateway can use the header rules; the verifier's build hash is unchanged.
-  - Prepared up to the owner (`tools/infra`): `main.bicep` (registry; Key Vault Premium, RBAC only, purge protection, an HSM-backed P-256K key per lab that only the worker's identity can use; Blob Storage versioned with version-level immutability, no public access or shared keys; PostgreSQL 17 with certificate-verified TLS; Container Apps for the gateway and exactly one worker; secrets by Key Vault reference; nothing secret in an output), with tests that compile it with a pinned Bicep release (fetched once from Microsoft, checked against GitHub's SHA-256) and check those properties. The images (`tools/infra/Dockerfile`), built and started by a new CI job since no development machine has Docker. `deploy-staging.yml`, run by hand: OpenID Connect sign-in, the shared resources, the images pushed to the registry, the apps, and the DNS records to add. The runbook in `tools/infra/README.md` lists the owner's steps.
+  - The web process, [apps/gateway](apps/gateway): the API, the console, and the verifier in one container, each on its own host, because the verifier must share an origin with the lab's public endpoints and the console with the API, which Static Web Apps cannot do (it forwards only a fixed `/api` path, and only on its paid tier). So staging needs no static hosting service, and the spec's Hosting row says so. A lab's verification host gets `/verifier.json` with its own issuer pinned and the deployment's RPC endpoints; a host that is no lab's gets nothing. The verifier's config type moved to a DOM-free file so the gateway can use the header rules; the verifier's build hash is unchanged.
+  - Prepared up to the owner ([tools/infra](tools/infra)): [main.bicep](tools/infra/main.bicep) (registry; Key Vault Premium, RBAC only, purge protection, an HSM-backed P-256K key per lab that only the worker's identity can use; Blob Storage versioned with version-level immutability, no public access or shared keys; PostgreSQL 17 with certificate-verified TLS; Container Apps for the gateway and exactly one worker; secrets by Key Vault reference; nothing secret in an output), with tests that compile it with a pinned Bicep release (fetched once from Microsoft, checked against GitHub's SHA-256) and check those properties. The images ([tools/infra/Dockerfile](tools/infra/Dockerfile)), built and started by a new CI job since no development machine has Docker. [deploy-staging.yml](.github/workflows/deploy-staging.yml), run by hand: OpenID Connect sign-in, the shared resources, the images pushed to the registry, the apps, and the DNS records to add. The runbook in [tools/infra/README.md](tools/infra/README.md) lists the owner's steps.
   - **[OWNER]** next: an Azure subscription, the app registration that lets GitHub deploy, the `staging` environment's secrets and variables, a domain for the hosts, and the RPC providers (P8.3). P8.2 is ticked when staging is up.
 - P8.6 (done 2026-11-12), tested on two local chains (a records chain and a seal chain with its own chain id):
   - The worker: once a period (daily by default, aligned to 00:00 UTC, down to hourly), every log the registry emitted for the issuer in finalized blocks since the last seal becomes a seal document chained to it, stored with its leaf list and queued for the seal chain. An empty range makes no seal; a seal not yet recorded holds back the next. The lab then runs again as its own sealer on the seal chain through the same outbox (`chain_ops.chain_id`, migration 0010), and its records are seals. `org:sealer` sets an organization's sealer; `signer:add-chain` puts the same key behind both chains (10.2).
   - The API: `GET /public/v1/seals` and `/public/v1/seals/{sealHash}` (document, transaction, ordered logs); a seal proof in each covered COA's bundle; the issuer document lists the sealer with role `seal`, which is how verifiers accept its seals by default (8.5, step 5).
   - Readers: core's verify() already checked seal proofs; the verifier now says "Sealed into Ethereum" with the time when one checks out. `coa-verify seal <domain>` rebuilds each published seal's root from the records chain's own logs (read from every endpoint, which must agree; `logs()` on a chain snapshot, also in the replay chain), checks the published leaf list against it, checks that the seal is recorded and not void under a sealer the issuer names, and walks the chain of seals.
-  - The test in `apps/worker/test/scenarios.test.ts`: a COA recorded, the day sealed, the bundle's seal proof passing in `coa-verify`, `coa-verify seal` finding every seal honest; then one stored log altered in the lab's database, and `coa-verify seal` reports that the published list no longer rebuilds the root while the records chain still does.
+  - The test in [apps/worker/test/scenarios.test.ts](apps/worker/test/scenarios.test.ts): a COA recorded, the day sealed, the bundle's seal proof passing in `coa-verify`, `coa-verify seal` finding every seal honest; then one stored log altered in the lab's database, and `coa-verify seal` reports that the published list no longer rebuilds the root while the records chain still does.
   - Not yet: `pnpm present` and the e2e stack run one chain and do not seal; the two-lab demo (P8.10) is the place to add a seal chain to them. Sealing on the public test networks waits for P8.4 and P8.5.
 - P8.7 (done 2026-11-12):
   - The worker measures, once a minute, per organization and chain: queue depth (waiting, the oldest one's age, in flight), failures in the last day, confirmation latency over the last hour (approval to block time, 95th percentile and the share within the 60-second target of 9.3), the signer's balance and days left (both chains, since P8.6 runs the sealer through the same steps), and seal lag. Each pass is a structured `metrics` line for Log Analytics.
@@ -316,16 +316,16 @@ Notes:
   - Alerts reach the operator: each is written once to the structured log (`alerts.reported_at`, migration 0011), and the staging template's action group and two log alert rules email `operatorEmail` (critical within 5 minutes, warnings every 15).
   - Tests: each check and alert from rows written as the worker writes them, endpoint stand-ins that agree, disagree, lag, and fail, an alert logged exactly once, and the template's rules.
 - P8.8 (done 2026-11-12; the rehearsal on Azure runs once staging is up):
-  - The tool that rebuilds chain state into the database: `chain:reconcile --org <slug> [--fix]` (worker CLI; `reconcile()` in `src/reconcile.ts`). It reads every Recorded event of the issuer and every recorded seal, compares them with `chain_records`, the outbox, and `seals`, and reports six kinds of difference; with `--fix` it rebuilds what landed after the backup, re-queues what the chain does not have, makes anchors and statuses follow the chain, and reports what it cannot rebuild (records made after the backup, whose data only storage or the lab has). Spec 9.8 now says what it repairs.
-  - The rehearsal, automated (`apps/worker/test/restore.test.ts`, a real local chain with the API and the worker): the database backed up mid-stream (`Database.dump()`, and `openDatabase({ loadDataDir })`, for PGlite), more work after it, then restored; the check finds the pair that landed after the backup, the withdrawal, and the pair made after it; the fix repairs the first two; the worker on the restored database sends nothing twice; a record the database wrongly holds as recorded is re-queued and recorded for real.
-  - The rehearsal on Azure: point-in-time restore to a new server, the check from the worker's container, then delete it; in `tools/infra/README.md`, with what a real recovery adds.
+  - The tool that rebuilds chain state into the database: `chain:reconcile --org <slug> [--fix]` (worker CLI; `reconcile()` in [src/reconcile.ts](apps/worker/src/reconcile.ts)). It reads every Recorded event of the issuer and every recorded seal, compares them with `chain_records`, the outbox, and `seals`, and reports six kinds of difference; with `--fix` it rebuilds what landed after the backup, re-queues what the chain does not have, makes anchors and statuses follow the chain, and reports what it cannot rebuild (records made after the backup, whose data only storage or the lab has). Spec 9.8 now says what it repairs.
+  - The rehearsal, automated ([apps/worker/test/restore.test.ts](apps/worker/test/restore.test.ts), a real local chain with the API and the worker): the database backed up mid-stream (`Database.dump()`, and `openDatabase({ loadDataDir })`, for PGlite), more work after it, then restored; the check finds the pair that landed after the backup, the withdrawal, and the pair made after it; the fix repairs the first two; the worker on the restored database sends nothing twice; a record the database wrongly holds as recorded is re-queued and recorded for real.
+  - The rehearsal on Azure: point-in-time restore to a new server, the check from the worker's container, then delete it; in [tools/infra/README.md](tools/infra/README.md), with what a real recovery adds.
 - P8.10 (done 2026-11-12; the owner's review of the explainer's wording is still open):
   - Core: `batchAuthorityPolicy(authorities)` accepts batch proofs only from the named authorities, and `TrustConfig.batchAcrossIssuers` makes `batch.history` read the batch's records under every issuer in `batchIssuers`, each history entry tagged with its `issuerId`. The chain reader pages `batchIssuers` from the registry.
   - API: a shared batch authority (`BatchAuthority`; `localBatchAuthority` for demonstrations and tests). A lab whose setting `sharedBatchAuthority` is on takes its references only from it, never signing alone: with no authority configured, recording a sample is refused (503). The proof is asked for once per batch and kept (`authority_batches`, migration 0012), so a later change of the state's key never moves a batch, and bundles carry it. A real state service and the operator's command to turn the setting on come with a real state.
   - Verifier: a `state` block in `verifier.json` (the authority, its name, where its metadata is served, the labs' names). The authority's document is used only when it hashes to its on-chain `metadataHash`, and the CSP admits its host. The batch history then says how many labs, lists each lab's counts, names each entry's lab, and says that results are never shown. Every configured chain is now read, so seal proofs on the seal chain check in the browser.
   - The demo: `pnpm present --policy`, and a third lab in the e2e stack (`E2E_PORT + 40`). A fictional regulator registered as an issuer, with one VRF key in a document served at `/state/issuer.json`; a second lab that tests lot 77 first (and fails it, typed "hemp 9 | lot 77"); the demo lab then tests the same lot; and a second local chain (31338) standing in for Ethereum that the demo lab seals into every minute. This is where the P8.6 note said the demo would get a seal chain.
-  - Browser tests (`specs/policy.spec.ts`): the shopped COA shows a batch at 2 labs with each lab's counts and no results, "Sealed into Ethereum", and a clean page; a batch at one lab says 1 lab; and a regulator document with a substituted key is refused, leaving the batch proof warning.
-  - `docs/policy-explainer.md`: one page in plain language, marked as a draft until the owner approves its wording. Spec 14.1 now says how a lab joins and how a state's verifier checks the key and reads history.
+  - Browser tests ([specs/policy.spec.ts](tests/e2e/specs/policy.spec.ts)): the shopped COA shows a batch at 2 labs with each lab's counts and no results, "Sealed into Ethereum", and a clean page; a batch at one lab says 1 lab; and a regulator document with a substituted key is refused, leaving the batch proof warning.
+  - [docs/policy-explainer.md](docs/policy-explainer.md): one page in plain language, marked as a draft until the owner approves its wording. Spec 14.1 now says how a lab joins and how a state's verifier checks the key and reads history.
 
 ## Phase 9 — Evidence, agent, audit (L)
 
@@ -342,7 +342,7 @@ Notes:
 ## Phase 10 — Hardening (L)
 
 - [ ] **P10.1** A test for every threat in spec 10.1 that has a defence.
-- [ ] **P10.2** Complete `tools/pyverify`, begun in P3.5: it reaches the same verdict as `core` on every vector, including batch proofs, seal proofs, and replay. If any part cannot be written from `docs/protocol.md` alone, the document is incomplete; fix the document.
+- [ ] **P10.2** Complete [tools/pyverify](tools/pyverify), begun in P3.5: it reaches the same verdict as `core` on every vector, including batch proofs, seal proofs, and replay. If any part cannot be written from [docs/protocol.md](docs/protocol.md) alone, the document is incomplete; fix the document.
 - [ ] **P10.3** Security checklist, dependency audit, and secret scanning in CI.
 - [ ] **P10.4** Contract: final static analysis. **[OWNER]** commission an independent review. Fix what it finds; if the contract changes, update the vectors and both implementations with it.
 - [ ] **P10.5** Accessibility audit. Review of the Spanish text by a fluent speaker.

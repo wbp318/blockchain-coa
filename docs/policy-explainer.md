@@ -14,6 +14,16 @@ When a lab issues a COA, Verified COA records a fingerprint of it on a public bl
 
 The state, or a contractor working for it, holds one key that turns a batch number into a batch reference. Every licensed lab asks for the reference instead of making its own. The same batch gets the same reference at every lab, even when two labs type the batch number differently.
 
+```mermaid
+flowchart LR
+  lot["One lot of hemp flower"] --> labB["Lab B tests a sample<br/>it fails"]
+  lot --> labA["The client takes the lot to the demo lab<br/>it passes"]
+  labB -->|"asks for the batch reference"| state["The state's key"]
+  labA -->|"asks for the batch reference"| state
+  state -->|"the same reference to both labs"| chain["The public record:<br/>2 samples, 2 COAs, at 2 labs,<br/>under one batch reference"]
+  chain --> shopper["A shopper scans the passing COA<br/>and sees the batch was tested at 2 labs,<br/>but not what the other lab found"]
+```
+
 So when someone checks a COA, the batch history covers every licensed lab, not just the one that issued it:
 
 > Labs recorded 2 samples and 2 COAs for this batch, at 2 labs.

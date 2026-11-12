@@ -29,7 +29,7 @@ $env:AZURE_KEY_VAULT_URL = "https://<vault>.vault.azure.net"
 pnpm --filter @vcoa/worker signer:register-kms --org demo-lab --key-id vcoa-signer
 ```
 
-The address comes from the key's public key. `KmsSigner` (`src/kms-signer.ts`) hashes each
+The address comes from the key's public key. `KmsSigner` ([src/kms-signer.ts](src/kms-signer.ts)) hashes each
 transaction, has the service sign the digest, makes `s` low (EIP-2), and finds the recovery id by
 recovering its own address; the worker refuses a key whose address is not the one registered. The
 Key Vault adapter signs with the key version it first read, so a new version made in the vault never
@@ -42,6 +42,24 @@ REST calls against a vault stand-in, and a record signed through each on a local
 refuses an organization that already has an active signer on that chain.
 
 ## What one tick does, per organization
+
+Each operation in the outbox (`chain_ops`) moves through these states; the intake or COA it
+records follows it (`approved → recorded`, and back if a reorganization drops its block):
+
+```mermaid
+stateDiagram-v2
+  [*] --> queued: the API approves a COA, records an intake, or revokes
+  queued --> submitted: signed and broadcast in a recordBatch
+  queued --> confirmed: the pre-check finds it already recorded identically
+  queued --> failed: recorded differently, or the registry would revert it
+  submitted --> confirmed: receipt
+  submitted --> queued: its nonce was used by another transaction
+  confirmed --> queued: the block's hash changed, a reorganization
+  confirmed --> finalized: the chain's finalized block has passed it
+  finalized --> [*]
+  failed --> [*]
+```
+
 
 1. **Confirm.** For the transaction in flight: a receipt settles it (and any earlier transaction at
    the same nonce becomes `replaced`). A transaction the node has never seen is broadcast again
@@ -101,12 +119,29 @@ names the chain): its operations are its seals, which move `seals.state` to reco
 and its registry events raise alerts but never change what the console shows of the records chain.
 The API publishes recorded seals and puts a seal proof in each covered record's bundle.
 
+```mermaid
+flowchart LR
+  logs["The issuer's registry logs<br/>on the records chain, in finalized<br/>blocks since the last seal"] --> leaves["One leaf per log:<br/>block, time, index, topics, data"]
+  leaves --> root["Merkle root<br/>RFC 6962"]
+  prev["The previous seal's hash"] --> doc
+  root --> doc["Seal document<br/>issuer · fromBlock · toBlock<br/>count · root · prev"]
+  doc --> store[("seals and seal_leaves<br/>state queued")]
+  store --> outbox["A record of kind Seal<br/>in the outbox, for the seal chain"]
+  outbox --> eth["Recorded on the seal chain<br/>by the lab's own sealer issuer"]
+  eth --> proof["Each covered record's bundle<br/>gets a seal proof: the seal, its log,<br/>its position, the audit path"]
+  proof --> reader["The verifier shows<br/>Sealed into Ethereum"]
+```
+
+Anyone can rebuild a seal's root from the records chain and compare (`coa-verify seal`); with every
+seal and its published leaf list, an issuer's whole history can be replayed without the records
+chain (spec 8.5).
+
 ## Monitoring and alerts (spec 9.3, 11; plan P8.7)
 
 Every tick, each alert not yet reported is written once to the structured log as JSON
 (`"msg":"alert"`, with `severity`, `kind`, the organization, and the message) and marked
 `reported_at`; the deployment's log alert rules email the operator from those lines
-(`tools/infra/main.bicep`: critical within 5 minutes, warnings every 15).
+([tools/infra/main.bicep](../../tools/infra/main.bicep): critical within 5 minutes, warnings every 15).
 
 Once a minute (`monitorIntervalSeconds`) the worker measures each organization on each of its
 chains and logs a `"msg":"metrics"` line: operations queued and the oldest one's age, in flight,
@@ -151,7 +186,7 @@ with `chain_records`, the outbox, and `seals`:
 | `status-differs` | Another effective status, e.g. withdrawn after the backup | `chain_records` follows the chain; a lost revocation notice is reported |
 | `seal-not-on-chain` | A recorded seal the seal chain does not have | Re-queued |
 
-Both runs are in the audit log. It exits 1 while differences remain. `test/restore.test.ts` is the
+Both runs are in the audit log. It exits 1 while differences remain. [test/restore.test.ts](test/restore.test.ts) is the
 rehearsal: a lab works, the database is backed up mid-stream, the lab keeps working, the backup is
 restored; the check finds each difference, the fix repairs them, and the worker then carries on
 without recording anything twice.
@@ -172,12 +207,12 @@ seal period), and `seals` with `seal_leaves`. Spec 9.7.
 ## Tests
 
 `pnpm --filter @vcoa/worker test` starts a Hardhat node, deploys the registry, and runs the worker
-against it. `test/scenarios.test.ts` runs the API over HTTP, the worker, and the real `coa-verify`
+against it. [test/scenarios.test.ts](test/scenarios.test.ts) runs the API over HTTP, the worker, and the real `coa-verify`
 together through scenarios S1, S2, S5, S6, and S8, and with failures injected (the chain unreachable
 then restored, a duplicate submission, one bad operation in a batch, the worker killed mid-batch and
-restarted), checking the verdict a reader gets each time. `test/postgres.test.ts` runs only with
+restarted), checking the verdict a reader gets each time. [test/postgres.test.ts](test/postgres.test.ts) runs only with
 `DATABASE_URL` set (CI's Linux job): two workers, two connection pools, one signer, never a double
-send. `test/worker.test.ts` covers batching, one transaction in flight, the pre-check, isolating a failing operation, an
+send. [test/worker.test.ts](test/worker.test.ts) covers batching, one transaction in flight, the pre-check, isolating a failing operation, an
 unauthorized signer, the fee cap, a lost broadcast and a restarted worker, a same-nonce resend, a
 reorganization, revocation, the balance watch, foreign events, and one organization failing while
 another carries on.

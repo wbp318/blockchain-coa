@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Status | Stable; frozen at the first production deployment |
-| Source | Generated from `SPEC.md` sections 6, 7, and 8.5 by `scripts/gen-protocol-doc.ts`. Edit the specification, not this file. |
+| Source | Generated from [SPEC.md](../SPEC.md) sections 6, 7, and 8.5 by [scripts/gen-protocol-doc.ts](../scripts/gen-protocol-doc.ts). Edit the specification, not this file. |
 | Licence | To be decided (system specification, open decision O2) |
 
 This document is everything needed to implement a verifier for Verified COA records
@@ -612,9 +612,9 @@ These are the properties the contract tests must establish, by fuzzing and invar
 ### 7.6 Build and deployment
 
 - Solidity compiler pinned to an exact version; optimizer settings and EVM version set explicitly to what the chosen chain supports.
-- Gas for a single `record` call, whole transaction, storage cold, measured on 2026-11-10 (`packages/contracts/gas-snapshot.json`): 167,312 for the first intake of a batch (it opens two index lists), against a target of 185,000; 150,795 for a COA on an existing batch (target 165,000); 224,864 for a COA that supersedes another (target 225,000, which it meets with 136 to spare). Also measured: a second intake of a batch 105,743; a COA with no batch reference 100,820; an evidence root 56,077; a revocation 85,275; `recordBatch` of 10 COAs 141,988 a record. The snapshot test fails on any change, and on any of the three targets being exceeded.
+- Gas for a single `record` call, whole transaction, storage cold, measured on 2026-11-10 ([packages/contracts/gas-snapshot.json](../packages/contracts/gas-snapshot.json)): 167,312 for the first intake of a batch (it opens two index lists), against a target of 185,000; 150,795 for a COA on an existing batch (target 165,000); 224,864 for a COA that supersedes another (target 225,000, which it meets with 136 to spare). Also measured: a second intake of a batch 105,743; a COA with no batch reference 100,820; an evidence root 56,077; a revocation 85,275; `recordBatch` of 10 COAs 141,988 a record. The snapshot test fails on any change, and on any of the three targets being exceeded.
 - Deployed with CREATE2 through the standard deterministic deployer, so the address can be the same on any chain it is later deployed to.
-- Source verified on the chain's block explorer and on Sourcify. The deployment transaction, address, block, compiler settings, and bytecode hash are committed to the repository under `deployments/`.
+- Source verified on the chain's block explorer and on Sourcify. The deployment transaction, address, block, compiler settings, and bytecode hash are committed to the repository under [deployments/](../deployments/).
 - Static analysis (Slither) with every finding fixed or justified in writing. An independent review before mainnet is recommended; the contract holds no funds, so what is at risk is the integrity of the record, which is the product.
 
 ## 8. The Ethereum seal
@@ -685,7 +685,7 @@ The result reports `log.blockTimestamp` as when the record was made and the seal
 
 ## Appendix A. Contract constants (normative)
 
-Computed from the compiled registry (`packages/contracts`, solc 0.8.38, EVM version osaka). A
+Computed from the compiled registry ([packages/contracts](../packages/contracts), solc 0.8.38, EVM version osaka). A
 verifier needs no Keccak-256 implementation: it uses these constants (6.1).
 
 ### A.1 Event topics
@@ -829,8 +829,8 @@ From the system specification, section 9.2.
 
 ## Appendix C. Test vectors and schemas
 
-- **Test vectors**: `packages/core/test-vectors/`. Every conforming implementation reproduces
-  every vector; its `README.md` says what each proves. The verdict scenarios include the
+- **Test vectors**: [packages/core/test-vectors/](../packages/core/test-vectors/). Every conforming implementation reproduces
+  every vector; its [README.md](../packages/core/test-vectors/README.md) says what each proves. The verdict scenarios include the
   registry's event logs, so a verifier can be tested without a chain by replaying them (8.5).
-- **JSON Schema** for every document: `packages/core/json-schema/`. JSON Schema cannot express
+- **JSON Schema** for every document: [packages/core/json-schema/](../packages/core/json-schema/). JSON Schema cannot express
   the cross-member rules or the canonical JSON profile; the text above is normative.
