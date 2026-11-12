@@ -937,7 +937,7 @@ export function CoaEditor({
                   Tracking:{" "}
                   {getPath(draft, "sample.tracking")
                     ? `${str(getPath(draft, "sample.tracking.scheme"))} ${str(getPath(draft, "sample.tracking.id"))} (${str(getPath(draft, "sample.tracking.jurisdiction"))}), from the intake`
-                    : "none"}
+                    : "none, so readers will see that this COA's batch history is unavailable"}
                   {coa.intakeId && (
                     <>
                       {" "}

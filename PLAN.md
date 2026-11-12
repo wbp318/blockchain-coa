@@ -245,7 +245,7 @@ The pieces exist from phases 1 and 4. This phase finishes the behaviour and the 
 
 - [x] **P7.1** VRF key management: generation tool, secret-store interface, encrypted backup export, `vrfKeys` in issuer metadata.
 - [x] **P7.2** Rotation: `retired` and `lost`. Bundles carry a proof for every key not lost; the verifier takes the union; the `lost` warning from 6.3.
-- [ ] **P7.3** Records with no tracking key: console and verifier wording.
+- [x] **P7.3** Records with no tracking key: console and verifier wording.
 - [ ] **P7.4** Tests for threats T6 and T15: two samples of one batch always share a reference; a tag number alone yields nothing; a COA holder can list the batch from the chain; the counts match.
 - [ ] **P7.5** The timeline: purpose labels, revoked intakes, superseded COAs, and void records shown and marked with the date their key was invalidated. A missing or invalid batch proof shows as a warning in place of the timeline.
 
@@ -263,6 +263,10 @@ Notes:
   - The console: replace the key in use, declare a key lost, and each key's status beside what readers see. The CLI: `vrf-key:rotate` and `vrf-key:lost`. Building the issuer document moved to `apps/api/src/issuer-document.ts`, shared by settings, key changes, and the CLI.
   - Bundles already carried a proof under every key not lost (P4.5) and core already took the union and warned about a lost key (P1); the verifier's batch history now says in words when a key is lost. The verifier's timeline changes for P7.3 and P7.5 (the wording for no tracking ID; purpose labels, counts of replaced, withdrawn, and void records, and the date a void record's key was invalidated, from core's new `HistoryEntry.voidFrom`) came in the same commit, with their page tests; those tasks finish the rest.
   - Tests: rotation and loss through the API (which key makes each reference, which proofs a bundle carries), activation by the worker on a real chain, and a browser test that rotates the key from the console and the admin's wallet, after which an earlier COA's bundle proves its batch under both keys and the verifier shows its history.
+- P7.3 (done 2026-11-12):
+  - The verifier's wording came with P7.2: the lab recorded this COA without a batch tracking ID, so its history is not available, and what that means for the reader, in English and Spanish.
+  - The console now says the same where a record is made (rule added to spec 9.1): a note under the intake form's scheme when it is None (and the field's description for screen readers), "None" with the note on the intake's page, a hint in the draft editor, and a warning finding on the draft from the API. Where the profile requires a key (Texas) the profile's error says so and there is no second warning.
+  - Tests: the API finding (and its absence under us-tx-hemp), a browser test that records an intake with no tracking ID.
 
 ## Phase 8 — Public test networks, Ethereum seal, and policy demo (L)
 

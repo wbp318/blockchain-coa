@@ -153,6 +153,13 @@ export function draftFindings(
       );
     }
   }
+  // Spec 6.3, "Records with no tracking key". Where the profile requires one, its error says so.
+  if ((record["sample"] as Obj)["tracking"] === undefined && !profile.trackingSchemes.required) {
+    warn(
+      "sample.tracking",
+      "no tracking ID: readers will see that this COA's batch history is unavailable, so they cannot tell how many samples and COAs the lab recorded for the batch",
+    );
+  }
   if (f.fileUsedBy !== undefined) error("file", `this file is already on COA ${f.fileUsedBy}`);
 
   const consistency = checked.ok ? checkResultsConsistency(checked.value).issues : [];

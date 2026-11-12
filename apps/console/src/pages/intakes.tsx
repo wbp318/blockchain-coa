@@ -394,6 +394,7 @@ export function NewIntake({ api, me }: { api: Api; me: Me }) {
             <select
               id="scheme"
               value={form.scheme}
+              aria-describedby={form.scheme === "" ? "no-tracking" : undefined}
               onChange={(e) => set("scheme")(e.currentTarget.value as IntakeForm["scheme"])}
             >
               {!tracking.required && <option value="">None</option>}
@@ -404,6 +405,11 @@ export function NewIntake({ api, me }: { api: Api; me: Me }) {
               ))}
             </select>
           </Field>
+          {form.scheme === "" && (
+            <p className="warning-note" id="no-tracking">
+              {NO_TRACKING}
+            </p>
+          )}
           {form.scheme !== "" && (
             <>
               {!profile.jurisdiction && (
@@ -579,6 +585,10 @@ export function NewIntake({ api, me }: { api: Api; me: Me }) {
 
 // ---------------------------------------------------------------- detail
 
+/** Spec 6.3, "Records with no tracking key" (plan P7.3). */
+const NO_TRACKING =
+  "Without a tracking ID, readers of this sample's COAs will see that its batch history is unavailable: they cannot tell how many samples and COAs the lab recorded for the batch.";
+
 function Row({ label, children }: { label: string; children: ReactNode }) {
   if (children === undefined || children === null || children === "") return null;
   return (
@@ -650,8 +660,13 @@ export function IntakeDetail({ api, me, id }: { api: Api; me: Me; id: string }) 
             </Row>
             <Row label="Received">{when(r.receivedAt)}</Row>
             <Row label="Tracking">
-              {s.tracking &&
-                `${SCHEME_LABELS[s.tracking.scheme as keyof typeof SCHEME_LABELS] ?? s.tracking.scheme} ${s.tracking.id} (${s.tracking.jurisdiction})`}
+              {s.tracking ? (
+                `${SCHEME_LABELS[s.tracking.scheme as keyof typeof SCHEME_LABELS] ?? s.tracking.scheme} ${s.tracking.id} (${s.tracking.jurisdiction})`
+              ) : (
+                <>
+                  None. <span className="muted">{NO_TRACKING}</span>
+                </>
+              )}
             </Row>
             <Row label="Sample package ID">{s.tracking?.samplePackageId}</Row>
             <Row label="Batch or lot number">{s.batch?.number}</Row>

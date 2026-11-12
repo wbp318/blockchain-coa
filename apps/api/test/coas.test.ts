@@ -247,6 +247,7 @@ describe("findings, editing, and submission", () => {
     expect(created.json.findings.schema.length).toBeGreaterThan(0);
     expect(created.json.findings.links).toEqual([
       expect.objectContaining({ path: "sample.intake", severity: "warning" }),
+      expect.objectContaining({ path: "sample.tracking", severity: "warning" }),
     ]);
     const coaId = created.json.coaId;
     const refused = await pub.post(`/api/v1/coas/${coaId}/submit`);
@@ -292,6 +293,33 @@ describe("findings, editing, and submission", () => {
     expect(r.json.findings.links).toEqual([
       expect.objectContaining({ path: "sample.tracking", severity: "error" }),
     ]);
+  });
+
+  test("no tracking ID: a warning that readers will see no batch history (plan P7.3)", async () => {
+    const env = await makeEnv();
+    const pub = await signedIn(env, "pub@lab.example", ["publisher"]);
+    const draft = coaDraft();
+    delete (draft.sample as { tracking?: unknown }).tracking;
+    const r = await pub.post("/api/v1/coas", coaForm({ draft, file: pdf() }));
+    expect(r.json.findings.links).toContainEqual({
+      path: "sample.tracking",
+      severity: "warning",
+      message:
+        "no tracking ID: readers will see that this COA's batch history is unavailable, so they cannot tell how many samples and COAs the lab recorded for the batch",
+    });
+    // A warning only: it can still be submitted.
+    expect(r.json.ready).toBe(true);
+
+    // Where the profile requires one, the profile's error says so, and nothing else.
+    const tx = await makeEnv({ profile: "us-tx-hemp" });
+    const txPub = await signedIn(tx, "pub@lab.example", ["publisher"]);
+    const txr = await txPub.post("/api/v1/coas", coaForm({ draft, file: pdf() }));
+    expect(
+      txr.json.findings.links.filter((l: { path: string }) => l.path === "sample.tracking"),
+    ).toEqual([]);
+    expect(txr.json.findings.profile.errors).toContainEqual(
+      expect.objectContaining({ path: "sample.tracking" }),
+    );
   });
 
   test("us-tx-hemp: the profile's requirements are errors, with citations", async () => {

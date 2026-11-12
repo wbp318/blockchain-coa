@@ -87,3 +87,27 @@ test("an auditor reads intakes but is not offered a new one", async ({ browser, 
   await expect(page.locator("table.list tbody tr").first()).toBeVisible();
   await expect(page.getByRole("link", { name: "New intake" })).toHaveCount(0);
 });
+
+test("an intake with no tracking ID: the console says readers will see no batch history", async ({
+  browser,
+  request,
+}) => {
+  const sampleId = `S-NT-${Date.now().toString(36).toUpperCase()}`;
+  const { page } = await signedInAs(browser, request, ["receiver"], "/intakes/new");
+  await page.getByLabel("Lab sample ID").fill(sampleId);
+  await page.getByLabel("Product name").fill("Hemp Tincture 500mg");
+  await page.getByLabel("Type of product").selectOption("tincture");
+  await page.getByLabel("Scheme").selectOption("lot");
+  const note = page.getByText(/^Without a tracking ID, readers of this sample's COAs/);
+  await expect(note).toHaveCount(0);
+  await page.getByLabel("Scheme").selectOption({ label: "None" });
+  await expect(note).toBeVisible();
+  await expect(page.getByLabel("Scheme")).toHaveAccessibleDescription(
+    /batch history is unavailable/,
+  );
+  await expectAccessible(page);
+  await page.getByRole("checkbox", { name: "Cannabinoids" }).check();
+  await page.getByRole("button", { name: "Record intake" }).click();
+  await expect(page.getByRole("heading", { name: `Intake ${sampleId}` })).toBeVisible();
+  await expect(page.getByText(/^None\. Without a tracking ID/)).toBeVisible();
+});
