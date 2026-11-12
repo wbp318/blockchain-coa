@@ -127,6 +127,7 @@ section > p.lede { margin: 0 0 14px; color: var(--ink-2); max-width: 860px; }
 .legend i.line { height: 3px; border-radius: 2px; width: 16px; }
 .controls { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 0 0 12px; font-size: 14px; }
 .seg { display: inline-flex; border: 1px solid var(--ring); border-radius: 8px; overflow: hidden; }
+fieldset.seg, fieldset.sseg { margin: 0; padding: 0; min-inline-size: 0; }
 .seg button {
   font: inherit; font-size: 13px; padding: 6px 12px; border: 0; background: transparent; color: var(--ink-2); cursor: pointer;
 }
@@ -176,6 +177,63 @@ svg .hit { fill: transparent; cursor: default; }
 svg .mark { transition: opacity 0.12s; }
 svg g.row:hover .mark, svg g.row:focus .mark { opacity: 0.82; }
 svg g.row:focus { outline: none; }
+
+/* The spinning tornado: one visual world with the Goin' Postal tornado, a storm at night. */
+.storm {
+  --sky: #0b1430; --panel: #121d3d; --sline: #24315a; --sink: #e9eef9; --smuted: #9aa6c4; --gold: #f2b705;
+  display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 14px; align-items: start;
+  background: radial-gradient(ellipse at 50% 0%, #1b2a57 0%, var(--sky) 70%);
+  border: 1px solid var(--sline); border-radius: 12px; padding: 12px; color: var(--sink); margin-bottom: 16px;
+}
+@media (max-width: 920px) { .storm { grid-template-columns: 1fr; } }
+.storm .sbar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 2px 2px 10px; }
+.storm .slbl { font-size: 12px; color: var(--smuted); }
+.storm .sseg { display: inline-flex; border: 1px solid var(--sline); border-radius: 6px; overflow: hidden; }
+.storm .sseg button, .storm .sbtn {
+  font: 500 13px system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--sink); background: transparent;
+  border: 0; padding: 6px 11px; cursor: pointer;
+}
+.storm .sseg button + button { border-left: 1px solid var(--sline); }
+.storm .sseg button[aria-pressed="true"] { background: var(--gold); color: var(--sky); }
+.storm .sbtn { border: 1px solid var(--sline); border-radius: 6px; }
+.storm .sbtn:hover, .storm .sseg button:hover { background: #1d2b55; }
+.storm .sseg button[aria-pressed="true"]:hover { background: var(--gold); }
+.storm button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.storm .canvas-box { position: relative; }
+.storm canvas { display: block; width: 100%; height: clamp(560px, 74vh, 760px); touch-action: pan-y; }
+.storm .stip {
+  position: absolute; pointer-events: none; display: none; z-index: 2; min-width: 200px; max-width: 290px;
+  background: #0e1836; border: 1px solid var(--gold); border-radius: 6px; padding: 8px 10px; font-size: 12.5px; line-height: 1.45;
+}
+.storm .stip .t { color: var(--gold); font-weight: 600; margin-bottom: 2px; }
+.storm .stip .r { display: flex; gap: 8px; align-items: center; }
+.storm .stip .r i { display: inline-block; width: 12px; height: 3px; border-radius: 2px; }
+.storm .stip .r b { font-variant-numeric: tabular-nums; }
+.storm .slegend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12.5px; color: var(--smuted); padding: 8px 2px 2px; }
+.storm .slegend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: 3px; }
+.storm .cases { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+.storm .case {
+  text-align: left; font: inherit; color: var(--sink); background: var(--panel); border: 1px solid var(--sline);
+  border-radius: 8px; padding: 8px 10px; cursor: pointer;
+}
+.storm .case:hover { border-color: var(--gold); }
+.storm .case[aria-pressed="true"] { border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); }
+.storm .case .h { font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--gold); font-weight: 700; }
+.storm .case .v { font-size: 19px; font-weight: 650; }
+.storm .case .n { font-size: 12px; color: var(--smuted); }
+.storm aside { display: grid; gap: 10px; min-width: 0; }
+.storm .scard { background: var(--panel); border: 1px solid var(--sline); border-radius: 8px; padding: 10px 12px; }
+.storm .scard h4 { margin: 0 0 6px; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--gold); }
+.storm .kv { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--smuted); padding: 2px 0; }
+.storm .kv b { color: var(--sink); font-variant-numeric: tabular-nums; font-weight: 600; }
+.storm .big { font-size: 24px; font-weight: 700; color: var(--sink); }
+.storm .scard p { margin: 4px 0 0; font-size: 12.5px; color: var(--smuted); }
+.storm .lev { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; font-size: 13px; padding: 3px 0; border-top: 1px solid var(--sline); }
+.storm .lev:first-of-type { border-top: 0; }
+.storm .lev span { color: var(--sink); }
+.storm .lev b { font-variant-numeric: tabular-nums; }
+.storm .lev small { grid-column: 1 / -1; color: var(--smuted); }
+@media (max-width: 640px) { .storm canvas { height: 640px; } .storm .cases { grid-template-columns: 1fr; } }
 @media (max-width: 640px) {
   header.top h1 { font-size: 23px; }
   .tile .v { font-size: 22px; }
@@ -197,7 +255,7 @@ svg g.row:focus { outline: none; }
 <nav class="toc" aria-label="Sections">
   <a href="#summary">Summary</a>
   <a href="#model">What-if model</a>
-  <a href="#tornado">Tornado: what moves the value</a>
+  <a href="#tornado">The tornado: what moves the value</a>
   <a href="#cases">Five years, three cases</a>
   <a href="#value">Value by stage</a>
   <a href="#comps">Comparable multiples</a>
@@ -221,11 +279,11 @@ svg g.row:focus { outline: none; }
   <div class="card">
     <div class="controls">
       <span class="note">Start from:</span>
-      <span class="seg" role="group" aria-label="Preset case">
+      <fieldset class="seg" aria-label="Preset case">
         <button type="button" data-preset="conservative" aria-pressed="false">Conservative</button>
         <button type="button" data-preset="base" aria-pressed="true">Base</button>
         <button type="button" data-preset="strong" aria-pressed="false">Strong</button>
-      </span>
+      </fieldset>
     </div>
     <div class="inputs" id="inputs"></div>
     <div class="outs" id="outs"></div>
@@ -233,17 +291,42 @@ svg g.row:focus { outline: none; }
 </section>
 
 <section id="tornado">
-  <h2>Tornado: what moves the value</h2>
-  <p class="lede">Each bar swings one assumption from the low to the high end of its range while every other assumption stays at the model above. The longest bars are the assumptions worth testing first. Edit the ranges in the table under the chart.</p>
-  <div class="card">
-    <div class="controls">
-      <span class="note">Measure:</span>
-      <span class="seg" role="group" aria-label="Measure for the tornado">
-        <button type="button" data-measure="value5" aria-pressed="true">Value in year 5</button>
-        <button type="button" data-measure="arr" aria-pressed="false">Recurring revenue in year 5</button>
-        <button type="button" data-measure="today" aria-pressed="false">Value today</button>
-      </span>
+  <h2>The tornado: what moves the value</h2>
+  <p class="lede">Each assumption swings from the low to the high end of its range while every other one stays at the what-if model. The storm shows it spinning, widest at the top; the flat chart under it has the exact numbers, and the table under that lets you edit the ranges.</p>
+  <div class="storm" id="storm">
+    <div>
+      <div class="sbar">
+        <span class="slbl">Measure</span>
+        <fieldset class="sseg" aria-label="Measure for the tornado">
+          <button type="button" data-measure="value5" aria-pressed="true">Value in year 5</button>
+          <button type="button" data-measure="arr" aria-pressed="false">Recurring revenue</button>
+          <button type="button" data-measure="today" aria-pressed="false">Value today</button>
+        </fieldset>
+        <button type="button" class="sbtn" id="spinBtn">Pause</button>
+        <fieldset class="sseg" aria-label="Spin speed">
+          <button type="button" data-speed="0.5" aria-pressed="false">Slow</button>
+          <button type="button" data-speed="1" aria-pressed="true">1×</button>
+          <button type="button" data-speed="2.5" aria-pressed="false">Fast</button>
+        </fieldset>
+        <span class="slbl" id="motionNote"></span>
+      </div>
+      <div class="canvas-box">
+        <canvas id="stormCanvas" role="img" aria-label="A spinning tornado: one ring for each assumption, widest at the top. Each ring's left half reaches the value at the assumption's low case and its right half the value at its high case, around a gold beam at the base value. The same numbers are in the flat chart and the table below."></canvas>
+        <div class="stip" id="stormTip"></div>
+      </div>
+      <div class="slegend" aria-hidden="true">
+        <span><i style="background: #e66767"></i>Low case: the value falls to here</span>
+        <span><i style="background: #3987e5"></i>High case: the value rises to here</span>
+        <span><i style="background: #f2b705"></i>The beam: the base case</span>
+        <span>Dots: one for every slice of swing; inner rings spin faster</span>
+      </div>
+      <div class="cases" id="stormCases"></div>
     </div>
+    <aside id="stormSide" aria-live="polite"></aside>
+  </div>
+  <div class="card">
+    <h3>The same tornado, flat</h3>
+    <p class="sub">Uses the measure chosen above the storm</p>
     <div class="legend" aria-hidden="true">
       <span><i style="background: var(--down)"></i>Low case of each range</span>
       <span><i style="background: var(--up)"></i>High case</span>
@@ -264,10 +347,10 @@ svg g.row:focus { outline: none; }
       <h3>Recurring revenue by case</h3>
       <p class="sub">End of year, annual run rate</p>
       <div class="controls">
-        <span class="seg" role="group" aria-label="Scale">
+        <fieldset class="seg" aria-label="Scale">
           <button type="button" data-scale="linear" aria-pressed="true">Linear</button>
           <button type="button" data-scale="log" aria-pressed="false">Log</button>
-        </span>
+        </fieldset>
       </div>
       <div class="legend" aria-hidden="true">
         <span><i class="line" style="background: var(--s1)"></i>Base</span>
@@ -579,9 +662,29 @@ const SOURCES = [
 
 // ------------------------------------------------------------------ helpers
 
+/** The ranges for a case: the base case's proportions around that case's own values. */
+function rangesFor(p) {
+  const b = PRESETS.base;
+  return RANGES.map((r) => {
+    const out = { ...r };
+    if (r.key === "multiple") {
+      out.low = +(p.multiple - 1).toFixed(1);
+      out.high = +(p.multiple + 1).toFixed(1);
+    } else if (r.key === "states") {
+      out.low = Math.max(0, p.states - 2);
+      out.high = p.states + 2;
+    } else if (r.key !== "rate") {
+      const round = r.unit === "$" ? 100 : 1;
+      out.low = Math.round((p[r.key] * r.low) / b[r.key] / round) * round;
+      out.high = Math.round((p[r.key] * r.high) / b[r.key] / round) * round;
+    }
+    return out;
+  });
+}
+
 const SVGNS = "http://www.w3.org/2000/svg";
 const $ = (s) => document.querySelector(s);
-const state = { ...PRESETS.base, measure: "value5", scale: "linear", ranges: RANGES.map((r) => ({ ...r })) };
+const state = { ...PRESETS.base, measure: "value5", scale: "linear", ranges: rangesFor(PRESETS.base) };
 
 function money(v) {
   const a = Math.abs(v);
@@ -713,12 +816,16 @@ function table(container, head, rows, numCols = []) {
   container.textContent = "";
   const t = h("table");
   const tr = h("tr");
-  head.forEach((c, i) => tr.appendChild(h("th", { class: numCols.includes(i) ? "num" : "", text: c })));
+  head.forEach((c, i) => {
+    tr.appendChild(h("th", { class: numCols.includes(i) ? "num" : "", text: c }));
+  });
   t.appendChild(h("thead", {}, [tr]));
   const tb = h("tbody");
   for (const r of rows) {
     const row = h("tr");
-    r.forEach((c, i) => row.appendChild(h("td", { class: numCols.includes(i) ? "num" : "", text: c })));
+    r.forEach((c, i) => {
+      row.appendChild(h("td", { class: numCols.includes(i) ? "num" : "", text: c }));
+    });
     tb.appendChild(row);
   }
   t.appendChild(tb);
@@ -945,7 +1052,9 @@ function renderCases() {
     text(svg, left - 8, y(t) + 4, money(t), { "text-anchor": "end", class: "muted" });
   }
   s("line", { x1: left, x2: right, y1: bottom, y2: bottom, stroke: "var(--axis)", "stroke-width": 1 }, svg);
-  CASES.years.forEach((yr, i) => text(svg, x(i), height - 10, `Year ${yr}`, { "text-anchor": "middle", class: "muted" }));
+  CASES.years.forEach((yr, i) => {
+    text(svg, x(i), height - 10, `Year ${yr}`, { "text-anchor": "middle", class: "muted" });
+  });
   for (const ser of CASES.series) {
     const d = ser.values.map((v, i) => `${i ? "L" : "M"}${x(i)},${y(v)}`).join("");
     s("path", { d, fill: "none", stroke: ser.color, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }, svg);
@@ -1251,12 +1360,385 @@ function renderStatic() {
   for (const [k, v] of SOURCES) src.appendChild(h("li", {}, [h("b", { text: `${k}: ` }), v]));
 }
 
+
+// ------------------------------------------------------------------ the spinning tornado
+// One visual world with the Goin' Postal tornado: each ring is one assumption, widest at the top;
+// its left half reaches the value at the assumption's low case, its right half the value at the
+// high case, around a gold beam at the base. Dust and orbiting dots make it a storm.
+
+const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const SKY = "#0b1430";
+const storm = { playing: !reduceMotion, speed: 1, dust: [], dots: [], hover: -1, sig: "", unit: 1 };
+const scv = $("#stormCanvas");
+const sx = scv.getContext("2d");
+let SW = 0;
+let SH = 0;
+function stormResize() {
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const r = scv.getBoundingClientRect();
+  SW = r.width;
+  SH = r.height;
+  scv.width = Math.round(SW * dpr);
+  scv.height = Math.round(SH * dpr);
+  sx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+for (let i = 0; i < 700; i++) {
+  storm.dust.push({ h: Math.random() ** 0.9 * 1.1 - 0.05, a: Math.random() * Math.PI * 2, j: 0.72 + Math.random() * 0.55, l: 0.05 + Math.random() * 0.2 });
+}
+
+function stormGeom() {
+  const rows = tornadoRows();
+  const narrow = SW < 700;
+  const labelW = narrow ? 0 : Math.min(270, SW * 0.33);
+  const plotW = SW - labelW;
+  const cx = plotW * 0.5;
+  const top = narrow ? 116 : 84;
+  const bot = SH - 70;
+  const n = rows.length;
+  const halves = rows.flatMap((r) => [r.base - Math.min(r.lo, r.hi), Math.max(r.lo, r.hi) - r.base]);
+  const maxHalf = Math.max(1, ...halves);
+  const rMax = Math.max(60, Math.min(cx - (narrow ? 56 : 80), 330));
+  const k = rMax / maxHalf;
+  const step = n > 1 ? (bot - top) / (n - 1) : 0;
+  const rings = rows.map((r, i) => {
+    const lowV = Math.min(r.lo, r.hi);
+    const highV = Math.max(r.lo, r.hi);
+    const rL = Math.max(8, (r.base - lowV) * k);
+    const rR = Math.max(8, (highV - r.base) * k);
+    return { row: r, y: top + step * i, rL, rR, ry: ((rL + rR) / 2) * 0.22, lowV, highV };
+  });
+  const base = model(state)[state.measure];
+  return { rows, rings, cx, top, bot, step, narrow, labelX: plotW + 8, rMax, base };
+}
+function funnelAt(G, y) {
+  const R = G.rings;
+  if (!R.length) return { rL: 30, rR: 30 };
+  if (y <= R[0].y) return { rL: R[0].rL, rR: R[0].rR };
+  const last = R[R.length - 1];
+  if (y >= last.y) {
+    const t = Math.min(1, (y - last.y) / 70);
+    return { rL: last.rL * (1 - 0.65 * t) + 4, rR: last.rR * (1 - 0.65 * t) + 4 };
+  }
+  for (let i = 1; i < R.length; i++) {
+    if (y <= R[i].y) {
+      const t = (y - R[i - 1].y) / (R[i].y - R[i - 1].y || 1);
+      return { rL: R[i - 1].rL + (R[i].rL - R[i - 1].rL) * t, rR: R[i - 1].rR + (R[i].rR - R[i - 1].rR) * t };
+    }
+  }
+  return { rL: last.rL, rR: last.rR };
+}
+function syncDots(G) {
+  const sig = G.rings.map((g) => `${g.row.key}:${Math.round(g.row.swing / 1000)}`).join("|");
+  if (sig === storm.sig) return;
+  storm.sig = sig;
+  const total = G.rings.reduce((a, g) => a + g.row.swing, 0) || 1;
+  storm.unit = total / 150;
+  const old = storm.dots;
+  storm.dots = [];
+  G.rings.forEach((g, i) => {
+    const n = Math.max(3, Math.min(44, Math.round(g.row.swing / storm.unit)));
+    for (let j = 0; j < n; j++) {
+      const prev = old.find((d) => d.key === g.row.key && d.j === j);
+      storm.dots.push({ key: g.row.key, j, ring: i, a: prev ? prev.a : Math.random() * Math.PI * 2 });
+    }
+  });
+}
+const omega = (G, r) => 0.55 * (G.rMax / Math.max(r, 10)) ** 0.65;
+const side = (g, a) => (Math.cos(a) < 0 ? g.rL : g.rR);
+
+function drawStorm(dt) {
+  if (!SW || !SH) return;
+  const G = stormGeom();
+  syncDots(G);
+  const c = sx;
+  c.clearRect(0, 0, SW, SH);
+  const move = storm.playing ? dt * storm.speed : 0;
+
+  // Ground glow under the funnel.
+  const gy = G.bot + 34;
+  const grd = c.createLinearGradient(0, gy - 10, 0, SH);
+  grd.addColorStop(0, "rgba(242,183,5,0.10)");
+  grd.addColorStop(1, "rgba(242,183,5,0)");
+  c.fillStyle = grd;
+  c.fillRect(0, gy - 6, SW, SH - gy + 6);
+  c.strokeStyle = "rgba(154,166,196,0.35)";
+  c.lineWidth = 1;
+  c.beginPath();
+  c.moveTo(G.cx - G.rMax - 40, gy);
+  c.lineTo(G.cx + G.rMax + 40, gy);
+  c.stroke();
+
+  const back = [];
+  const front = [];
+  for (const d of storm.dust) {
+    const y = G.top - 50 + (G.bot - G.top + 100) * d.h;
+    const f = funnelAt(G, y);
+    d.a += omega(G, (f.rL + f.rR) / 2) * move;
+    (Math.sin(d.a) < 0 ? back : front).push(["dust", d, y, f]);
+  }
+  G.rings.forEach((_, i) => {
+    back.push(["ringB", i]);
+    front.push(["ringF", i]);
+  });
+  for (const p of storm.dots) {
+    const g = G.rings[p.ring];
+    if (!g) continue;
+    p.a += omega(G, (g.rL + g.rR) / 2) * move;
+    (Math.sin(p.a) < 0 ? back : front).push(["dot", p]);
+  }
+
+  function arcs(g, frontHalf, hot) {
+    const parts = frontHalf
+      ? [[0, Math.PI / 2, g.rR, "#3987e5"], [Math.PI / 2, Math.PI, g.rL, "#e66767"]]
+      : [[Math.PI, Math.PI * 1.5, g.rL, "rgba(230,103,103,0.28)"], [Math.PI * 1.5, Math.PI * 2, g.rR, "rgba(57,135,229,0.28)"]];
+    for (const [a0, a1, rx, color] of parts) {
+      c.strokeStyle = color;
+      c.lineWidth = frontHalf ? (hot ? 3.5 : 2) : hot ? 2 : 1;
+      c.beginPath();
+      c.ellipse(G.cx, g.y, rx, g.ry, 0, a0, a1);
+      c.stroke();
+    }
+  }
+  function paint(list) {
+    for (const e of list) {
+      if (e[0] === "dust") {
+        const [, d, y, f] = e;
+        const z = Math.sin(d.a);
+        const r1 = (Math.cos(d.a) < 0 ? f.rL : f.rR) * d.j + 6;
+        const a2 = d.a - d.l;
+        const r2 = (Math.cos(a2) < 0 ? f.rL : f.rR) * d.j + 6;
+        const x1 = G.cx + r1 * Math.cos(d.a);
+        const y1 = y + r1 * 0.22 * z;
+        const x2 = G.cx + r2 * Math.cos(a2);
+        const y2 = y + r2 * 0.22 * Math.sin(a2);
+        const left = Math.cos(d.a) < 0;
+        c.strokeStyle = z < 0
+          ? left ? "rgba(240,170,170,0.09)" : "rgba(170,200,245,0.09)"
+          : left ? "rgba(246,196,196,0.24)" : "rgba(200,222,250,0.24)";
+        c.lineWidth = z < 0 ? 1 : 1.4;
+        c.beginPath();
+        c.moveTo(x2, y2);
+        c.lineTo(x1, y1);
+        c.stroke();
+      } else if (e[0] === "ringB" || e[0] === "ringF") {
+        arcs(G.rings[e[1]], e[0] === "ringF", storm.hover === e[1]);
+      } else {
+        const p = e[1];
+        const g = G.rings[p.ring];
+        const z = Math.sin(p.a);
+        const r = side(g, p.a);
+        const x = G.cx + r * Math.cos(p.a);
+        const y = g.y + g.ry * z;
+        const size = z < 0 ? 2.8 : 3.8;
+        c.globalAlpha = z < 0 ? 0.45 : 1;
+        c.fillStyle = Math.cos(p.a) < 0 ? "#e66767" : "#3987e5";
+        c.beginPath();
+        c.arc(x, y, size, 0, Math.PI * 2);
+        c.fill();
+        c.lineWidth = 2;
+        c.strokeStyle = SKY;
+        c.stroke();
+        c.globalAlpha = 1;
+      }
+    }
+  }
+  paint(back);
+  // The beam: the base case.
+  const beam = c.createLinearGradient(0, G.top - 40, 0, G.bot + 40);
+  beam.addColorStop(0, "rgba(242,183,5,0.08)");
+  beam.addColorStop(1, "rgba(242,183,5,0.24)");
+  c.fillStyle = beam;
+  c.beginPath();
+  c.moveTo(G.cx - 9, G.top - 40);
+  c.lineTo(G.cx + 9, G.top - 40);
+  c.lineTo(G.cx + 4, G.bot + 34);
+  c.lineTo(G.cx - 4, G.bot + 34);
+  c.closePath();
+  c.fill();
+  paint(front);
+
+  // Labels: text in ink, never in the series colour.
+  c.textBaseline = "alphabetic";
+  c.textAlign = "center";
+  c.fillStyle = "#f2b705";
+  c.font = "700 16px system-ui, -apple-system, 'Segoe UI', sans-serif";
+  c.fillText(`BASE  ${money(G.base)}`, G.cx, G.top - 56);
+  c.fillStyle = "#9aa6c4";
+  c.font = "12px system-ui, -apple-system, 'Segoe UI', sans-serif";
+  c.fillText(measureName[state.measure], G.cx, G.top - 40);
+  c.fillText("widest at the top: the assumption that moves the value most", G.cx, G.bot + 56);
+  G.rings.forEach((g, i) => {
+    const r = g.row;
+    c.font = "600 12.5px system-ui, -apple-system, 'Segoe UI', sans-serif";
+    c.fillStyle = "#e9eef9";
+    c.textAlign = "right";
+    c.fillText(money(g.lowV), G.cx - g.rL - 9, g.y + 4);
+    c.textAlign = "left";
+    c.fillText(money(g.highV), G.cx + g.rR + 9, G.narrow ? g.y + 4 : g.y - 5);
+    if (G.narrow) {
+      c.textAlign = "center";
+      c.font = "600 11.5px system-ui, -apple-system, 'Segoe UI', sans-serif";
+      c.fillStyle = "#f2b705";
+      c.fillText(`${i + 1}  ${r.label.toUpperCase()}`, G.cx, g.y - Math.max(g.ry, 4) - 13);
+    } else {
+      const lx = G.labelX;
+      c.strokeStyle = "rgba(242,183,5,0.35)";
+      c.lineWidth = 1;
+      c.beginPath();
+      c.moveTo(G.cx + g.rR + 4, g.y);
+      c.lineTo(lx - 6, g.y);
+      c.stroke();
+      c.textAlign = "left";
+      c.font = "700 13px system-ui, -apple-system, 'Segoe UI', sans-serif";
+      c.fillStyle = storm.hover === i ? "#f2b705" : "#e9eef9";
+      c.fillText(`${i + 1}  ${r.label.toUpperCase()}`, lx, g.y + 4);
+      c.font = "12px system-ui, -apple-system, 'Segoe UI', sans-serif";
+      c.fillStyle = "#9aa6c4";
+      c.fillText(`${fmtRange(r, r.low)} to ${fmtRange(r, r.high)} · swing ${money(r.swing)}`, lx, g.y + 19);
+    }
+  });
+}
+
+// Hover: the nearest ring by height.
+const stip = $("#stormTip");
+function stormHover(e) {
+  const box = scv.getBoundingClientRect();
+  const x = e.clientX - box.left;
+  const y = e.clientY - box.top;
+  const G = stormGeom();
+  let best = -1;
+  let bd = Infinity;
+  G.rings.forEach((g, i) => {
+    const d = Math.abs(y - g.y);
+    if (d < bd) {
+      bd = d;
+      best = i;
+    }
+  });
+  if (best < 0 || bd > Math.max(20, G.step / 2)) {
+    storm.hover = -1;
+    stip.style.display = "none";
+    return;
+  }
+  storm.hover = best;
+  const g = G.rings[best];
+  const r = g.row;
+  stip.textContent = "";
+  stip.appendChild(h("div", { class: "t", text: r.label }));
+  const rows = [
+    ["#e66767", money(r.lo), `at ${fmtRange(r, r.low)} (${signed(r.lo - r.base)})`],
+    ["#3987e5", money(r.hi), `at ${fmtRange(r, r.high)} (${signed(r.hi - r.base)})`],
+    [null, `Swing ${money(r.swing)}`, `in ${measureName[state.measure]}`],
+  ];
+  for (const [color, value, label] of rows) {
+    const row = h("div", { class: "r" });
+    if (color) {
+      const key = h("i");
+      key.style.background = color;
+      row.appendChild(key);
+    }
+    row.appendChild(h("b", { text: value }));
+    row.appendChild(h("span", { text: label }));
+    stip.appendChild(row);
+  }
+  stip.style.display = "block";
+  const tw = stip.offsetWidth;
+  const th = stip.offsetHeight;
+  stip.style.left = `${Math.min(x + 16, SW - tw - 6)}px`;
+  stip.style.top = `${Math.min(y + 16, SH - th - 6)}px`;
+}
+scv.addEventListener("pointermove", stormHover);
+scv.addEventListener("pointerleave", () => {
+  storm.hover = -1;
+  stip.style.display = "none";
+});
+
+// The side panel and the case cards.
+function renderStormSide() {
+  const m = model(state);
+  const rows = tornadoRows();
+  const side = $("#stormSide");
+  side.textContent = "";
+  const card = (title, kids) => h("div", { class: "scard" }, [h("h4", { text: title }), ...kids]);
+  const kv = (k, v) => h("div", { class: "kv" }, [h("span", { text: k }), h("b", { text: v })]);
+  side.appendChild(card("The model", [
+    h("div", { class: "big", text: money(m[state.measure]) }),
+    h("p", { text: measureName[state.measure] }),
+    kv("Recurring revenue, year 5", money(m.arr)),
+    kv("Value in year 5", `${money(m.value5)} at ${state.multiple.toFixed(1)}x`),
+    kv("Value today", `${money(m.today)} at ${Math.round(state.rate * 100)}%`),
+    kv("Labs · brands · states", `${state.labs} · ${state.brands} · ${state.states}`),
+  ]));
+  const levers = rows.slice(0, 4).map((r) =>
+    h("div", { class: "lev" }, [
+      h("span", { text: r.label }),
+      h("b", { text: `±${money(r.swing / 2)}` }),
+      h("small", { text: `${fmtRange(r, r.low)} → ${money(r.lo)}; ${fmtRange(r, r.high)} → ${money(r.hi)}` }),
+    ]),
+  );
+  side.appendChild(card("The biggest levers", levers));
+  side.appendChild(card("How to read it", [
+    h("p", { text: "Each ring is one assumption, sorted so the one that moves the value most is on top. Its red half reaches the value at the low case, its blue half the value at the high case, and the gold beam is the base." }),
+    h("p", { text: `One orbiting dot for every ${money(storm.unit)} of swing. Hover a ring for its numbers; the sliders in the what-if model above reshape the storm.` }),
+  ]));
+  const cases = $("#stormCases");
+  cases.textContent = "";
+  for (const [key, name, mult] of [["conservative", "Conservative", 3], ["base", "Base", 4], ["strong", "Strong", 5]]) {
+    const pm = model(PRESETS[key]);
+    const on = ["labs", "labPrice", "brands", "brandPrice", "states", "stateValue", "multiple"].every((k) => state[k] === PRESETS[key][k]);
+    const b = h("button", { type: "button", class: "case", "aria-pressed": String(on) }, [
+      h("div", { class: "h", text: name }),
+      h("div", { class: "v", text: money(pm.value5) }),
+      h("div", { class: "n", text: `${money(pm.arr)} recurring revenue in year 5, at ${mult}x` }),
+    ]);
+    b.addEventListener("click", () => {
+      Object.assign(state, PRESETS[key]);
+      state.ranges = rangesFor(PRESETS[key]);
+      for (const o of document.querySelectorAll("[data-preset]")) o.setAttribute("aria-pressed", String(o.dataset.preset === key));
+      renderInputs();
+      update();
+    });
+    cases.appendChild(b);
+  }
+}
+
+$("#spinBtn").addEventListener("click", () => {
+  storm.playing = !storm.playing;
+  $("#spinBtn").textContent = storm.playing ? "Pause" : "Play";
+  $("#motionNote").textContent = "";
+});
+for (const b of document.querySelectorAll("[data-speed]")) {
+  b.addEventListener("click", () => {
+    storm.speed = Number(b.dataset.speed);
+    for (const o of document.querySelectorAll("[data-speed]")) o.setAttribute("aria-pressed", String(o === b));
+    if (!storm.playing) {
+      storm.playing = true;
+      $("#spinBtn").textContent = "Pause";
+    }
+  });
+}
+if (reduceMotion) {
+  $("#spinBtn").textContent = "Play";
+  $("#motionNote").textContent = "Paused because your system asks for reduced motion. Press Play to spin it.";
+}
+new ResizeObserver(stormResize).observe(scv);
+stormResize();
+let stormLast = performance.now();
+function stormFrame(now) {
+  const dt = Math.min(0.05, (now - stormLast) / 1000);
+  stormLast = now;
+  drawStorm(dt);
+  requestAnimationFrame(stormFrame);
+}
+requestAnimationFrame(stormFrame);
+
 // ------------------------------------------------------------------ wiring
 
 function update() {
   renderOuts();
   renderTornado();
   renderMix();
+  renderStormSide();
 }
 function renderAll() {
   renderTiles();
@@ -1275,6 +1757,7 @@ function renderAll() {
 for (const b of document.querySelectorAll("[data-preset]")) {
   b.addEventListener("click", () => {
     Object.assign(state, PRESETS[b.dataset.preset]);
+    state.ranges = rangesFor(PRESETS[b.dataset.preset]);
     for (const o of document.querySelectorAll("[data-preset]")) o.setAttribute("aria-pressed", String(o === b));
     renderInputs();
     update();
@@ -1285,6 +1768,7 @@ for (const b of document.querySelectorAll("[data-measure]")) {
     state.measure = b.dataset.measure;
     for (const o of document.querySelectorAll("[data-measure]")) o.setAttribute("aria-pressed", String(o === b));
     renderTornado();
+    renderStormSide();
   });
 }
 for (const b of document.querySelectorAll("[data-scale]")) {
