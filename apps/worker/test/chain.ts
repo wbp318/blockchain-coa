@@ -75,7 +75,8 @@ async function freePort(): Promise<number> {
   });
 }
 
-export async function startChain(): Promise<LocalChain> {
+/** A local chain with the registry deployed; `chainId` for a second one, e.g. a seal chain. */
+export async function startChain(opts: { chainId?: number } = {}): Promise<LocalChain> {
   if (!existsSync(artifactPath)) {
     const b = spawnSync(process.execPath, [hardhat, "build", "--quiet"], {
       cwd: contracts,
@@ -88,7 +89,13 @@ export async function startChain(): Promise<LocalChain> {
   const rpc = `http://127.0.0.1:${portNumber}`;
   const node: ChildProcess = spawn(
     process.execPath,
-    [hardhat, "node", "--port", String(portNumber)],
+    [
+      hardhat,
+      "node",
+      "--port",
+      String(portNumber),
+      ...(opts.chainId === undefined ? [] : ["--chain-id", String(opts.chainId)]),
+    ],
     {
       cwd: contracts,
       stdio: "ignore",

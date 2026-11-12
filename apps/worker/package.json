@@ -21,7 +21,8 @@
     "test": "vitest run",
     "start": "node --conditions=source src/main.ts",
     "signer:create": "node --conditions=source src/cli.ts signer:create",
-    "signer:register-kms": "node --conditions=source src/cli.ts signer:register-kms"
+    "signer:register-kms": "node --conditions=source src/cli.ts signer:register-kms",
+    "signer:add-chain": "node --conditions=source src/cli.ts signer:add-chain"
   },
   "dependencies": {
     "@aws-sdk/client-kms": "3.1166.0",

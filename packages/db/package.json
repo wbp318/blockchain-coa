@@ -20,7 +20,8 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "org:create": "node --conditions=source src/cli.ts org:create"
+    "org:create": "node --conditions=source src/cli.ts org:create",
+    "org:sealer": "node --conditions=source src/cli.ts org:sealer"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1166.0",

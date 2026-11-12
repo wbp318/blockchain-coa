@@ -1,6 +1,7 @@
 // Creating an organization: an operator task (spec 5.1). Version 1 has no UI for it.
 import { randomUUID } from "node:crypto";
 import { getProfile, isAddress } from "@vcoa/core";
+import { eq } from "drizzle-orm";
 import { appendAudit } from "./audit.ts";
 import type { Database } from "./database.ts";
 import { organizations } from "./schema.ts";
@@ -57,4 +58,58 @@ export async function createOrganization(
     );
   });
   return id;
+}
+
+export interface Sealer {
+  /** The seal chain: Ethereum mainnet in production (spec 8.1). */
+  chainId: number;
+  registry: string;
+  /** The organization's own issuer on the seal chain (8.5, "Who seals"). */
+  issuerId: number;
+  /** The block in which its issuer was registered on the records chain. */
+  fromBlock: number;
+}
+
+/**
+ * Make an organization seal its records into the seal chain (spec 8.5): an operator task, once the
+ * lab has registered its issuer there and authorized the service's signer. The issuer document
+ * then lists the seal registry, which is how verifiers find the sealer.
+ */
+export async function setSealer(
+  db: Database,
+  orgId: string,
+  s: Sealer,
+  now: Date = new Date(),
+): Promise<void> {
+  const registry = s.registry.toLowerCase();
+  if (!isAddress(registry)) throw new Error("registry: an address");
+  if (!Number.isSafeInteger(s.chainId) || s.chainId < 1) throw new Error("chainId: a chain id");
+  if (!Number.isSafeInteger(s.issuerId) || s.issuerId < 1) throw new Error("issuerId: at least 1");
+  if (!Number.isSafeInteger(s.fromBlock) || s.fromBlock < 0) throw new Error("fromBlock: a block");
+  await db.asSystem(async (tx) => {
+    const [org] = await tx.select().from(organizations).where(eq(organizations.id, orgId));
+    if (org === undefined) throw new Error(`no organization ${orgId}`);
+    if (org.chainId === s.chainId)
+      throw new Error("the seal chain must differ from the records chain");
+    await tx
+      .update(organizations)
+      .set({
+        sealChainId: s.chainId,
+        sealRegistry: registry,
+        sealIssuerId: s.issuerId,
+        sealFromBlock: s.fromBlock,
+      })
+      .where(eq(organizations.id, orgId));
+    await appendAudit(
+      tx,
+      orgId,
+      {
+        actor: "operator",
+        action: "org.sealer.set",
+        subject: `org:${orgId}`,
+        data: { chainId: s.chainId, registry, issuerId: s.issuerId, fromBlock: s.fromBlock },
+      },
+      now,
+    );
+  });
 }

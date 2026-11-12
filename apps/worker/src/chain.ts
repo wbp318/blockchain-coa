@@ -1,6 +1,7 @@
 // What the worker needs from a chain, as a narrow interface: tests wrap it to move finality or
 // inject failures, and production backs it with several RPC endpoints.
 import { coaRegistryAbi, decodeRegistryError } from "@vcoa/chain";
+import type { Log } from "@vcoa/core";
 import {
   createPublicClient,
   decodeEventLog,
@@ -68,6 +69,11 @@ export interface ChainPort {
   knows(txHash: Hex): Promise<boolean>;
   receipt(txHash: Hex): Promise<Receipt | undefined>;
   record(registry: Hex, issuerId: number, recordHash: string): Promise<OnChainRecord | undefined>;
+  /**
+   * Every log the registry emitted for one issuer in a block range, as a seal's leaves (8.5):
+   * in block and log order, with each block's timestamp.
+   */
+  logs(registry: Hex, issuerId: number, fromBlock: bigint, toBlock: bigint): Promise<Log[]>;
   /** The registry's events for one issuer, optionally for one record, in a block range. */
   events(
     registry: Hex,
@@ -198,6 +204,38 @@ export class ViemChainPort implements ChainPort {
       reasonCode: change.reasonCode,
       reasonHash: strip(change.ref),
     };
+  }
+
+  async logs(registry: Hex, issuerId: number, fromBlock: bigint, toBlock: bigint) {
+    const raw = (await this.client.request({
+      method: "eth_getLogs",
+      params: [
+        {
+          address: registry,
+          fromBlock: numberToHex(fromBlock),
+          toBlock: numberToHex(toBlock),
+          topics: [null, pad(numberToHex(BigInt(issuerId)))],
+        },
+      ],
+    })) as { data: Hex; topics: Hex[]; blockNumber: Hex; logIndex: Hex }[];
+    const times = new Map<bigint, number>();
+    const out: Log[] = [];
+    for (const l of raw) {
+      const n = BigInt(l.blockNumber);
+      if (!times.has(n)) {
+        const b = await this.block(n);
+        if (b === undefined) throw new Error(`block ${n} is not available`);
+        times.set(n, b.timestamp);
+      }
+      out.push({
+        blockNumber: Number(n),
+        blockTimestamp: times.get(n) as number,
+        logIndex: Number(l.logIndex),
+        topics: l.topics.map(strip),
+        data: strip(l.data),
+      });
+    }
+    return out.sort((a, b) => a.blockNumber - b.blockNumber || a.logIndex - b.logIndex);
   }
 
   async events(

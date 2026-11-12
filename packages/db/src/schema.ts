@@ -27,6 +27,12 @@ export const organizations = pgTable("organizations", {
   profile: text("profile").notNull(),
   settings: jsonb("settings").$type<Record<string, unknown>>().notNull(),
   createdAt: ts("created_at").notNull(),
+  /** The sealer (spec 8.5): where this organization's seals are recorded. All or none. */
+  sealChainId: integer("seal_chain_id"),
+  sealRegistry: text("seal_registry"),
+  sealIssuerId: bigint("seal_issuer_id", { mode: "number" }),
+  /** The block in which the issuer was registered on the records chain: the first seal's start. */
+  sealFromBlock: bigint("seal_from_block", { mode: "number" }),
 });
 
 export const users = pgTable("users", {
@@ -173,6 +179,8 @@ export const coas = pgTable(
 export const chainOps = pgTable("chain_ops", {
   id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
   orgId: uuid("org_id").notNull(),
+  /** The chain it is sent to: the organization's records chain, or its seal chain. */
+  chainId: integer("chain_id").notNull(),
   op: text("op").notNull(),
   recordHash: text("record_hash").notNull(),
   payload: jsonb("payload").notNull(),
@@ -244,8 +252,11 @@ export const seals = pgTable(
     toBlock: bigint("to_block", { mode: "number" }).notNull(),
     chainId: integer("chain_id").notNull(),
     txHash: text("tx_hash"),
+    /** queued, recorded, finalized; or failed, which the next seal does not follow. */
     state: text("state").notNull(),
     createdAt: ts("created_at").notNull(),
+    blockNumber: bigint("block_number", { mode: "number" }),
+    recordedAt: ts("recorded_at"),
   },
   (t) => [primaryKey({ columns: [t.orgId, t.sealHash] })],
 );

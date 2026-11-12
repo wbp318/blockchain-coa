@@ -13,7 +13,12 @@ export {
   type RevokePayload,
 } from "./chain-ops.ts";
 export { type Database, type OpenOptions, openDatabase, type Tx } from "./database.ts";
-export { createOrganization, type NewOrganization } from "./organizations.ts";
+export {
+  createOrganization,
+  type NewOrganization,
+  type Sealer,
+  setSealer,
+} from "./organizations.ts";
 export * from "./schema.ts";
 export {
   FileSecretStore,

@@ -5,9 +5,20 @@
 //   3. send: the next batch, after a pre-check, a simulation that isolates any failing operation,
 //      the fee cap, and a balance check, with one transaction in flight per signer;
 //   4. watch the gas balance; 5. alert on registry events the service did not send.
+// An organization that seals (spec 8.5) then gets its seal made, once a period, from its records
+// chain's finalized logs, and the same five steps run for it as its own sealer on the seal chain,
+// whose operations are its seals.
 // A failure in one organization is logged and never stops the others.
 import { coaRegistryAbi, type Signer } from "@vcoa/chain";
-import { recordHash as canonicalHash, ZERO_HASH } from "@vcoa/core";
+import {
+  recordHash as canonicalHash,
+  type Log,
+  type SealDocument,
+  SealDocumentSchema,
+  sealRoot,
+  validateDocument,
+  ZERO_HASH,
+} from "@vcoa/core";
 import {
   appendAudit,
   applyPublishedKeyStatuses,
@@ -17,14 +28,17 @@ import {
   chainTxs,
   coas,
   type Database,
+  enqueueChainOp,
   intakes,
   organizations,
   type RecordPayload,
   type RevokePayload,
+  sealLeaves,
+  seals,
   signerBalances,
   type Tx,
 } from "@vcoa/db";
-import { and, asc, eq, gte, inArray, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lte, ne, sql } from "drizzle-orm";
 import { encodeFunctionData, type Hex, keccak256, parseTransaction } from "viem";
 import { raiseAlert } from "./alerts.ts";
 import { CallReverted, type ChainPort, type Receipt, type RegistryEvent } from "./chain.ts";
@@ -47,6 +61,8 @@ export interface WorkerConfig {
   /** Where to start reading registry events, per chain: the registry's deployment block. */
   eventsFromBlock: Record<number, bigint>;
   eventsMaxRange: bigint;
+  /** One seal per this many seconds, aligned to 00:00 UTC (spec 8.5): daily, down to hourly. */
+  sealIntervalSeconds: number;
 }
 
 export const DEFAULT_WORKER_CONFIG: WorkerConfig = {
@@ -59,6 +75,7 @@ export const DEFAULT_WORKER_CONFIG: WorkerConfig = {
   balanceDays: 14,
   eventsFromBlock: {},
   eventsMaxRange: 5000n,
+  sealIntervalSeconds: 86_400,
 };
 
 export interface WorkerDeps {
@@ -112,6 +129,13 @@ function callData(ops: Op[], issuerId: number): Hex {
   });
 }
 
+/** The organization as its own sealer: its issuer on the seal chain, whose records are seals. */
+function sealerOf(org: WorkerOrg): WorkerOrg {
+  const s = org.seal as NonNullable<WorkerOrg["seal"]>;
+  const { seal: _s, ...rest } = org;
+  return { ...rest, chainId: s.chainId, registry: s.registry, issuerId: s.issuerId, role: "seal" };
+}
+
 export class AnchorWorker {
   readonly #db: Database;
   readonly #chains: ReadonlyMap<number, ChainPort>;
@@ -143,9 +167,25 @@ export class AnchorWorker {
         registry: o.registry as Hex,
         issuerId: o.issuerId,
         settings: o.settings,
+        role: "records",
+        ...(o.sealChainId === null
+          ? {}
+          : {
+              seal: {
+                chainId: o.sealChainId,
+                registry: o.sealRegistry as Hex,
+                issuerId: o.sealIssuerId as number,
+                fromBlock: o.sealFromBlock as number,
+              },
+            }),
       };
       try {
         await this.runOrg(org, port);
+        const sealPort = org.seal ? this.#chains.get(org.seal.chainId) : undefined;
+        if (org.seal && sealPort) {
+          await this.seal(org, port);
+          await this.runOrg(sealerOf(org), sealPort);
+        }
       } catch (e) {
         this.#log("error", "organization failed this tick", { org: o.slug, error: message(e) });
       }
@@ -402,7 +442,10 @@ export class AnchorWorker {
 
   async #watchConfirmed(org: WorkerOrg, port: ChainPort) {
     const confirmed = await this.#db.withOrg(org.id, (tx) =>
-      tx.select().from(chainOps).where(eq(chainOps.state, "confirmed")),
+      tx
+        .select()
+        .from(chainOps)
+        .where(and(eq(chainOps.chainId, port.chainId), eq(chainOps.state, "confirmed"))),
     );
     if (confirmed.length === 0) return;
     const finalized = await port.finalizedBlock();
@@ -453,6 +496,10 @@ export class AnchorWorker {
     const records = ops.filter((o) => o.op === "record").map((o) => o.recordHash);
     if (records.length === 0) return;
     await tx
+      .update(seals)
+      .set({ state: "finalized" })
+      .where(and(inArray(seals.sealHash, records), eq(seals.state, "recorded")));
+    await tx
       .update(chainRecords)
       .set({ finalizedAt: now, updatedAt: now })
       .where(inArray(chainRecords.recordHash, records));
@@ -500,7 +547,13 @@ export class AnchorWorker {
       const queued = await tx
         .select()
         .from(chainOps)
-        .where(and(eq(chainOps.state, "queued"), lte(chainOps.nextAttemptAt, now)))
+        .where(
+          and(
+            eq(chainOps.chainId, port.chainId),
+            eq(chainOps.state, "queued"),
+            lte(chainOps.nextAttemptAt, now),
+          ),
+        )
         .orderBy(asc(chainOps.id))
         .limit(cfg.maxBatch);
       const first = queued[0];
@@ -725,7 +778,12 @@ export class AnchorWorker {
           updatedAt: now,
         })
         .where(eq(chainOps.id, op.id));
-      if (op.op === "record") {
+      if (org.role === "seal") {
+        await tx
+          .update(seals)
+          .set({ state: "recorded", txHash, blockNumber: Number(blockNumber), recordedAt })
+          .where(and(eq(seals.sealHash, op.recordHash), eq(seals.state, "queued")));
+      } else if (op.op === "record") {
         const p = op.payload as RecordPayload;
         const values = {
           kind: p.kind,
@@ -795,6 +853,10 @@ export class AnchorWorker {
     if (ops.length === 0) return;
     const records = ops.filter((o) => o.op === "record").map((o) => o.recordHash);
     if (records.length > 0) {
+      await tx
+        .update(seals)
+        .set({ state: "queued", txHash: null, blockNumber: null, recordedAt: null })
+        .where(and(inArray(seals.sealHash, records), ne(seals.state, "failed")));
       await tx.delete(chainRecords).where(inArray(chainRecords.recordHash, records));
       await tx
         .update(intakes)
@@ -836,6 +898,10 @@ export class AnchorWorker {
       .update(chainOps)
       .set({ state: "failed", error, updatedAt: now })
       .where(eq(chainOps.id, op.id));
+    await tx
+      .update(seals)
+      .set({ state: "failed" })
+      .where(and(eq(seals.sealHash, op.recordHash), eq(seals.state, "queued")));
     if (op.op === "record") {
       await tx
         .update(intakes)
@@ -961,6 +1027,132 @@ export class AnchorWorker {
     );
   }
 
+  // ---------------------------------------------------------------- 6. the seal
+
+  /**
+   * Make this period's seal (spec 8.5, 9.3): every log the registry emitted for the issuer on its
+   * records chain in finalized blocks since the last seal, as a seal document chained to the one
+   * before, stored with its leaf list and queued for the seal chain. A range with no events makes
+   * no seal and is absorbed into the next. A seal waiting to be recorded holds back the next, so
+   * the chain of seals is recorded in order.
+   */
+  async seal(org: WorkerOrg, port: ChainPort): Promise<void> {
+    const s = org.seal;
+    if (s === undefined) return;
+    const now = this.#now();
+    const period = Math.floor(now.getTime() / 1000 / this.#cfg.sealIntervalSeconds);
+    const name = "seal-period";
+    const [cursor] = await this.#db.withOrg(org.id, (tx) =>
+      tx
+        .select()
+        .from(chainCursors)
+        .where(and(eq(chainCursors.chainId, s.chainId), eq(chainCursors.name, name))),
+    );
+    if (cursor && cursor.blockNumber >= period) return;
+    const done = (tx: Tx) =>
+      tx
+        .insert(chainCursors)
+        .values({ orgId: org.id, chainId: s.chainId, name, blockNumber: period })
+        .onConflictDoUpdate({
+          target: [chainCursors.orgId, chainCursors.chainId, chainCursors.name],
+          set: { blockNumber: period },
+        });
+    const [waiting] = await this.#db.withOrg(org.id, (tx) =>
+      tx
+        .select({ h: seals.sealHash })
+        .from(seals)
+        .where(and(eq(seals.chainId, s.chainId), eq(seals.state, "queued")))
+        .limit(1),
+    );
+    if (waiting) return;
+    const [last] = await this.#db.withOrg(org.id, (tx) =>
+      tx
+        .select()
+        .from(seals)
+        .where(and(eq(seals.chainId, s.chainId), ne(seals.state, "failed")))
+        .orderBy(desc(seals.toBlock))
+        .limit(1),
+    );
+    const from = last ? last.toBlock + 1 : s.fromBlock;
+    const to = Number(await port.finalizedBlock());
+    if (from > to) {
+      await this.#db.withOrg(org.id, done);
+      return;
+    }
+    const logs: Log[] = [];
+    for (let a = BigInt(from); a <= BigInt(to); a += this.#cfg.eventsMaxRange) {
+      const b = minBig(BigInt(to), a + this.#cfg.eventsMaxRange - 1n);
+      logs.push(...(await port.logs(org.registry, org.issuerId, a, b)));
+    }
+    if (logs.length === 0) {
+      await this.#db.withOrg(org.id, done);
+      return;
+    }
+    const doc = {
+      type: "seal",
+      v: 1,
+      issuer: { chainId: org.chainId, registry: org.registry, issuerId: org.issuerId },
+      fromBlock: from,
+      toBlock: to,
+      count: logs.length,
+      root: sealRoot(logs),
+      ...(last ? { prev: last.sealHash } : {}),
+    };
+    const checked = validateDocument(SealDocumentSchema, doc);
+    if (!checked.ok) throw new Error(`built an invalid seal: ${checked.issues.join("; ")}`);
+    const sealHash = canonicalHash(doc);
+    await this.#db.withOrg(org.id, async (tx) => {
+      await tx.insert(seals).values({
+        orgId: org.id,
+        sealHash,
+        document: checked.value as SealDocument,
+        fromBlock: from,
+        toBlock: to,
+        chainId: s.chainId,
+        state: "queued",
+        createdAt: now,
+      });
+      await tx
+        .insert(sealLeaves)
+        .values(logs.map((log, leafIndex) => ({ orgId: org.id, sealHash, leafIndex, log })));
+      await enqueueChainOp(
+        tx,
+        org.id,
+        {
+          op: "record",
+          recordHash: sealHash,
+          payload: {
+            kind: 5,
+            purpose: 0,
+            batchRef: ZERO_HASH,
+            fileHash: ZERO_HASH,
+            supersedes: ZERO_HASH,
+          },
+        },
+        now,
+        s.chainId,
+      );
+      await appendAudit(
+        tx,
+        org.id,
+        {
+          actor: ACTOR,
+          action: "seal.create",
+          subject: `seal:${sealHash}`,
+          data: { fromBlock: from, toBlock: to, count: logs.length, chainId: s.chainId },
+        },
+        now,
+      );
+      await done(tx);
+    });
+    this.#log("info", "sealed", {
+      org: org.slug,
+      fromBlock: from,
+      toBlock: to,
+      count: logs.length,
+    });
+  }
+
   // ---------------------------------------------------------------- 5. registry events
 
   async #watchEvents(org: WorkerOrg, port: ChainPort, ownSigner: string | undefined) {
@@ -1028,6 +1220,8 @@ export class AnchorWorker {
     ownSigner: string | undefined,
     now: Date,
   ) {
+    // The console shows the records chain; the sealer's own registry entry is not its business.
+    if (org.role === "seal") return;
     const a = ev.args;
     const lower = (v: unknown) => String(v).toLowerCase();
     const at = { blockNumber: Number(ev.blockNumber), txHash: lower(ev.txHash) };

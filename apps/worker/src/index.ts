@@ -19,6 +19,7 @@ export {
 } from "./kms-signer.ts";
 export { queueReattestation } from "./operator.ts";
 export {
+  addSignerChain,
   createDevSigner,
   orgSigners,
   registerKmsSigner,

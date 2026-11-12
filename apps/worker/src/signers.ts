@@ -16,6 +16,13 @@ export interface WorkerOrg {
   registry: `0x${string}`;
   issuerId: number;
   settings: Record<string, unknown>;
+  /**
+   * "seal": the organization as its own sealer on the seal chain (spec 8.5), whose operations are
+   * its seals. Otherwise the organization on its records chain.
+   */
+  role?: "records" | "seal";
+  /** Where its seals are recorded, when it seals; and the block its first seal starts at. */
+  seal?: { chainId: number; registry: `0x${string}`; issuerId: number; fromBlock: number };
 }
 
 export type SignerFor = (org: WorkerOrg) => Promise<Signer | undefined>;
@@ -127,4 +134,28 @@ export async function createDevSigner(
   const ref = await secrets.put(`signer-${chainId}-${signer.address.slice(2)}`, hexToBytes(key));
   await addSigner(db, orgId, chainId, signer.address, `secret:${ref}`, now);
   return { address: signer.address };
+}
+
+/**
+ * The organization's active signer on another chain too: one signing address for the records
+ * chain and the seal chain (spec 10.2), the same key behind both. The issuer admin authorizes it
+ * there as well (setSigner on the seal chain's registry).
+ */
+export async function addSignerChain(
+  db: Database,
+  orgId: string,
+  fromChainId: number,
+  toChainId: number,
+  now: Date = new Date(),
+): Promise<{ address: `0x${string}` }> {
+  const [row] = await db.withOrg(orgId, (tx) =>
+    tx
+      .select()
+      .from(signers)
+      .where(and(eq(signers.chainId, fromChainId), eq(signers.status, "active"))),
+  );
+  if (row === undefined) throw new Error(`no active signer on chain ${fromChainId}`);
+  const address = row.address as `0x${string}`;
+  await addSigner(db, orgId, toChainId, address, row.keyRef, now);
+  return { address };
 }

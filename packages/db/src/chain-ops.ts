@@ -5,8 +5,9 @@
 // The worker moves a business row's state (intakes.state, coas.state) only with conditional
 // updates, e.g. queued -> recorded while still queued: a revocation can be requested while the
 // record operation is in flight, and must not be overwritten when it confirms.
+import { sql } from "drizzle-orm";
 import type { Tx } from "./database.ts";
-import { chainOps } from "./schema.ts";
+import { chainOps, organizations } from "./schema.ts";
 
 const HASH_RE = /^[0-9a-f]{64}$/;
 
@@ -33,12 +34,16 @@ export type ChainOp =
   | { op: "record"; recordHash: string; payload: RecordPayload }
   | { op: "revoke"; recordHash: string; payload: RevokePayload };
 
-/** Queue an operation for the worker. Call inside the transaction that makes the change. */
+/**
+ * Queue an operation for the worker. Call inside the transaction that makes the change. It goes
+ * to the organization's records chain, unless `chainId` names another (its seal chain, 8.5).
+ */
 export async function enqueueChainOp(
   tx: Tx,
   orgId: string,
   op: ChainOp,
   now: Date,
+  chainId?: number,
 ): Promise<number> {
   const hashes =
     op.op === "record"
@@ -51,6 +56,9 @@ export async function enqueueChainOp(
     .insert(chainOps)
     .values({
       orgId,
+      chainId:
+        chainId ??
+        sql<number>`(select ${organizations.chainId} from ${organizations} where ${organizations.id} = ${orgId})`,
       op: op.op,
       recordHash: op.recordHash,
       payload: op.payload,
