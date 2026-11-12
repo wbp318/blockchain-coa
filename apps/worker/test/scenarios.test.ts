@@ -1,10 +1,18 @@
 // End to end (plan P4.10): the API over HTTP, the worker, a local chain, and the real coa-verify
 // command, through scenarios S1, S2, S5, S6, and S8 (spec 4), and with failures injected: the
 // chain unreachable then restored, a duplicate submission, one bad operation in a batch, and the
-// worker killed mid-batch and restarted. Each COA ends with the verdict a reader would get.
-import { LocalKeySigner, type Signer, signerAccount } from "@vcoa/chain";
+// worker killed mid-batch and restarted. Each COA ends with the verdict a reader would get. And
+// the batch reference's threats (plan P7.4): T6, a lab hiding a retest, and T15, what the chain
+// gives away.
+import { coaRegistryAbi, LocalKeySigner, type Signer, signerAccount } from "@vcoa/chain";
 import { runCli } from "@vcoa/cli";
-import { ZERO_HASH } from "@vcoa/core";
+import {
+  generateVrfKey,
+  normalizeTrackingId,
+  signBatchRef,
+  type Tracking,
+  ZERO_HASH,
+} from "@vcoa/core";
 import { alerts, chainOps, enqueueChainOp } from "@vcoa/db";
 import { createWalletClient, type Hex, http } from "viem";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
@@ -72,7 +80,8 @@ async function lab() {
   });
   await adminUser.post("/api/v1/settings/issuer-metadata/activate");
 
-  const state = { down: false };
+  // `down`: the chain is unreachable; `apiDown`: the lab's server is off, for readers.
+  const state = { down: false, apiDown: false };
   // The chain as the worker sees it; `down` makes every call fail, as when the RPC is unreachable.
   const port = new Proxy(chain.port, {
     get(target, prop, receiver) {
@@ -109,6 +118,7 @@ async function lab() {
       },
       err: () => {},
       fetch: async (url) => {
+        if (state.apiDown) throw new Error("injected: the lab's server is off");
         const r = await env.app.request(url);
         return { status: r.status, bytes: new Uint8Array(await r.arrayBuffer()) };
       },
@@ -122,7 +132,7 @@ async function lab() {
     const json = JSON.parse(out) as {
       verdict: string;
       status?: { recordedAt: number };
-      history?: { recordHash: string; status: string; kind?: string }[];
+      history?: { recordHash: string; status: string; kind?: number }[];
       core?: { id: string; outcome: string }[];
       extended?: { id: string; outcome: string }[];
     };
@@ -133,11 +143,19 @@ async function lab() {
     (
       await chain.port.events(chain.registry, issuerId, 0n, await chain.port.latestBlock(), h)
     ).filter((e) => e.name === "Recorded").length;
+  /** The issuer admin sends a call the console prepared, from their own wallet. */
+  const sendFromAdmin = async (call: { to: string; data: string }) =>
+    chain.pub.waitForTransactionReceipt({
+      hash: await wallet.sendTransaction({ to: call.to as Hex, data: call.data as Hex }),
+    });
   return {
     n,
     env,
+    host,
     issuerId,
     admin,
+    adminUser,
+    sendFromAdmin,
     state,
     logs,
     settle,
@@ -344,5 +362,158 @@ describe("failure injection", () => {
     expect(await l.recordedTimes(intake.recordHash)).toBe(1);
     expect(await l.recordedTimes(coa.recordHash)).toBe(1);
     expect((await l.verify(l.link(coaId))).verdict).toBe("VALID");
+  });
+});
+
+describe("threats T6 and T15: the batch reference (plan P7.4)", () => {
+  const lot = (id: string): Tracking => ({ scheme: "lot", jurisdiction: "US-TX", id });
+  const KIND_INTAKE = 1; // 7.2 Kind
+  const KIND_COA = 2;
+  const bytes32 = (h: string) => `0x${h}` as Hex;
+  const onChain = (issuerId: number, ref: string) =>
+    chain.pub.readContract({
+      address: chain.registry as Hex,
+      abi: coaRegistryAbi,
+      functionName: "batchRecordCount",
+      args: [BigInt(issuerId), bytes32(ref)],
+    });
+
+  test("T6: every sample of a batch gets one reference, however it is typed and across a key rotation", async () => {
+    const l = await lab();
+    const rx = await signedIn(l.env, "rx-t6@lab.example", ["receiver"]);
+    const intake = async (id: string, labSampleId: string) => {
+      const r = await rx.post(
+        "/api/v1/intakes",
+        intakeBody({}, { labSampleId, tracking: lot(id) }),
+      );
+      expect(r.status, JSON.stringify(r.json)).toBe(201);
+      return r.json as { batchRef: string };
+    };
+    const a = await intake("HEMP-9|LOT-77", "S-77-A");
+    // The same lot, typed another way: normalization (6.3) gives the same tracking key.
+    const b = await intake("hemp 9 | lot 77", "S-77-B");
+    const other = await intake("HEMP-9|LOT-78", "S-78-A");
+    expect(b.batchRef).toBe(a.batchRef);
+    expect(other.batchRef).not.toBe(a.batchRef);
+
+    // The lab replaces its key and publishes it from the admin's wallet; the worker sees it.
+    const rotated = await l.adminUser.post("/api/v1/settings/vrf-keys/rotate");
+    expect(rotated.status, JSON.stringify(rotated.json)).toBe(200);
+    await l.sendFromAdmin(rotated.json.prepared.transaction);
+    await l.settle();
+    const keys = (await l.adminUser.get("/api/v1/settings/vrf-keys")).json.keys as {
+      keyId: string;
+      status: string;
+    }[];
+    expect(keys.find((k) => k.keyId === rotated.json.keyId)?.status).toBe("active");
+    // A later sample of the batch, under the new key, still joins the same history.
+    const c = await intake("HEMP-9|LOT-77", "S-77-C");
+    expect(c.batchRef).toBe(a.batchRef);
+
+    await l.settle();
+    expect(await onChain(l.issuerId, a.batchRef)).toBe(3n);
+    expect(await onChain(l.issuerId, other.batchRef)).toBe(1n);
+  });
+
+  test("T6: a COA holder lists the whole batch from the chain alone, and the counts match", async () => {
+    const l = await lab();
+    // Two samples of one batch, a COA for each, and a correction of the first: 2 intakes, 3 COAs.
+    const first = await coaFlow(l.env, "approved", "t6a");
+    const second = await coaFlow(l.env, "approved", "t6b");
+    await l.settle();
+    const started = await first.ap.post(`/api/v1/coas/${first.coaId}/supersede`, {
+      reasonCode: "minor-correction",
+      reason: "Sample name misspelt",
+    });
+    const third: string = started.json.coaId;
+    const draft = coaDraft();
+    draft.sample.name = "Hemp Gummies 25 mg";
+    await first.pub.patch(`/api/v1/coas/${third}`, coaForm({ draft, file: pdf("t6c") }));
+    await first.pub.post(`/api/v1/coas/${third}/submit`);
+    expect((await first.ap.post(`/api/v1/coas/${third}/approve`)).status).toBe(200);
+    await l.settle();
+
+    // The reader saved the second COA's bundle; then the lab's server goes off.
+    const saved = await l.env.app.request(`https://${l.host}/public/v1/coas/${second.coaId}`);
+    expect(saved.status).toBe(200);
+    l.files.set("saved-bundle.json", new Uint8Array(await saved.arrayBuffer()));
+    l.state.apiDown = true;
+    const pinned = [
+      "--chain",
+      String(chain.chainId),
+      "--registry",
+      chain.registry.toLowerCase(),
+      "--issuer",
+      String(l.issuerId),
+    ];
+    const r = await l.verify("saved-bundle.json", pinned);
+    expect(r.verdict).toBe("VALID");
+    const check = (id: string) => r.extended?.find((c) => c.id === id)?.outcome;
+    expect(check("batch.proof")).toBe("pass");
+    expect(check("batch.history")).toBe("pass");
+    const history = r.history ?? [];
+    const kinds = history.map((h) => h.kind);
+    // What the lab's own records say about this batch.
+    l.state.apiDown = false;
+    const ref = first.intake.batchRef as string;
+    const intakes = (await first.rx.get(`/api/v1/intakes?batchRef=${ref}`)).json.items as unknown[];
+    expect(intakes).toHaveLength(2);
+    expect(history).toHaveLength(5);
+    expect(kinds.filter((k) => k === KIND_INTAKE)).toHaveLength(2);
+    expect(kinds.filter((k) => k === KIND_COA)).toHaveLength(3);
+    expect(history.map((h) => h.status).sort()).toEqual([
+      "active",
+      "active",
+      "active",
+      "active",
+      "superseded",
+    ]);
+    expect(await onChain(l.issuerId, ref)).toBe(5n);
+  });
+
+  test("T15: a tag number alone finds nothing, and the chain never holds the tag", async () => {
+    const l = await lab();
+    const id = "HEMP-9|LOT-42"; // what coaFlow's intake and COA carry
+    const flow = await coaFlow(l.env, "approved", "t15");
+    await l.settle();
+    const ref = flow.intake.batchRef as string;
+    expect(await onChain(l.issuerId, ref)).toBe(2n);
+
+    // An outsider with the tag tries every reference they could compute without the lab's key.
+    const utf8 = (s: string) => new TextEncoder().encode(s);
+    const normalized = normalizeTrackingId("lot", id);
+    const message = `coa-batchref-v1\0lot\0US-TX\0${normalized}`;
+    const guesses = [
+      sha256(utf8(id)),
+      sha256(utf8(normalized)),
+      sha256(utf8(message)),
+      sha256(utf8(`coa-batchref-v1:out\0${message}`)),
+      // Their own VRF key: a valid construction, but not the lab's, so a different reference.
+      signBatchRef(generateVrfKey().secretKey, lot(id)).batchRef,
+    ];
+    for (const g of guesses) {
+      expect(g).not.toBe(ref);
+      expect(await onChain(l.issuerId, g)).toBe(0n);
+    }
+
+    // Nothing the registry logged, and no transaction sent to it, contains an identifier.
+    const hex = (s: string) => Buffer.from(s, "utf8").toString("hex");
+    const secrets = [id, normalized, "LOT-42", "S-0001", "Hemp Gummies 25mg"].map(hex);
+    const logs = await chain.pub.getLogs({ address: chain.registry as Hex, fromBlock: 0n });
+    const txs = await Promise.all(
+      [...new Set(logs.map((g) => g.transactionHash))].map((hash) =>
+        chain.pub.getTransaction({ hash: hash as Hex }),
+      ),
+    );
+    const everything = [
+      ...logs.map((g) => `${g.data}${g.topics.join("")}`),
+      ...txs.map((tx) => tx.input),
+    ]
+      .join("")
+      .toLowerCase();
+    expect(everything.length).toBeGreaterThan(0);
+    for (const s of secrets) expect(everything.includes(s)).toBe(false);
+    // What it does show, as spec 10.3 says: that two records share an unnamed reference.
+    expect(everything.includes(ref)).toBe(true);
   });
 });

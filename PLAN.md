@@ -246,7 +246,7 @@ The pieces exist from phases 1 and 4. This phase finishes the behaviour and the 
 - [x] **P7.1** VRF key management: generation tool, secret-store interface, encrypted backup export, `vrfKeys` in issuer metadata.
 - [x] **P7.2** Rotation: `retired` and `lost`. Bundles carry a proof for every key not lost; the verifier takes the union; the `lost` warning from 6.3.
 - [x] **P7.3** Records with no tracking key: console and verifier wording.
-- [ ] **P7.4** Tests for threats T6 and T15: two samples of one batch always share a reference; a tag number alone yields nothing; a COA holder can list the batch from the chain; the counts match.
+- [x] **P7.4** Tests for threats T6 and T15: two samples of one batch always share a reference; a tag number alone yields nothing; a COA holder can list the batch from the chain; the counts match.
 - [ ] **P7.5** The timeline: purpose labels, revoked intakes, superseded COAs, and void records shown and marked with the date their key was invalidated. A missing or invalid batch proof shows as a warning in place of the timeline.
 
 **Done when:** a batch with two intakes and three COAs, one superseded, displays correctly from the chain alone with the API switched off.
@@ -267,6 +267,10 @@ Notes:
   - The verifier's wording came with P7.2: the lab recorded this COA without a batch tracking ID, so its history is not available, and what that means for the reader, in English and Spanish.
   - The console now says the same where a record is made (rule added to spec 9.1): a note under the intake form's scheme when it is None (and the field's description for screen readers), "None" with the note on the intake's page, a hint in the draft editor, and a warning finding on the draft from the API. Where the profile requires a key (Texas) the profile's error says so and there is no second warning.
   - Tests: the API finding (and its absence under us-tx-hemp), a browser test that records an intake with no tracking ID.
+- P7.4 (done 2026-11-12), in `apps/worker/test/scenarios.test.ts` against a real local chain, the worker, and `coa-verify`:
+  - T6, one batch, one reference: two samples of a lot typed differently ("HEMP-9|LOT-77", "hemp 9 | lot 77") share a reference, another lot does not, and a third sample after a key rotation (published from the admin's wallet and activated by the worker) still shares it; the registry's batch index holds all three.
+  - T6, the holder's view: a batch of two intakes and three COAs, one superseded; a reader with only a saved bundle and the lab's server off lists all five from the chain with `coa-verify`, statuses included, and the counts match the lab's own records and the chain's index.
+  - T15, a tag alone: every reference an outsider could compute from the tag (hashes of the id, the normalized id, the VRF message, and a valid construction under their own key) differs from the real one and finds nothing on-chain; no log or transaction sent to the registry contains the tag, the lot number, the lab sample ID, or the product name; what the chain does show is that records share an unnamed reference (10.3).
 
 ## Phase 8 — Public test networks, Ethereum seal, and policy demo (L)
 
