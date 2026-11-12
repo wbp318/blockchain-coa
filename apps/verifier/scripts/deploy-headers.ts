@@ -2,7 +2,7 @@
 // build's script hashes. Run after `vite build`, with the deployment's configuration in place:
 //   node scripts/deploy-headers.ts [dist/verifier.json]
 import { readFileSync, writeFileSync } from "node:fs";
-import type { VerifierConfig } from "../src/config.ts";
+import type { VerifierConfig } from "../src/config-types.ts";
 import { headersFile, REDIRECTS } from "../tooling/headers.ts";
 
 const dist = new URL("../dist/", import.meta.url);

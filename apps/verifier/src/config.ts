@@ -1,25 +1,9 @@
 // Deployment configuration, read at run time from /verifier.json so one reproducible build serves
 // every lab and every mirror (spec 9.4). The lab's own server is never asked which RPC endpoints to
 // trust: that would let it answer its own question.
-import type { IssuerRef } from "@vcoa/core";
+import type { VerifierConfig } from "./config-types.ts";
 
-export interface VerifierConfig {
-  /** Chain id to RPC endpoints, at least two per chain, run by different parties. */
-  rpc: Record<string, string[]>;
-  /** Development only: one endpoint is enough. */
-  allowSingleRpc?: boolean;
-  /** Development only: accept http://localhost verification hosts (6.5). */
-  allowDevelopmentHosts?: boolean;
-  /** A lab's own verifier pins its issuer (6.5); a neutral one resolves it from the domain. */
-  pin?: IssuerRef;
-  /** Chain id to a block explorer's transaction URL prefix, for the technical details. */
-  explorers?: Record<string, string>;
-  /** Where the lab's API is; by default this page's own origin, the verification host. */
-  apiBase?: string;
-  /** The lab's accent colour, set in its console: a stripe across the top of the page, never the
-   * colours of a verdict. */
-  branding?: { accentColor?: string };
-}
+export type { VerifierConfig } from "./config-types.ts";
 
 /** The accent colour, if it is exactly #rrggbb; anything else is ignored, never put in CSS. */
 export function accentColor(cfg: Pick<VerifierConfig, "branding">): string | undefined {

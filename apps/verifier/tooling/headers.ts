@@ -2,7 +2,7 @@
 // lets the page talk only to its own origin (the lab's API and .well-known document), the
 // configured RPC endpoints, and nothing else. Written as a `_headers` file (Netlify, Cloudflare
 // Pages, and others read it); any other host serves the same headers from `securityHeaders()`.
-import type { VerifierConfig } from "../src/config.ts";
+import type { VerifierConfig } from "../src/config-types.ts";
 
 const origin = (url: string) => new URL(url).origin;
 

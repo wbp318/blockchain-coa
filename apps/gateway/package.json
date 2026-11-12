@@ -1,0 +1,20 @@
+{
+  "name": "@vcoa/gateway",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The production web process: the API, the console, and the verifier, each on its own host",
+  "license": "UNLICENSED",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "start": "node --conditions=source src/main.ts"
+  },
+  "dependencies": {
+    "@hono/node-server": "2.1.6",
+    "@vcoa/api": "workspace:*",
+    "@vcoa/console": "workspace:*",
+    "@vcoa/db": "workspace:*",
+    "@vcoa/verifier": "workspace:*"
+  }
+}

@@ -5,6 +5,12 @@
   "description": "Lab console",
   "license": "UNLICENSED",
   "type": "module",
+  "exports": {
+    "./headers": {
+      "source": "./tooling/headers.ts",
+      "default": "./tooling/headers.ts"
+    }
+  },
   "scripts": {
     "dev": "vite",
     "build": "vite build",

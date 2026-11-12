@@ -1360,7 +1360,7 @@ Versions are those current on npm on 2026-11-09. Use the latest stable release o
 | PDF | `@cantoo/pdf-lib` 2 for stamping, `pdfjs-dist` 6 for viewing, `qrcode` | The original `pdf-lib` has had no release since 2022; use the maintained fork |
 | Tests | Vitest 5, Playwright | |
 | Signing | A `Signer` interface with a local-key implementation for development and a cloud key service for production: Azure Key Vault (an HSM-backed EC key on P-256K, algorithm ES256K) in the chosen deployment, AWS KMS (ECC_SECG_P256K1) also implemented | Other key services can be added behind the same interface |
-| Hosting | Azure (O4): Container Apps for the API and the worker (images built by CI, so no container tooling is needed on a development machine), Azure Database for PostgreSQL Flexible Server, Blob Storage with immutability, Static Web Apps for the console and the verifier, Key Vault for the signing key and the secret store's master key, and infrastructure as code in Bicep | Staging from Phase 8 |
+| Hosting | Azure (O4): Container Apps for the web process and the worker (images built by CI, so no container tooling is needed on a development machine), Azure Database for PostgreSQL Flexible Server, Blob Storage with immutability, Key Vault for the signing key and the secret store's master key, and infrastructure as code in Bicep. The web process (`apps/gateway`) serves the API, the console, and the verifier, each on its own host, because the verifier must share an origin with the lab's public endpoints and the console with the API, which a static host cannot give | Staging from Phase 8 |
 
 **The development machine** has Node 24, git, Python 3.13, and the GitHub CLI, and has neither Docker nor WSL. Everything needed for development and tests must run without them: Hardhat's built-in network, PGlite, filesystem storage, and the local signer.
 
@@ -1376,6 +1376,7 @@ apps/
   api/          authenticated API and public endpoints
   worker/       anchor worker, evidence batcher, checkpoints
   console/      lab console
+  gateway/      the production web process: the API and both sites on their hosts
   verifier/     public verifier                                                       open source
   agent/        coa-agent
 tools/

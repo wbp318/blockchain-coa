@@ -9,6 +9,10 @@
     "./record-view": {
       "source": "./src/record-view.tsx",
       "default": "./src/record-view.tsx"
+    },
+    "./headers": {
+      "source": "./tooling/headers.ts",
+      "default": "./tooling/headers.ts"
     }
   },
   "scripts": {
