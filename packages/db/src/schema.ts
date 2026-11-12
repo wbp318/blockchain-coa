@@ -332,6 +332,8 @@ export const alerts = pgTable("alerts", {
   createdAt: ts("created_at").notNull(),
   acknowledgedAt: ts("acknowledged_at"),
   acknowledgedBy: text("acknowledged_by"),
+  /** When the worker wrote it to the structured log for the operator (plan P8.7). */
+  reportedAt: ts("reported_at"),
 });
 
 /** The signer's balance as the worker last saw it (migration 0007). */

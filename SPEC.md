@@ -1089,6 +1089,7 @@ Turns approved records into on-chain records. It is the only component allowed t
 - **Ethereum seal.** Daily per organization: read the registry's finalized logs for the issuer since the last seal, build the seal (8.5), record it on mainnet, store the seal and its leaf list, and add a seal proof to each affected bundle.
 - **Balance watch.** Alert when the signer's balance covers fewer than 14 days at the trailing 7-day spend.
 - **Alerts** are rows in `alerts` (9.7), shown on the console dashboard (9.1) and written to the structured log; delivery to the operator by email or pager is configured per deployment.
+- **Monitoring.** Once a minute the worker logs, per organization and chain, the queue (waiting, the oldest one's age, in flight), failures in the last day, the time from approval to the chain over the last hour against the target below, the signer's balance and days left, and how long the oldest unsealed record has waited. It alerts when an operation has waited 15 minutes (warning), when fewer than 95% of the last hour's records reached the chain within 60 seconds (warning), when a record has waited 48 hours for a recorded seal (critical, R3), and when a second RPC endpoint from another provider gives a different hash for the primary's finalized block (critical) or falls 50 blocks behind (warning). Each alert is written to the structured log once, which is how it reaches the operator.
 - **Target.** 95% of approvals confirmed within 60 seconds under normal chain conditions.
 
 ### 9.4 Public verifier

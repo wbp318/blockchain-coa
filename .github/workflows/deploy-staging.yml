@@ -44,6 +44,7 @@ jobs:
           SIGNER_KEYS: ${{ vars.SIGNER_KEYS }}
           EVENTS_FROM_BLOCK: ${{ vars.EVENTS_FROM_BLOCK }}
           FEE_CAP_GWEI: ${{ vars.FEE_CAP_GWEI }}
+          OPERATOR_EMAIL: ${{ vars.OPERATOR_EMAIL }}
           WORKER_CHAINS: ${{ secrets.WORKER_CHAINS }}
           VERIFIER_RPC: ${{ secrets.VERIFIER_RPC }}
           POSTGRES_ADMIN_PASSWORD: ${{ secrets.POSTGRES_ADMIN_PASSWORD }}
@@ -57,6 +58,7 @@ jobs:
             --argjson signerKeys "${SIGNER_KEYS:-[]}" \
             --arg eventsFromBlock "$EVENTS_FROM_BLOCK" \
             --arg feeCapGwei "$FEE_CAP_GWEI" \
+            --arg operatorEmail "$OPERATOR_EMAIL" \
             --arg workerChains "$WORKER_CHAINS" \
             --arg verifierRpc "$VERIFIER_RPC" \
             --arg postgresAdminPassword "$POSTGRES_ADMIN_PASSWORD" \
@@ -71,6 +73,7 @@ jobs:
                 signerKeys: { value: $signerKeys },
                 eventsFromBlock: { value: $eventsFromBlock },
                 feeCapGwei: { value: $feeCapGwei },
+                operatorEmail: { value: $operatorEmail },
                 workerChains: { value: $workerChains },
                 verifierRpc: { value: $verifierRpc },
                 postgresAdminPassword: { value: $postgresAdminPassword },

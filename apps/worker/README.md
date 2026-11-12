@@ -101,6 +101,33 @@ names the chain): its operations are its seals, which move `seals.state` to reco
 and its registry events raise alerts but never change what the console shows of the records chain.
 The API publishes recorded seals and puts a seal proof in each covered record's bundle.
 
+## Monitoring and alerts (spec 9.3, 11; plan P8.7)
+
+Every tick, each alert not yet reported is written once to the structured log as JSON
+(`"msg":"alert"`, with `severity`, `kind`, the organization, and the message) and marked
+`reported_at`; the deployment's log alert rules email the operator from those lines
+(`tools/infra/main.bicep`: critical within 5 minutes, warnings every 15).
+
+Once a minute (`monitorIntervalSeconds`) the worker measures each organization on each of its
+chains and logs a `"msg":"metrics"` line: operations queued and the oldest one's age, in flight,
+failed in the last day, records on-chain in the last hour with the 95th-percentile time from
+approval and the share within the 60-second target, and the signer's balance and the days it lasts.
+For an organization that seals, a `"msg":"seal-lag"` line gives the last seal and how long the
+oldest record not yet in a recorded seal has waited. From these it raises:
+
+| Alert | When | Severity |
+|---|---|---|
+| `queue-stalled` | An operation has waited 15 minutes to be sent | warning |
+| `slow-confirmation` | Fewer than 95% of the last hour's records (at least 5) reached the chain within 60 seconds | warning |
+| `seal-overdue` | A record has waited 48 hours without a recorded seal (rule R3) | critical |
+| `rpc-disagreement` | A witness endpoint gives another hash for the primary's finalized block | critical |
+| `rpc-lag`, `rpc-unreachable` | A witness is over 50 blocks behind, or does not answer | warning |
+
+Witness endpoints come after the primary in `CHAINS`, separated by `|`
+(`84532=https://one.example|https://two.example`); each should be another company's (R2). Alongside
+these: `low-balance` (14 days left), `operation-failed`, `fee-cap`, `signer-not-authorized`, and the
+registry changes the service did not make. Each standing condition is one row a day.
+
 ## Re-attestation after a key compromise (scenario S8)
 
 After the issuer admin invalidates a signer and authorizes a new one, `queueReattestation(db,

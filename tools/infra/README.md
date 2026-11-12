@@ -12,6 +12,7 @@ The staging environment (plan P8.2; spec 12, Hosting; owner input O4, decided 20
 | Database | PostgreSQL 17 Flexible Server, Burstable B1ms | TLS with certificate verification; connections from Azure services only |
 | Images | Container Registry, Basic | Pulled by the apps' identities |
 | Logs | Log Analytics, 30 days | |
+| Alerts to the operator | An action group emailing `operatorEmail`, and two log alert rules on the worker's alert lines: critical within 5 minutes, warnings every 15 | Spec 9.3; plan P8.7 |
 
 Everything is in `main.bicep`. `pnpm --filter @vcoa/infra test` compiles it with a pinned Bicep
 release (downloaded once from Microsoft and checked against the SHA-256 GitHub records for it) and
@@ -72,7 +73,7 @@ there, so nothing is installed on this computer. Replace `<subscription id>` thr
    | `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` | From step 3 |
    | `SECRETS_MASTER_KEY` | 64 hexadecimal characters, from above |
    | `POSTGRES_ADMIN_PASSWORD` | From above |
-   | `WORKER_CHAINS` | `84532=<Base Sepolia RPC URL>`: the provider chosen in P8.3 |
+   | `WORKER_CHAINS` | `84532=<provider one>\|<provider two>`: the primary, then a witness from another company that the worker compares it with (P8.3, R2) |
    | `VERIFIER_RPC` | `{"84532":["<provider one>","<provider two>"]}`: two independent providers (spec 6.7) |
 
    | Variable | Value |
@@ -82,6 +83,7 @@ there, so nothing is installed on this computer. Replace `<subscription id>` thr
    | `VERIFY_HOSTS` | JSON, e.g. `["verify.testlab.staging.<your domain>"]` |
    | `SIGNER_KEYS` | JSON, one Key Vault key name per lab, e.g. `["signer-test-lab"]` |
    | `EVENTS_FROM_BLOCK`, `FEE_CAP_GWEI` | Optional, e.g. `84532=<deployment block>` and `84532=0.5` |
+   | `OPERATOR_EMAIL` | Where alerts go: an overdue seal, endpoints that disagree, a failed operation, a low balance |
 
 5. **Deploy.** Actions → *Deploy staging* → Run workflow. The run's summary lists the DNS records:
    for each host a CNAME to the gateway and a TXT record `asuid.<host>`. Add them at the domain's

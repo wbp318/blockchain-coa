@@ -5,7 +5,8 @@
 //   Blob Storage, versioned, with a version-level immutability policy (spec 9.8);
 //   PostgreSQL Flexible Server 17;
 //   a Container Apps environment with the gateway (the API, the console, and the verifier, each on
-//     its own host) and the worker (one replica, no ingress).
+//     its own host) and the worker (one replica, no ingress);
+//   with operatorEmail, log alert rules that email the operator each alert the worker logs (9.3).
 // Deployed twice by .github/workflows/deploy-staging.yml: first with deployApps=false, so the
 // registry exists for the images; then with deployApps=true and the images' tags. Custom domains
 // are bound once their DNS records exist (bindDomains=true). Nothing secret is in an output.
@@ -60,6 +61,9 @@ param eventsFromBlock string = ''
 
 @description('Chain id = fee cap in gwei, comma-separated')
 param feeCapGwei string = ''
+
+@description('Where alerts go: every critical alert within 5 minutes, warnings every 15. Empty: no email.')
+param operatorEmail string = ''
 
 param postgresAdminLogin string = 'vcoaadmin'
 
@@ -454,6 +458,79 @@ resource worker 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
       // Exactly one: the worker keeps one transaction in flight per signer (spec 9.3).
       scale: { minReplicas: 1, maxReplicas: 1 }
     }
+  }
+}
+
+// ---------------------------------------------------------------- alerts reach the operator
+
+// The worker writes each new alert once to its log as JSON ({"msg":"alert","severity":...}); these
+// rules read that log and email the operator (spec 9.3, 11; plan P8.7).
+var alertQuery = 'ContainerAppConsoleLogs_CL | where ContainerAppName_s == "${name}-worker" | where Log_s has \'"msg":"alert"\''
+
+resource operator 'Microsoft.Insights/actionGroups@2023-01-01' = if (!empty(operatorEmail)) {
+  name: '${name}-operator'
+  location: 'global'
+  properties: {
+    groupShortName: take(compact, 12)
+    enabled: true
+    emailReceivers: [{ name: 'operator', emailAddress: operatorEmail, useCommonAlertSchema: true }]
+  }
+}
+
+resource criticalAlerts 'Microsoft.Insights/scheduledQueryRules@2023-12-01' = if (!empty(operatorEmail)) {
+  name: '${name}-critical-alerts'
+  location: location
+  properties: {
+    displayName: 'Critical alerts from the anchor worker'
+    description: 'A critical alert: an overdue seal, endpoints that disagree, a failed operation, a change the service did not make.'
+    severity: 1
+    enabled: true
+    evaluationFrequency: 'PT5M'
+    windowSize: 'PT5M'
+    scopes: [logs.id]
+    // The table appears with the worker's first log line, after this rule exists.
+    skipQueryValidation: true
+    criteria: {
+      allOf: [
+        {
+          query: '${alertQuery} and Log_s has \'"severity":"critical"\''
+          timeAggregation: 'Count'
+          operator: 'GreaterThan'
+          threshold: 0
+          failingPeriods: { numberOfEvaluationPeriods: 1, minFailingPeriodsToAlert: 1 }
+        }
+      ]
+    }
+    autoMitigate: false
+    actions: { actionGroups: [operator.id] }
+  }
+}
+
+resource warningAlerts 'Microsoft.Insights/scheduledQueryRules@2023-12-01' = if (!empty(operatorEmail)) {
+  name: '${name}-warning-alerts'
+  location: location
+  properties: {
+    displayName: 'Warnings from the anchor worker'
+    description: 'A stalled queue, slow confirmation, a low balance, an endpoint behind or unreachable.'
+    severity: 2
+    enabled: true
+    evaluationFrequency: 'PT15M'
+    windowSize: 'PT15M'
+    scopes: [logs.id]
+    skipQueryValidation: true
+    criteria: {
+      allOf: [
+        {
+          query: '${alertQuery} and Log_s has \'"severity":"warning"\''
+          timeAggregation: 'Count'
+          operator: 'GreaterThan'
+          threshold: 0
+          failingPeriods: { numberOfEvaluationPeriods: 1, minFailingPeriodsToAlert: 1 }
+        }
+      ]
+    }
+    autoMitigate: false
+    actions: { actionGroups: [operator.id] }
   }
 }
 

@@ -17,6 +17,16 @@ export {
   parseDerSignature,
   pointFromSpki,
 } from "./kms-signer.ts";
+export {
+  type ChainMetrics,
+  chainMetrics,
+  checkEndpoint,
+  DEFAULT_MONITOR_CONFIG,
+  type EndpointCheck,
+  type MonitorConfig,
+  type SealLag,
+  sealLag,
+} from "./monitor.ts";
 export { queueReattestation } from "./operator.ts";
 export {
   addSignerChain,

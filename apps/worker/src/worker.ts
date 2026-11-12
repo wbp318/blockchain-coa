@@ -8,6 +8,10 @@
 // An organization that seals (spec 8.5) then gets its seal made, once a period, from its records
 // chain's finalized logs, and the same five steps run for it as its own sealer on the seal chain,
 // whose operations are its seals.
+// Every tick writes each new alert once to the structured log, where the deployment's alert rules
+// pick it up and notify the operator; once a minute it measures and logs each organization's
+// queue, latency, failures, balance, and seal lag, compares each chain's witness endpoints with
+// its primary, and raises alerts from what it finds (monitor.ts; plan P8.7).
 // A failure in one organization is logged and never stops the others.
 import { coaRegistryAbi, type Signer } from "@vcoa/chain";
 import {
@@ -20,6 +24,7 @@ import {
   ZERO_HASH,
 } from "@vcoa/core";
 import {
+  alerts,
   appendAudit,
   applyPublishedKeyStatuses,
   chainCursors,
@@ -38,13 +43,21 @@ import {
   signerBalances,
   type Tx,
 } from "@vcoa/db";
-import { and, asc, desc, eq, gte, inArray, lte, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lte, ne, sql } from "drizzle-orm";
 import { encodeFunctionData, type Hex, keccak256, parseTransaction } from "viem";
-import { raiseAlert } from "./alerts.ts";
+import { type AlertInput, raiseAlert } from "./alerts.ts";
 import { CallReverted, type ChainPort, type Receipt, type RegistryEvent } from "./chain.ts";
+import {
+  chainMetrics,
+  checkEndpoint,
+  DEFAULT_MONITOR_CONFIG,
+  type EndpointCheck,
+  type MonitorConfig,
+  sealLag,
+} from "./monitor.ts";
 import type { SignerFor, WorkerOrg } from "./signers.ts";
 
-export interface WorkerConfig {
+export interface WorkerConfig extends MonitorConfig {
   /** Most operations in one recordBatch (spec 9.3: 50). */
   maxBatch: number;
   /** Send a smaller batch once its oldest operation has waited this long (spec 9.3: 5 s). */
@@ -76,11 +89,14 @@ export const DEFAULT_WORKER_CONFIG: WorkerConfig = {
   eventsFromBlock: {},
   eventsMaxRange: 5000n,
   sealIntervalSeconds: 86_400,
+  ...DEFAULT_MONITOR_CONFIG,
 };
 
 export interface WorkerDeps {
   db: Database;
   chains: ReadonlyMap<number, ChainPort>;
+  /** Further endpoints per chain, run by other providers, compared with the primary (R2). */
+  witnesses?: ReadonlyMap<number, readonly ChainPort[]>;
   signerFor: SignerFor;
   config?: Partial<WorkerConfig>;
   now?: () => Date;
@@ -129,6 +145,53 @@ function callData(ops: Op[], issuerId: number): Hex {
   });
 }
 
+function endpointData(r: EndpointCheck): Record<string, unknown> {
+  switch (r.state) {
+    case "ok":
+      return { state: r.state, block: Number(r.block) };
+    case "disagree":
+      return { state: r.state, block: Number(r.block), primary: r.primary, witness: r.witness };
+    case "lag":
+      return { state: r.state, block: Number(r.block), behind: Number(r.behind) };
+    case "unreachable":
+      return { state: r.state, error: r.error };
+  }
+}
+
+/** The alert a witness endpoint's result calls for, if any (spec 8.4, R2). */
+function endpointAlert(chainId: number, witness: number, r: EndpointCheck, now: Date) {
+  const data = { chainId, witness, ...endpointData(r) };
+  const key = `endpoint-${r.state}:${chainId}:${witness}:${day(now)}`;
+  switch (r.state) {
+    case "ok":
+      return undefined;
+    case "disagree":
+      return {
+        kind: "rpc-disagreement",
+        severity: "critical" as const,
+        message: `Two RPC endpoints for chain ${chainId} give different hashes for block ${r.block}. One of them is wrong: check both before trusting either.`,
+        data,
+        dedupeKey: key,
+      };
+    case "lag":
+      return {
+        kind: "rpc-lag",
+        severity: "warning" as const,
+        message: `Witness RPC endpoint ${witness} for chain ${chainId} is ${r.behind} blocks behind the primary.`,
+        data,
+        dedupeKey: key,
+      };
+    case "unreachable":
+      return {
+        kind: "rpc-unreachable",
+        severity: "warning" as const,
+        message: `An RPC endpoint for chain ${chainId} did not answer: ${r.error}`,
+        data,
+        dedupeKey: key,
+      };
+  }
+}
+
 /** The organization as its own sealer: its issuer on the seal chain, whose records are seals. */
 function sealerOf(org: WorkerOrg): WorkerOrg {
   const s = org.seal as NonNullable<WorkerOrg["seal"]>;
@@ -139,7 +202,10 @@ function sealerOf(org: WorkerOrg): WorkerOrg {
 export class AnchorWorker {
   readonly #db: Database;
   readonly #chains: ReadonlyMap<number, ChainPort>;
+  readonly #witnesses: ReadonlyMap<number, readonly ChainPort[]>;
   readonly #signerFor: SignerFor;
+  /** When the last monitoring pass ran, in ms. */
+  #monitoredAt = Number.NEGATIVE_INFINITY;
   readonly #cfg: WorkerConfig;
   readonly #now: () => Date;
   readonly #log: NonNullable<WorkerDeps["log"]>;
@@ -147,6 +213,7 @@ export class AnchorWorker {
   constructor(deps: WorkerDeps) {
     this.#db = deps.db;
     this.#chains = deps.chains;
+    this.#witnesses = deps.witnesses ?? new Map();
     this.#signerFor = deps.signerFor;
     this.#cfg = { ...DEFAULT_WORKER_CONFIG, ...deps.config };
     this.#now = deps.now ?? (() => new Date());
@@ -189,6 +256,121 @@ export class AnchorWorker {
       } catch (e) {
         this.#log("error", "organization failed this tick", { org: o.slug, error: message(e) });
       }
+    }
+    try {
+      await this.#monitor(orgs);
+    } catch (e) {
+      this.#log("error", "monitoring failed this tick", { error: message(e) });
+    }
+    await this.#reportAlerts(orgs);
+  }
+
+  // ---------------------------------------------------------------- monitoring (monitor.ts)
+
+  /** Each alert not yet reported, once, to the structured log the operator's alert rules read. */
+  async #reportAlerts(orgs: { id: string; slug: string }[]) {
+    const now = this.#now();
+    const slugs = new Map(orgs.map((o) => [o.id, o.slug]));
+    const rows = await this.#db.asSystem((tx) =>
+      tx.update(alerts).set({ reportedAt: now }).where(isNull(alerts.reportedAt)).returning(),
+    );
+    for (const a of rows.sort((x, y) => x.id - y.id)) {
+      const level =
+        a.severity === "critical" ? "error" : a.severity === "warning" ? "warn" : "info";
+      this.#log(level, "alert", {
+        org: slugs.get(a.orgId) ?? a.orgId,
+        alertId: a.id,
+        kind: a.kind,
+        severity: a.severity,
+        message: a.message,
+        data: a.data,
+      });
+    }
+  }
+
+  async #monitor(orgs: (typeof organizations.$inferSelect)[]) {
+    const now = this.#now();
+    const cfg = this.#cfg;
+    if (now.getTime() - this.#monitoredAt < cfg.monitorIntervalSeconds * 1000) return;
+    this.#monitoredAt = now.getTime();
+
+    // Each chain's witnesses against its primary, once for every organization on it.
+    const endpointAlerts = new Map<number, AlertInput[]>();
+    for (const [chainId, witnesses] of this.#witnesses) {
+      const primary = this.#chains.get(chainId);
+      if (primary === undefined) continue;
+      for (const [i, w] of witnesses.entries()) {
+        const r = await checkEndpoint(primary, w, cfg.endpointLagBlocks);
+        this.#log(r.state === "ok" ? "info" : "warn", "endpoints", {
+          chainId,
+          witness: i + 1,
+          ...endpointData(r),
+        });
+        const alert = endpointAlert(chainId, i + 1, r, now);
+        if (alert) endpointAlerts.set(chainId, [...(endpointAlerts.get(chainId) ?? []), alert]);
+      }
+    }
+
+    for (const o of orgs) {
+      const chainsOf = [o.chainId, ...(o.sealChainId === null ? [] : [o.sealChainId])];
+      await this.#db.withOrg(o.id, async (tx) => {
+        const raise = (a: AlertInput) => raiseAlert(tx, o.id, a, now);
+        for (const chainId of chainsOf) {
+          const m = await chainMetrics(tx, chainId, now, cfg, chainId === o.chainId);
+          this.#log("info", "metrics", { org: o.slug, ...m });
+          if (m.oldestQueuedSeconds !== null && m.oldestQueuedSeconds > cfg.queueStalledSeconds) {
+            await raise({
+              kind: "queue-stalled",
+              severity: "warning",
+              message: `${m.queued} ${m.queued === 1 ? "operation has" : "operations have"} waited over ${Math.floor(m.oldestQueuedSeconds / 60)} minutes to be sent on chain ${chainId}. Check the fee cap, the signer's authorization, and its balance.`,
+              data: { chainId, queued: m.queued, oldestQueuedSeconds: m.oldestQueuedSeconds },
+              dedupeKey: `queue-stalled:${chainId}:${day(now)}`,
+            });
+          }
+          if (
+            m.recorded1h >= 5 &&
+            m.withinTargetShare !== null &&
+            m.withinTargetShare < cfg.confirmTargetShare
+          ) {
+            await raise({
+              kind: "slow-confirmation",
+              severity: "warning",
+              message: `In the last hour ${Math.round(m.withinTargetShare * 100)}% of ${m.recorded1h} records reached the chain within ${cfg.confirmTargetSeconds} seconds of approval (target ${Math.round(cfg.confirmTargetShare * 100)}%).`,
+              data: {
+                chainId,
+                recorded1h: m.recorded1h,
+                withinTargetShare: m.withinTargetShare,
+                p95ConfirmSeconds: m.p95ConfirmSeconds,
+              },
+              dedupeKey: `slow-confirmation:${chainId}:${day(now)}`,
+            });
+          }
+          for (const a of endpointAlerts.get(chainId) ?? []) await raise(a);
+        }
+        if (o.sealChainId !== null) {
+          const lag = await sealLag(tx, o.sealChainId, now);
+          this.#log("info", "seal-lag", {
+            org: o.slug,
+            lastSealAt: lag.lastSealAt?.toISOString() ?? null,
+            unsealedOldestSeconds: lag.unsealedOldestSeconds,
+          });
+          if (
+            lag.unsealedOldestSeconds !== null &&
+            lag.unsealedOldestSeconds > cfg.sealOverdueSeconds
+          ) {
+            await raise({
+              kind: "seal-overdue",
+              severity: "critical",
+              message: `Records made ${Math.floor(lag.unsealedOldestSeconds / 3600)} hours ago are not yet in a recorded seal (rule R3: 48 hours). Check the seal chain's signer, its balance, and the fee cap.`,
+              data: {
+                unsealedOldestSeconds: lag.unsealedOldestSeconds,
+                lastSealAt: lag.lastSealAt?.toISOString() ?? null,
+              },
+              dedupeKey: `seal-overdue:${day(now)}`,
+            });
+          }
+        }
+      });
     }
   }
 

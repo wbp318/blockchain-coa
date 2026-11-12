@@ -174,4 +174,29 @@ describe("the staging template", () => {
     expect(env).toMatchObject({ KEY_SERVICE: "azure", CHAINS: "secret:worker-chains" });
     expect(env["SECRETS_MASTER_KEY"]).toBeUndefined();
   });
+
+  test("alerts reach the operator: an email, and rules that read the worker's alert log", () => {
+    const group = one("Microsoft.Insights/actionGroups");
+    expect(group.condition).toBe("[not(empty(parameters('operatorEmail')))]");
+    expect(text(group.properties)).toContain("parameters('operatorEmail')");
+    const rules = ofType("Microsoft.Insights/scheduledQueryRules");
+    expect(rules).toHaveLength(2);
+    // The shared part of the query, on the worker's log lines with "msg":"alert"...
+    const shared = text(template["variables"]);
+    expect(shared).toContain("ContainerAppConsoleLogs_CL");
+    expect(shared).toMatch(/msg.{0,6}:.{0,6}alert/);
+    expect(shared).toContain("-worker");
+    // ...and each rule's severity: critical within 5 minutes, warnings every 15.
+    const bySeverity = Object.fromEntries(
+      rules.map((r) => {
+        const p = r.properties as Json;
+        return [p["severity"], { query: text(p["criteria"]), every: p["evaluationFrequency"] }];
+      }),
+    );
+    expect(bySeverity[1]?.query).toMatch(/severity.{0,6}:.{0,6}critical/);
+    expect(bySeverity[1]?.every).toBe("PT5M");
+    expect(bySeverity[2]?.query).toMatch(/severity.{0,6}:.{0,6}warning/);
+    expect(bySeverity[2]?.every).toBe("PT15M");
+    for (const r of rules) expect(text(r.properties)).toContain("actionGroups");
+  });
 });
