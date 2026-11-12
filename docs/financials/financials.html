@@ -1132,7 +1132,7 @@ class Storm {
     this.sig = "";
     this.unit = 1;
     this.dots = [];
-    this.visible = true;
+    this.failed = false;
     this.W = 0;
     this.H = 0;
     this.dust = [];
@@ -1145,11 +1145,28 @@ class Storm {
       this.hover = -1;
       this.tipEl.style.display = "none";
     });
-    new ResizeObserver(() => this.resize()).observe(this.cv);
-    new IntersectionObserver((es) => {
-      this.visible = es[0].isIntersecting;
+    // A new size clears a canvas, so redraw at once rather than wait for the next frame.
+    new ResizeObserver(() => {
+      this.resize();
+      this.safeDraw(0);
     }).observe(this.cv);
     this.resize();
+  }
+  /** On screen, or near it: measured every frame rather than trusted to an observer's callbacks. */
+  onScreen() {
+    const r = this.cv.getBoundingClientRect();
+    return r.bottom > -40 && r.top < window.innerHeight + 40 && r.width > 0;
+  }
+  safeDraw(dt) {
+    try {
+      const r = this.cv.getBoundingClientRect();
+      if (r.width > 0 && (Math.abs(r.width - this.W) > 0.5 || Math.abs(r.height - this.H) > 0.5)) this.resize();
+      this.draw(dt);
+    } catch (e) {
+      // One storm's failure must never stop the others; report it once.
+      if (!this.failed) console.error("storm:", e);
+      this.failed = true;
+    }
   }
   setPlaying(on) {
     this.playing = on;
@@ -1979,11 +1996,14 @@ new ResizeObserver(() => {
 
 let last = performance.now();
 function frame(now) {
+  // Ask for the next frame first, so nothing below can stop the animation.
+  requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
-  for (const st of STORMS) if (st.visible) st.draw(dt);
-  requestAnimationFrame(frame);
+  for (const st of STORMS) if (st.onScreen()) st.safeDraw(dt);
 }
+// A first, still frame of every storm straight away, then the animation.
+for (const st of STORMS) st.safeDraw(0);
 requestAnimationFrame(frame);
 </script>
 </body>
