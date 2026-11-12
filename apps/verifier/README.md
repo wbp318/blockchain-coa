@@ -19,10 +19,11 @@ is never asked which chain endpoints to trust.
 
 | Field | Meaning |
 |---|---|
-| `rpc` | Chain id to RPC endpoints: at least two per chain, run by different parties |
+| `rpc` | Chain id to RPC endpoints: at least two per chain, run by different parties. Include the seal chain (spec 8.5) for the "Sealed into Ethereum" line. |
 | `pin` | `{ chainId, registry, issuerId }`: a lab's own verifier pins its issuer (spec 6.5). Without it the issuer is resolved from the domain. |
 | `explorers` | Chain id to a block explorer's transaction URL prefix, for the technical details |
 | `apiBase` | Where the lab's API is; by default the page's own origin, the verification host |
+| `state` | State mode (spec 14.1): `{ authority, name, metadataUrl?, labs? }`. Batch proofs are accepted only from the state's `authority` (an issuer), whose VRF key is read from its issuer metadata at `metadataUrl` (absolute, or on this host; by default the on-chain `metadataURI`, which the Content Security Policy admits only on this host) and used only if the document hashes to its on-chain `metadataHash`. The batch history then counts every lab under the batch, named from `labs` (issuer id to name). |
 | `allowSingleRpc`, `allowDevelopmentHosts` | Development only |
 
 `public/verifier.json` is the development file (a local chain, one endpoint). Every deployment
@@ -34,6 +35,30 @@ replaces it. A visitor may bring their own endpoints with `?rpc=<url>&rpc=<url>`
 `/independent`. English and Spanish: `?lang=es`, else the browser's preference; nothing is stored.
 
 ## The result
+
+```mermaid
+flowchart TB
+  how{"How the reader came"}
+  how -->|"QR code or link /v/{coaId}"| link["Fetch the proof bundle<br/>from /public/v1 on this host"]
+  how -->|"drops the PDF"| file["Hash it on the device<br/>it is never uploaded"]
+  how -->|"drops a saved proof bundle"| saved["Use the saved bundle<br/>the lab's server is not needed"]
+  file --> lookup["Find the record by the file's hash<br/>under the pinned issuer"]
+  lookup -->|"no record that is not void"| nf["NOT_FOUND: no record of this file"]
+  lookup --> fetch["Its bundle from the lab,<br/>when the lab's server answers"]
+  link --> core
+  fetch --> core
+  saved --> core
+  rpc["Every chain read: one block, from two<br/>RPC providers whose answers must agree"] -.-> core
+  core["Core checks<br/>bundle and record schemas · record hash · coaId · issuer<br/>file hash · on-chain record and fields · effective status<br/>issuer binding when resolved from a domain"]
+  core -->|"chain unreadable, providers disagree"| err["ERROR: could not check"]
+  core -->|"from the lab's API, issued in the last 24 hours,<br/>not on-chain yet"| pend["PENDING: recording in progress"]
+  core -->|"a core check fails"| inv["INVALID: does not match the lab's record"]
+  core -->|"every core check passes"| status{"Effective status<br/>on-chain"}
+  status -->|active| valid["VALID: authentic and current"]
+  status -->|superseded| sup["VALID_SUPERSEDED: replaced, with a link"]
+  status -->|revoked| rev["REVOKED: withdrawn, with the reason"]
+  valid & sup & rev & pend --> ext["Extended checks, shown beside the verdict as warnings, never hidden:<br/>finality · time of issue · the intake and its timing · batch proof<br/>batch history · results consistency · the Ethereum seal"]
+```
 
 The verdict appears as soon as the core checks finish (`verifyCore`); the extended checks then fill
 in beside it, and any that fail or warn are shown as warnings, never left out. The lab's details
@@ -98,7 +123,19 @@ Hosts that read neither file must serve the same headers (`securityHeaders()` in
 verifier served with its real headers): every verdict, the file check with the lab's API switched
 off, the PDF viewer, Spanish, the uppercase QR route, and the budget. On every page it fails on a
 request to any host other than the verification host and the RPC endpoint, on any CSP violation,
-and on any accessibility violation (axe-core, WCAG 2.2 AA).
+and on any accessibility violation (axe-core, WCAG 2.2 AA). A third lab in the stack runs state
+mode ([tests/e2e/specs/policy.spec.ts](../../tests/e2e/specs/policy.spec.ts)): a batch tested at two
+labs, each lab's counts and never its results, "Sealed into Ethereum" from a second chain, and a
+regulator document with a substituted key refused.
+
+## State mode
+
+With a `state` block in `/verifier.json` (spec 14.1) the verifier is the state's: it accepts batch
+proofs only under the state's key, which it takes from the state's issuer document only when that
+document hashes to the state's `metadataHash` on-chain, so the host serving it cannot swap the key.
+It then reads the batch under every issuer in the registry's `batchIssuers`, and the batch history
+says how many labs, gives each lab's counts by name, names each entry's lab, and says that results
+are never shown.
 
 ## Reproducible build
 

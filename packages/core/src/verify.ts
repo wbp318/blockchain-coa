@@ -92,6 +92,12 @@ export interface TrustConfig {
   sealers?: IssuerRef[];
   /** File-only mode: every records registry of the issuer. Default: just `issuer`. */
   recordsRegistries?: IssuerRef[];
+  /**
+   * State mode (14.1): batch history across every issuer that recorded under the reference
+   * (batchIssuers), not only the record's own. Only meaningful with a policy that accepts a
+   * shared batch authority. Default false.
+   */
+  batchAcrossIssuers?: boolean;
   policy?: TrustPolicy;
   thresholds?: Partial<Thresholds>;
   /** Accept http://localhost and http://127.0.0.1 verification hosts. Development only (6.5). */
@@ -144,6 +150,8 @@ export interface HistoryEntry {
   status: StatusName | "none";
   /** For a void record: the time its signer was declared invalid from (7.3), Unix seconds. */
   voidFrom?: number;
+  /** Whose record it is, in history across issuers (state mode, 14.1). */
+  issuerId?: number;
 }
 
 export interface VerificationResult {
@@ -781,19 +789,28 @@ export async function verifyExtended(
 
   await run("batch.history", async () => {
     if (verifiedRefs.length === 0) return { id: "batch.history", outcome: "skip" };
-    const hashes = new Set<Hash>();
+    const across = trust.batchAcrossIssuers === true && snap.batchIssuers !== undefined;
+    // Each record once, with its issuer: the record's own, or in state mode every lab's (14.1).
+    const found = new Map<string, { issuer: number; hash: Hash }>();
     for (const ref of verifiedRefs) {
-      for (const h of await read("batchRecords", () => snap.batchRecords(issuerId, ref)))
-        hashes.add(h);
+      const issuers = across
+        ? await read("batchIssuers", () =>
+            (snap.batchIssuers as (b: Hash) => Promise<number[]>)(ref),
+          )
+        : [issuerId];
+      for (const id of issuers) {
+        for (const h of await read("batchRecords", () => snap.batchRecords(id, ref)))
+          found.set(`${id}:${h}`, { issuer: id, hash: h });
+      }
     }
     history = [];
-    for (const h of hashes) {
-      const v = await readRecord(snap, issuerId, h);
+    for (const { issuer: id, hash: h } of found.values()) {
+      const v = await readRecord(snap, id, h);
       const status = v === undefined ? "none" : (STATUS_NAMES[v.effective] ?? "none");
       // A void record stays in the history (7.3), with when its key stopped being the lab's.
       const voidFrom =
         v !== undefined && status === "void"
-          ? (await read("getSigner", () => snap.getSigner(issuerId, v.record.signer))).invalidFrom
+          ? (await read("getSigner", () => snap.getSigner(id, v.record.signer))).invalidFrom
           : undefined;
       history.push({
         recordHash: h,
@@ -802,6 +819,7 @@ export async function verifyExtended(
         recordedAt: v?.record.recordedAt ?? 0,
         status,
         ...(voidFrom === undefined ? {} : { voidFrom }),
+        ...(across ? { issuerId: id } : {}),
       });
     }
     history.sort((a, b) => a.recordedAt - b.recordedAt);

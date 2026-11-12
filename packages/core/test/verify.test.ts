@@ -1,12 +1,15 @@
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import { describe, expect, test } from "vitest";
 import {
+  batchAuthorityPolicy,
   type Check,
   type CoaRecord,
+  generateVrfKey,
   KIND,
   MerkleTree,
   type RegistrySnapshot,
   recordHash,
+  sameIssuer,
   sha256Hex,
   signBatchRef,
   utf8Encode,
@@ -14,7 +17,7 @@ import {
   verify,
 } from "../src/index.ts";
 import { evidenceLeaf, issuer, revocationNotice } from "./fixtures.ts";
-import { BASE_URL, ISSUED, RECEIVED, S1, S2, SK, World } from "./world.ts";
+import { ADMIN, BASE_URL, ISSUED, RECEIVED, S1, S2, SK, World } from "./world.ts";
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 const check = (r: VerificationResult, id: string): Check | undefined =>
@@ -590,6 +593,113 @@ describe("batch.proof and batch.history", () => {
       voidFrom: ISSUED + 150,
     });
     expect(r.history?.filter((h) => h.voidFrom !== undefined)).toHaveLength(1);
+  });
+});
+
+describe("state mode: one batch authority for every lab (14.1)", () => {
+  const STATE = { ...issuer, issuerId: 3 };
+  const LAB_B = 2;
+  const stateKey = generateVrfKey();
+
+  /** Lab A (the world's issuer) and lab B each record a sample and a COA under the state's reference. */
+  function twoLabs() {
+    const w = new World();
+    const { sigma, batchRef } = signBatchRef(stateKey.secretKey, w.tracking);
+    for (const e of w.events) {
+      if (e.body.name === "Recorded" && e.body.batchRef === w.batchRef) {
+        (e.body as { batchRef: string }).batchRef = batchRef;
+      }
+    }
+    const stateMd = {
+      ...w.metadata,
+      name: "Demo State Regulator",
+      vrfKeys: [
+        {
+          id: "state-k1",
+          alg: "bls12381-basic-v1" as const,
+          publicKey: stateKey.publicKey,
+          status: "active" as const,
+          validFrom: "2026-11-01T00:00:00Z",
+        },
+      ],
+    };
+    w.push(
+      {
+        name: "IssuerRegistered",
+        admin: ADMIN,
+        metadataHash: recordHash(stateMd),
+        metadataURI: "",
+      },
+      ISSUED - 20 * 86400,
+      STATE.issuerId,
+    );
+    w.push(
+      { name: "IssuerRegistered", admin: ADMIN, metadataHash: "cd".repeat(32), metadataURI: "" },
+      ISSUED - 8 * 86400,
+      LAB_B,
+    );
+    w.push(
+      { name: "SignerSet", signer: S2, validFrom: ISSUED - 8 * 86400, validUntil: 0 },
+      ISSUED - 8 * 86400,
+      LAB_B,
+    );
+    const recordAtB = (h: string, kind: number, at: number) =>
+      w.push(
+        {
+          name: "Recorded",
+          recordHash: h,
+          batchRef,
+          kind,
+          purpose: 3,
+          fileHash: kind === KIND.Coa ? "ef".repeat(32) : "0".repeat(64),
+          supersedes: "0".repeat(64),
+          signer: S2,
+        },
+        at,
+        LAB_B,
+      );
+    recordAtB("b1".repeat(32), KIND.Intake, ISSUED + 3600);
+    recordAtB("b2".repeat(32), KIND.Coa, ISSUED + 7200);
+    const bundle = w.bundle({
+      batch: { proofs: [{ authority: STATE, keyId: "state-k1", sigma }] },
+    });
+    const deps = {
+      ...w.deps(),
+      authorityMetadata: async (a: typeof STATE) => (sameIssuer(a, STATE) ? stateMd : undefined),
+    };
+    return { w, bundle, deps };
+  }
+
+  test("a state verifier checks the state's proof and shows the batch at both labs", async () => {
+    const { w, bundle, deps } = twoLabs();
+    const trust = w.trust({ policy: batchAuthorityPolicy([STATE]), batchAcrossIssuers: true });
+    const r = await verify(w.linkInput(bundle), trust, deps);
+    expect(r.verdict).toBe("VALID");
+    expect(outcome(r, "batch.proof")).toBe("pass");
+    expect(r.history?.map((h) => [h.issuerId, h.kind])).toEqual([
+      [1, KIND.Intake],
+      [1, KIND.Coa],
+      [LAB_B, KIND.Intake],
+      [LAB_B, KIND.Coa],
+    ]);
+  });
+
+  test("without reading across issuers, only the lab's own records", async () => {
+    const { w, bundle, deps } = twoLabs();
+    const r = await verify(
+      w.linkInput(bundle),
+      w.trust({ policy: batchAuthorityPolicy([STATE]) }),
+      deps,
+    );
+    expect(r.history?.map((h) => h.issuerId)).toEqual([undefined, undefined]);
+  });
+
+  test("a verifier that does not accept the state's authority cannot check the reference", async () => {
+    const { w, bundle, deps } = twoLabs();
+    const r = await verify(w.linkInput(bundle), w.trust(), deps);
+    expect(r.verdict).toBe("VALID");
+    expect(outcome(r, "batch.proof")).toBe("fail");
+    expect(r.history).toBeUndefined();
   });
 });
 

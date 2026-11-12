@@ -229,6 +229,20 @@ export class MultiEndpointReader implements ChainAccess {
         return out;
       },
 
+      async batchIssuers(batchRef): Promise<number[]> {
+        const count = (await read("batchIssuerCount", [`0x${batchRef}`])) as bigint;
+        const out: number[] = [];
+        for (let offset = 0n; offset < count; offset += BigInt(pageSize)) {
+          const page = (await read("batchIssuers", [
+            `0x${batchRef}`,
+            offset,
+            BigInt(pageSize),
+          ])) as readonly bigint[];
+          out.push(...page.map(Number));
+        }
+        return out;
+      },
+
       async finalizedTimestamp(): Promise<number> {
         // Endpoints may be a block apart on what is finalized; take the most conservative.
         let min = Number.POSITIVE_INFINITY;

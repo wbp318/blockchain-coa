@@ -288,7 +288,7 @@ Notes:
 - [x] **P8.7** Monitoring and alerts: queue depth, confirmation latency, failures, signer balance on both chains, endpoint disagreement, and no seal for 48 hours (rule R3).
 - [x] **P8.8** Backup and restore rehearsal. The tool that rebuilds chain state into the database.
 - [ ] **P8.9** Soak test at 10,000 records a day for three days. Report cost and latency, and replace the estimates in spec 8.3 and 8.6 with measured figures.
-- [ ] **P8.10** Policy demo. A seeded environment with two fictional labs sharing one batch-reference authority, so the verifier shows a batch tested at both: lab shopping made visible. This is state mode (spec 14.1) in miniature, and needs only the wider trust policy from P1.5 and a verifier view that reads `batchIssuers`. Plus a one-page explainer in plain language. **[OWNER]** reviews wording before it is shown to anyone.
+- [x] **P8.10** Policy demo. A seeded environment with two fictional labs sharing one batch-reference authority, so the verifier shows a batch tested at both: lab shopping made visible. This is state mode (spec 14.1) in miniature, and needs only the wider trust policy from P1.5 and a verifier view that reads `batchIssuers`. Plus a one-page explainer in plain language. **[OWNER]** reviews wording before it is shown to anyone.
 
 **Done when:** the owner can issue and verify a COA from a phone on the staging link, see it sealed into Ethereum Sepolia the next day, and walk through the two-lab demo. **Owner checkpoint 3.**
 
@@ -319,6 +319,13 @@ Notes:
   - The tool that rebuilds chain state into the database: `chain:reconcile --org <slug> [--fix]` (worker CLI; `reconcile()` in `src/reconcile.ts`). It reads every Recorded event of the issuer and every recorded seal, compares them with `chain_records`, the outbox, and `seals`, and reports six kinds of difference; with `--fix` it rebuilds what landed after the backup, re-queues what the chain does not have, makes anchors and statuses follow the chain, and reports what it cannot rebuild (records made after the backup, whose data only storage or the lab has). Spec 9.8 now says what it repairs.
   - The rehearsal, automated (`apps/worker/test/restore.test.ts`, a real local chain with the API and the worker): the database backed up mid-stream (`Database.dump()`, and `openDatabase({ loadDataDir })`, for PGlite), more work after it, then restored; the check finds the pair that landed after the backup, the withdrawal, and the pair made after it; the fix repairs the first two; the worker on the restored database sends nothing twice; a record the database wrongly holds as recorded is re-queued and recorded for real.
   - The rehearsal on Azure: point-in-time restore to a new server, the check from the worker's container, then delete it; in `tools/infra/README.md`, with what a real recovery adds.
+- P8.10 (done 2026-11-12; the owner's review of the explainer's wording is still open):
+  - Core: `batchAuthorityPolicy(authorities)` accepts batch proofs only from the named authorities, and `TrustConfig.batchAcrossIssuers` makes `batch.history` read the batch's records under every issuer in `batchIssuers`, each history entry tagged with its `issuerId`. The chain reader pages `batchIssuers` from the registry.
+  - API: a shared batch authority (`BatchAuthority`; `localBatchAuthority` for demonstrations and tests). A lab whose setting `sharedBatchAuthority` is on takes its references only from it, never signing alone: with no authority configured, recording a sample is refused (503). The proof is asked for once per batch and kept (`authority_batches`, migration 0012), so a later change of the state's key never moves a batch, and bundles carry it. A real state service and the operator's command to turn the setting on come with a real state.
+  - Verifier: a `state` block in `verifier.json` (the authority, its name, where its metadata is served, the labs' names). The authority's document is used only when it hashes to its on-chain `metadataHash`, and the CSP admits its host. The batch history then says how many labs, lists each lab's counts, names each entry's lab, and says that results are never shown. Every configured chain is now read, so seal proofs on the seal chain check in the browser.
+  - The demo: `pnpm present --policy`, and a third lab in the e2e stack (`E2E_PORT + 40`). A fictional regulator registered as an issuer, with one VRF key in a document served at `/state/issuer.json`; a second lab that tests lot 77 first (and fails it, typed "hemp 9 | lot 77"); the demo lab then tests the same lot; and a second local chain (31338) standing in for Ethereum that the demo lab seals into every minute. This is where the P8.6 note said the demo would get a seal chain.
+  - Browser tests (`specs/policy.spec.ts`): the shopped COA shows a batch at 2 labs with each lab's counts and no results, "Sealed into Ethereum", and a clean page; a batch at one lab says 1 lab; and a regulator document with a substituted key is refused, leaving the batch proof warning.
+  - `docs/policy-explainer.md`: one page in plain language, marked as a draft until the owner approves its wording. Spec 14.1 now says how a lab joins and how a state's verifier checks the key and reads history.
 
 ## Phase 9 — Evidence, agent, audit (L)
 
@@ -443,7 +450,7 @@ Work that is not code and can run alongside the build.
 | 5 Public verifier | Done 2026-11-11 |
 | 6 Lab console | Done 2026-11-11; owner checkpoint 2 deferred, still open |
 | 7 Batch history | Done 2026-11-12 |
-| 8 Test networks, Ethereum seal, policy demo | Next; needs the owner's cloud account, domain, RPC providers, and licence decision (O2) |
+| 8 Test networks, Ethereum seal, policy demo | In progress: P8.1, P8.6, P8.7, P8.8, and P8.10 done; P8.2 prepared up to the owner; P8.3, P8.4, P8.5, and P8.9 need the owner's Azure subscription, domain, RPC providers, and licence decision (O2) |
 | 9 Evidence, agent, audit | Not started |
 | 10 Hardening | Not started |
 | 11 Launch | Not started |

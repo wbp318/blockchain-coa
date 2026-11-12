@@ -10,6 +10,7 @@ export {
 export { hashPassword, verifyPassword } from "./auth/password.ts";
 export { type Principal, ROLE_PERMS, SESSION_COOKIE } from "./auth/principal.ts";
 export { base32Decode, base32Encode, hotp, totpAt, verifyTotp } from "./auth/totp.ts";
+export { type BatchAuthority, localBatchAuthority } from "./batch-authority.ts";
 export { batchProofs, resolveBatchRef } from "./batches.ts";
 export { Problem, type RouteInfo } from "./http.ts";
 export { createUser } from "./users.ts";

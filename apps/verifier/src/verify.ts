@@ -3,6 +3,7 @@
 // is reported as soon as the core checks finish, then the extended checks fill in beside it.
 import { MultiEndpointReader } from "@vcoa/chain";
 import {
+  batchAuthorityPolicy,
   type ChainAccess,
   type CoaBundle,
   type CoreResult,
@@ -11,6 +12,8 @@ import {
   type IssuerRef,
   parseJsonBytes,
   type RegistrySnapshot,
+  recordHash,
+  sameIssuer,
   sha256Hex,
   type TrustConfig,
   type VerificationResult,
@@ -130,7 +133,19 @@ async function complete(
   return { ...result, extended: ext.extended, ...(ext.history ? { history: ext.history } : {}) };
 }
 
+/** State mode (14.1): only the jurisdiction's authority makes batch references, for every lab. */
+function withState(env: Env, trust: TrustConfig): TrustConfig {
+  const s = env.config.state;
+  return s
+    ? { ...trust, policy: batchAuthorityPolicy([s.authority]), batchAcrossIssuers: true }
+    : trust;
+}
+
 async function trustFor(env: Env): Promise<TrustConfig> {
+  return withState(env, await baseTrust(env));
+}
+
+async function baseTrust(env: Env): Promise<TrustConfig> {
   const dev = env.config.allowDevelopmentHosts === true;
   if (env.config.pin)
     return { issuer: env.config.pin, resolvedFromDomain: false, allowDevelopmentHosts: dev };
@@ -178,15 +193,51 @@ function sharedSnapshots(chain: ChainAccess): ChainAccess {
 function depsFor(env: Env, chainId: number): VerifyDeps {
   const rpc = env.config.rpc[String(chainId)] ?? [];
   if (rpc.length === 0) throw new Stop(`this verifier has no RPC endpoints for chain ${chainId}`);
+  // Every configured chain: the records chain, and the seal chain for seal proofs (8.5).
+  const endpoints = Object.fromEntries(
+    Object.entries(env.config.rpc)
+      .filter(([, urls]) => urls.length > 0)
+      .map(([id, urls]) => [Number(id), urls]),
+  );
+  const chain = sharedSnapshots(env.chain(endpoints, env.config.allowSingleRpc === true));
   return {
-    chain: sharedSnapshots(env.chain({ [chainId]: rpc }, env.config.allowSingleRpc === true)),
+    chain,
     now: env.now,
+    authorityMetadata: (authority) => authorityMetadata(env, chain, authority),
     fetchDocument: async (url) => {
       const r = await env.fetchBytes(url);
       if (r.status !== 200) throw new Error(`HTTP ${r.status}`);
       return r.bytes;
     },
   };
+}
+
+/**
+ * The state authority's issuer metadata (14.1), used only if it hashes to the authority's
+ * on-chain metadataHash: the chain, not the host that serves it, vouches for its VRF key.
+ */
+async function authorityMetadata(
+  env: Env,
+  chain: ChainAccess,
+  authority: IssuerRef,
+): Promise<IssuerMetadata | undefined> {
+  const s = env.config.state;
+  if (s === undefined || !sameIssuer(authority, s.authority)) return undefined;
+  try {
+    const info = await (await chain.snapshot(authority.chainId, authority.registry)).getIssuer(
+      authority.issuerId,
+    );
+    if (info === undefined) return undefined;
+    const url = s.metadataUrl ?? info.metadataURI;
+    if (!url) return undefined;
+    const r = await env.fetchBytes(url.startsWith("/") ? `${env.base}${url}` : url);
+    if (r.status !== 200) return undefined;
+    const v = validateDocument(IssuerMetadataSchema, parseJsonBytes(r.bytes));
+    if (!v.ok) return undefined;
+    return recordHash(v.value) === info.metadataHash ? (v.value as IssuerMetadata) : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function asBundle(bytes: Uint8Array): CoaBundle | undefined {

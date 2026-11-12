@@ -15,6 +15,7 @@ import {
 import { eq } from "drizzle-orm";
 import {
   type AppConfig,
+  type BatchAuthority,
   base32Decode,
   CSRF_HEADER,
   createApp,
@@ -121,6 +122,8 @@ export interface EnvOptions {
   config?: Partial<AppConfig>;
   /** Create an active VRF key (default true). */
   vrfKey?: boolean;
+  /** A shared batch authority (state mode, spec 14.1). */
+  batchAuthority?: BatchAuthority;
 }
 
 export async function makeEnv(opts: EnvOptions = {}): Promise<Env> {
@@ -148,6 +151,7 @@ export async function makeEnv(opts: EnvOptions = {}): Promise<Env> {
     db,
     storage: new FileStorage(storageRoot),
     secrets,
+    ...(opts.batchAuthority ? { batchAuthority: opts.batchAuthority } : {}),
     config: { secureCookies: false, ...opts.config },
     now: clock.now,
   });

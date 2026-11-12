@@ -743,7 +743,7 @@ export function coaRoutes(ctx: Ctx): void {
           const batchRef =
             tracking === undefined
               ? null
-              : await resolveBatchRef(tx, ctx.secrets, p.orgId, tracking, at);
+              : await resolveBatchRef(tx, ctx.secrets, p.orgId, tracking, at, ctx.batchAuthority);
           if (row.intakeId !== null) {
             const [intake] = await tx
               .select({ batchRef: intakes.batchRef })

@@ -26,6 +26,11 @@ export interface RegistrySnapshot {
   getIssuer(issuerId: number): Promise<IssuerInfo | undefined>;
   recordHashByFile(issuerId: number, fileHash: Hash): Promise<Hash | undefined>;
   batchRecords(issuerId: number, batchRef: Hash): Promise<Hash[]>;
+  /**
+   * Every issuer that has recorded under a batch reference (7.2 batchIssuers): in state mode,
+   * every lab that has tested the batch (14.1). Optional: verify() reads it only when asked to.
+   */
+  batchIssuers?(batchRef: Hash): Promise<number[]>;
   /** Timestamp of the latest finalized block. */
   finalizedTimestamp(): Promise<number>;
   /**
@@ -83,6 +88,11 @@ export class ReplayChain implements ChainAccess {
       getIssuer: async (id) => get(id)?.issuer,
       recordHashByFile: async (id, f) => get(id)?.recordHashByFile(f),
       batchRecords: async (id, b) => get(id)?.batchRecords(b) ?? [],
+      batchIssuers: async (b) =>
+        [...states.entries()]
+          .filter(([, s]) => s.batchRecords(b).length > 0)
+          .map(([id]) => id)
+          .sort((x, y) => x - y),
       finalizedTimestamp: async () => finalized,
       logs: async (id, from, to) =>
         (raw?.get(id) ?? []).filter((l) => l.blockNumber >= from && l.blockNumber <= to),

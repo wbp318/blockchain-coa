@@ -125,6 +125,25 @@ export const batches = pgTable(
   (t) => [primaryKey({ columns: [t.orgId, t.scheme, t.jurisdiction, t.normalizedId, t.keyId] })],
 );
 
+/** A shared batch authority's proof per tracking key (spec 14.1; migration 0012). */
+export const authorityBatches = pgTable(
+  "authority_batches",
+  {
+    orgId: uuid("org_id").notNull(),
+    scheme: text("scheme").notNull(),
+    jurisdiction: text("jurisdiction").notNull(),
+    normalizedId: text("normalized_id").notNull(),
+    authority: jsonb("authority")
+      .$type<{ chainId: number; registry: string; issuerId: number }>()
+      .notNull(),
+    keyId: text("key_id").notNull(),
+    sigma: text("sigma").notNull(),
+    batchRef: text("batch_ref").notNull(),
+    firstSeen: ts("first_seen").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.scheme, t.jurisdiction, t.normalizedId] })],
+);
+
 export const intakes = pgTable(
   "intakes",
   {
@@ -369,6 +388,7 @@ export const schema = {
   apiKeys,
   signers,
   vrfKeys,
+  authorityBatches,
   batches,
   intakes,
   coas,

@@ -17,6 +17,17 @@ export const defaultTrustPolicy: TrustPolicy = {
   acceptsBatchAuthority: (authority, record) => sameIssuer(authority, record),
 };
 
+/**
+ * State mode (14.1): the jurisdiction's authorities, and nothing else, make batch references for
+ * every lab, so the same batch has the same reference at every lab. A lab's own VRF keys are not
+ * consulted: its records' references come from the authority.
+ */
+export function batchAuthorityPolicy(authorities: readonly IssuerRef[]): TrustPolicy {
+  return {
+    acceptsBatchAuthority: (authority) => authorities.some((a) => sameIssuer(a, authority)),
+  };
+}
+
 /** The proofs whose authority the policy accepts; any other is ignored, not failed. */
 export function acceptedBatchProofs(
   proofs: readonly BatchProof[],

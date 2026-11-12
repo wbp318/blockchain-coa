@@ -13,6 +13,10 @@ export function securityHeaders(
   const connect = new Set<string>(["'self'"]);
   if (config.apiBase) connect.add(origin(config.apiBase));
   for (const urls of Object.values(config.rpc)) for (const u of urls) connect.add(origin(u));
+  // State mode (14.1): the host serving the authority's issuer metadata, when it is another one.
+  const stateMetadata = config.state?.metadataUrl;
+  if (stateMetadata !== undefined && /^https?:\/\//.test(stateMetadata))
+    connect.add(origin(stateMetadata));
   const everyHttps = [...connect].every((c) => c === "'self'" || c.startsWith("https:"));
   const csp = [
     "default-src 'none'",

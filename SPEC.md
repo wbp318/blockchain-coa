@@ -176,33 +176,40 @@ The verifier must state these limits in plain words wherever it shows a result.
 
 ## 5. System overview
 
-```
-                         LAB (private)                                   PUBLIC
- ┌────────────────────────────────────────────────────┐
- │  Lab Console (web)        Lab Agent (optional)      │
- │  intake · publish ·       watch folder ·            │
- │  approve · supersede      instrument-data hashing   │
- └───────────┬───────────────────────┬────────────────┘
-             │ HTTPS                 │ HTTPS (hashes only)
- ┌───────────▼───────────────────────▼────────────────┐      ┌──────────────────────┐
- │  API service                                        │      │  Public Verifier      │
- │  auth · records · files · public read endpoints     │◄─────┤  static web app       │
- └───────┬───────────────┬────────────────────────────┘ JSON │  QR landing · file    │
-         │               │                               +PDF │  drop · batch history │
- ┌───────▼──────┐  ┌─────▼───────┐   ┌────────────────┐      └──────────┬───────────┘
- │  Postgres    │  │ Object store│   │ Anchor worker  │                 │ reads (2+ RPCs)
- │  records,    │  │ PDFs, JSON, │   │ outbox → txs   │                 │
- │  outbox,     │  │ bundles     │   │ confirmations  │      ┌──────────▼───────────┐
- │  audit log   │  └─────────────┘   └───────┬────────┘      │  CoaRegistry contract │
- └──────────────┘                            │ signs with    │  on a public chain    │
-                                     ┌───────▼────────┐  tx  │  (hashes only)        │
-                                     │ Signing key    ├─────►│                       │
-                                     │ (cloud KMS)    │      └──────────▲───────────┘
-                                     └────────────────┘                 │ reads
-                                                              ┌─────────┴───────────┐
-                                                              │  CLI verifier        │
-                                                              │  (auditors, scripts) │
-                                                              └─────────────────────┘
+```mermaid
+flowchart TB
+  subgraph LAB["Lab, private"]
+    console["Lab console, web<br/>intake · publish · approve · supersede"]
+    agent["Lab agent, optional<br/>watch folder · instrument-data hashing"]
+  end
+  subgraph SERVICE["Service"]
+    api["API service<br/>auth · records · files · public read endpoints"]
+    pg[("Postgres<br/>records · outbox · audit log")]
+    obj[("Object store<br/>PDFs · JSON · bundles")]
+    worker["Anchor worker<br/>outbox to transactions · confirmations · daily seal"]
+    key["Signing key<br/>cloud key service"]
+  end
+  subgraph CHAINS["Public chains: hashes only"]
+    reg["CoaRegistry on the records chain"]
+    seal["CoaRegistry on Ethereum<br/>seals, 8.5"]
+  end
+  subgraph PUBLIC["Public"]
+    verifier["Public verifier<br/>static web app · QR landing<br/>file drop · batch history"]
+    cli["CLI verifier<br/>auditors, scripts"]
+  end
+  console -->|HTTPS| api
+  agent -->|"HTTPS, hashes only<br/>for instrument data"| api
+  api --> pg
+  api --> obj
+  worker -->|"reads the outbox"| pg
+  worker -->|"signs with"| key
+  key -->|"record transactions"| reg
+  key -->|"seal transactions"| seal
+  verifier -->|"JSON and PDF"| api
+  verifier -->|"reads from 2+ RPCs"| reg
+  verifier -->|"reads seals"| seal
+  cli -->|reads| reg
+  cli -->|reads| seal
 ```
 
 **Components**
@@ -1415,6 +1422,8 @@ Texas is likely to need a testing framework for an adult-use program, and other 
 **1. A list of licensed labs that the state vouches for.** The regulator registers as an issuer and records a `Statement` whose content is the list of licensed labs' issuer ids. It records a new one when the list changes. A verifier configured for that state shows "licensed by" straight from the chain, and warns when an issuer is not on the list.
 
 **2. Batch history across every lab.** The state, or a contractor on its behalf, holds one VRF key for the jurisdiction and runs a small service that returns the proof for a tracking id to any licensed lab. Every lab then derives the same batch reference for the same batch, and the registry's `batchIssuers` list shows every lab that has recorded under it. Anyone holding a COA sees how many labs and samples the batch has had. The regulator sees it for every batch. This makes lab shopping visible as it happens, and it needs no central database of results, because the results never leave the labs.
+
+A lab joins by a setting the operator turns on, after which its batch references come only from the state's service; the first proof for a batch is kept, so a later change of the state's key never moves a batch. A verifier configured for the state accepts batch proofs only under the state's key. It reads that key from the state's issuer metadata, and uses the document only when it hashes to the state's on-chain `metadataHash`, so the host serving it cannot substitute a key. It then reads the batch's records under every issuer in `batchIssuers` and shows each lab's counts and dates, never another lab's results. Plan P8.10 demonstrates this with two fictional labs (`pnpm present --policy`); `docs/policy-explainer.md` explains it in plain language.
 
 **3. A regulator's view.** A read-only console over the chain: records per lab over time, time from intake to report, retest rates, supersession and revocation rates, batches sampled at more than one lab, and requests for audit packages.
 

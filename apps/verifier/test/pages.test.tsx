@@ -183,6 +183,89 @@ describe("the result page", () => {
     expect(none).not.toContain("This lab recorded");
   });
 
+  test("state mode: a batch tested at two labs, each lab's counts, never its results (14.1)", async () => {
+    const { progress, env } = await finalProgress("VALID");
+    const full = progress.full as NonNullable<Progress["full"]>;
+    const own = progress.bundle?.record.issuer.issuerId as number;
+    const at = (d: string) => Date.parse(d) / 1000;
+    const history: HistoryEntry[] = [
+      {
+        recordHash: "01".repeat(32),
+        kind: 1,
+        purpose: 1,
+        recordedAt: at("2026-11-01T10:00:00Z"),
+        status: "active",
+        issuerId: 7,
+      },
+      {
+        recordHash: "02".repeat(32),
+        kind: 2,
+        purpose: 1,
+        recordedAt: at("2026-11-02T10:00:00Z"),
+        status: "active",
+        issuerId: 7,
+      },
+      {
+        recordHash: "03".repeat(32),
+        kind: 1,
+        purpose: 1,
+        recordedAt: at("2026-11-08T10:00:00Z"),
+        status: "active",
+        issuerId: own,
+      },
+      {
+        recordHash: full.recordHash as string,
+        kind: 2,
+        purpose: 1,
+        recordedAt: at("2026-11-09T15:01:00Z"),
+        status: "active",
+        issuerId: own,
+      },
+    ];
+    const stateEnv = {
+      ...env,
+      config: {
+        ...env.config,
+        state: {
+          authority: { chainId: 8453, registry: `0x${"11".repeat(20)}`, issuerId: 3 },
+          name: "the Demo State Regulator",
+          labs: { [String(own)]: "Example Lab", "7": "Other Lab" },
+        },
+      },
+    };
+    const shown = { ...progress, full: { ...full, history } };
+    const read = (html: string) =>
+      text(html)
+        .replace(/<!-- -->/g, "")
+        .replace(/<[^>]+>/g, "");
+    const en = read(
+      renderToStaticMarkup(
+        <LangContext.Provider value={{ lang: "en", t: STRINGS.en, setLang: () => {} }}>
+          <Result progress={shown} env={stateEnv} target="x" />
+        </LangContext.Provider>,
+      ),
+    );
+    expect(en).toContain("Labs recorded 2 samples and 2 COAs for this batch, at 2 labs.");
+    expect(en).toContain("Other Lab: 1 sample, 1 COA");
+    expect(en).toContain(`Example Lab (${STRINGS.en.history.thisLab}): 1 sample, 1 COA`);
+    expect(en).toContain("2026-11-01 · Other Lab · Sample received");
+    expect(en).toContain("Example Lab · COA issued · compliance · this COA");
+    expect(en).toContain(STRINGS.en.history.stateNote("the Demo State Regulator"));
+    const es = read(
+      renderToStaticMarkup(
+        <LangContext.Provider value={{ lang: "es", t: STRINGS.es, setLang: () => {} }}>
+          <Result progress={shown} env={stateEnv} target="x" />
+        </LangContext.Provider>,
+      ),
+    );
+    expect(es).toContain("en 2 laboratorios");
+
+    // A verifier not in state mode shows one lab's history as before.
+    const plain = read(render(shown, env));
+    expect(plain).toContain("This lab recorded 2 samples and 2 COAs");
+    expect(plain).not.toContain("Other Lab");
+  });
+
   test("sealed into Ethereum: the line appears only when a seal proof checked out", async () => {
     const { progress, env } = await finalProgress("VALID");
     const full = progress.full as NonNullable<Progress["full"]>;

@@ -94,6 +94,8 @@ const answers: Answers = {
   recordHashByFile: `0x${h("0")}`,
   batchRecordCount: 3n,
   batchRecords: [`0x${h("1")}`, `0x${h("2")}`],
+  batchIssuerCount: 3n,
+  batchIssuers: [2n, 7n],
 };
 
 const reader = (
@@ -198,6 +200,13 @@ describe("MultiEndpointReader", () => {
     const snap = await reader([a.client, b.client], { pageSize: 2 }).snapshot(8453, REGISTRY);
     // A count of 3 at page size 2 is two pages; the fake returns the same two each time.
     expect(await snap.batchRecords(1, h("b"))).toEqual([h("1"), h("2"), h("1"), h("2")]);
+  });
+
+  test("every issuer under a batch reference, paged, as numbers (state mode, 14.1)", async () => {
+    const a = endpoint({ block: 100n, answers });
+    const b = endpoint({ block: 100n, answers });
+    const snap = await reader([a.client, b.client], { pageSize: 2 }).snapshot(8453, REGISTRY);
+    expect(await snap.batchIssuers?.(h("b"))).toEqual([2, 7, 2, 7]);
   });
 
   test("finalized time is the most conservative of the endpoints", async () => {

@@ -16,11 +16,27 @@ import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import { serve } from "@hono/node-server";
 import { LocalKeySigner, signerAccount } from "@vcoa/chain";
-import { alerts, coas, organizations } from "@vcoa/db";
+import {
+  generateVrfKey,
+  IssuerMetadataSchema,
+  type IssuerRef,
+  recordHash,
+  validateDocument,
+} from "@vcoa/core";
+import {
+  alerts,
+  coas,
+  createOrganization,
+  type Database,
+  organizations,
+  seals,
+  setSealer,
+} from "@vcoa/db";
 import { AnchorWorker } from "@vcoa/worker";
-import { eq, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { createWalletClient, type Hex, http } from "viem";
 import type { Role } from "../../apps/api/src/auth/roles.ts";
+import { localBatchAuthority } from "../../apps/api/src/batch-authority.ts";
 import { qrContent, qrSvg } from "../../apps/api/src/qr.ts";
 import { createUser } from "../../apps/api/src/users.ts";
 import {
@@ -32,6 +48,7 @@ import {
   signedIn,
 } from "../../apps/api/test/helpers.ts";
 import { consoleHeaders } from "../../apps/console/tooling/headers.ts";
+import type { VerifierConfig } from "../../apps/verifier/src/config-types.ts";
 import { securityHeaders } from "../../apps/verifier/tooling/headers.ts";
 import { startChain } from "../../apps/worker/test/chain.ts";
 import { coaPdf } from "./pdf.ts";
@@ -51,6 +68,13 @@ export interface LabOptions {
    * signer not yet authorized, no staff, no COAs. Test mode only.
    */
   empty?: boolean;
+  /**
+   * State mode in miniature (plan P8.10, spec 14.1): a fictional regulator whose one VRF key makes
+   * every lab's batch references, a second lab that tested one of the demo lab's lots first, and
+   * a second chain, standing in for Ethereum, that the demo lab seals into (8.5). The verifier is
+   * set up for that state: it shows a batch's history at every lab.
+   */
+  policy?: boolean;
   /** Build the verifier and the console first (default true); false when another lab just did. */
   build?: boolean;
   log?: (message: string) => void;
@@ -109,17 +133,89 @@ const PRODUCTS = [
   "Hemp Pre-Roll 1g",
 ];
 
-function coaLines(product: string, lot: string, report: string, d9: string): string[] {
+const LAB_NAME = "Demo Testing Laboratory (fictional)";
+/** Policy mode (P8.10): the second lab, the regulator, and the chain standing in for Ethereum. */
+const LAB_B_NAME = "Example Lab B (fictional)";
+const STATE_NAME = "the Texas Demo Regulator (fictional)";
+const SEAL_CHAIN_ID = 31338;
+/** A seal a minute, so a presenter can show one; the real interval is a day (9.3). */
+const SEAL_SECONDS = 60;
+
+function coaLines(
+  product: string,
+  lot: string,
+  report: string,
+  d9: string,
+  lab = LAB_NAME,
+  overall = "PASS",
+): string[] {
   return [
-    "Demo Testing Laboratory (fictional) - Certificate of Analysis",
+    `${lab} - Certificate of Analysis`,
     `Report ${report}    Issued ${nowIso().slice(0, 10)}`,
     `Product: ${product}`,
     `Lot: ${lot}`,
     `Delta-9 THC: ${d9} %    Total THC: ${d9} %`,
     "Pesticides: PASS    Heavy metals: PASS    Microbials: PASS",
-    "Overall result: PASS",
+    `Overall result: ${overall}`,
     "Verify this COA: scan its QR code or drop this file into the verifier.",
   ];
+}
+
+/** Who records a sample and publishes its COA: the demo lab, or in policy mode lab B. */
+interface Sender {
+  orgId: string;
+  slug: string;
+  name: string;
+  mail: string;
+}
+
+/** The organization takes its batch references from the regulator (14.1), as the operator sets it. */
+const useStateAuthority = (db: Database, orgId: string) =>
+  db.asSystem((tx) =>
+    tx
+      .update(organizations)
+      .set({ settings: sql`${organizations.settings} || '{"sharedBatchAuthority": true}'::jsonb` })
+      .where(eq(organizations.id, orgId)),
+  );
+
+/**
+ * The regulator (14.1): an issuer whose metadata publishes the one VRF key that makes every
+ * licensed lab's batch references; verifiers trust that key only through the document's on-chain
+ * hash, so it is served from the demo's own host.
+ */
+async function startRegulator(chain: Awaited<ReturnType<typeof startChain>>, base: string) {
+  const key = generateVrfKey();
+  const { issuerId, admin } = await chain.issuer(LocalKeySigner.random(), false);
+  const ref: IssuerRef = { chainId: chain.chainId, registry: chain.registry, issuerId };
+  const day = new Date(Date.now() - 86_400_000).toISOString().slice(0, 19);
+  const checked = validateDocument(IssuerMetadataSchema, {
+    type: "issuer",
+    v: 1,
+    name: "Texas Demo Regulator (fictional)",
+    domain: new URL(base).hostname,
+    verifyBaseUrl: base,
+    licenses: [],
+    accreditations: [],
+    registries: [
+      { chainId: chain.chainId, address: chain.registry, issuerId, role: "records", fromBlock: 0 },
+    ],
+    vrfKeys: [
+      {
+        id: "state-k1",
+        alg: "bls12381-basic-v1",
+        publicKey: key.publicKey,
+        status: "active",
+        validFrom: `${day}Z`,
+      },
+    ],
+    disclosure: { batchHistory: "count-status" },
+    contact: { email: "labs@regulator.example" },
+    updatedAt: nowIso(),
+  });
+  if (!checked.ok) throw new Error(`the regulator's document: ${checked.issues.join("; ")}`);
+  const document = checked.value;
+  await admin.setIssuerMetadata(issuerId, recordHash(document), `${base}/state/issuer.json`);
+  return { ref, authority: localBatchAuthority(ref, "state-k1", key.secretKey), document };
 }
 
 export async function startLab(o: LabOptions): Promise<Lab> {
@@ -146,9 +242,20 @@ export async function startLab(o: LabOptions): Promise<Lab> {
       throw new Error(`${name} build failed:\n${built.stdout}${built.stderr}`);
   }
 
-  log("Starting a local blockchain and deploying the registry...");
-  const chain = await startChain();
-  chain.port.finalized = undefined; // the local chain treats its head as final
+  log(
+    o.policy
+      ? "Starting two local blockchains (records, and a stand-in for Ethereum) with the registry..."
+      : "Starting a local blockchain and deploying the registry...",
+  );
+  const [chain, sealing] = await Promise.all([
+    startChain(),
+    o.policy ? startChain({ chainId: SEAL_CHAIN_ID }) : undefined,
+  ]);
+  // The local chains treat their head as final.
+  chain.port.finalized = undefined;
+  if (sealing) sealing.port.finalized = undefined;
+
+  const state = o.policy ? await startRegulator(chain, base) : undefined;
 
   log("Setting up the lab: issuer, VRF key, users, issuer document...");
   const signer = LocalKeySigner.random();
@@ -164,8 +271,27 @@ export async function startLab(o: LabOptions): Promise<Lab> {
       verifyBaseUrl: base,
     },
     config: { publicRateLimit: { max: 1_000_000, windowSeconds: 60 } },
+    ...(state ? { batchAuthority: state.authority } : {}),
   });
   env.clock.t = Date.now();
+
+  // Policy mode: the demo lab takes batch references from the regulator, and seals into the
+  // second chain under its own issuer there, with the same signer (8.5, 10.2).
+  const sealer = sealing ? await sealing.issuer(signer) : undefined;
+  if (state) await useStateAuthority(env.db, env.orgId);
+  if (sealing && sealer) {
+    await setSealer(
+      env.db,
+      env.orgId,
+      {
+        chainId: SEAL_CHAIN_ID,
+        registry: sealing.registry,
+        issuerId: sealer.issuerId,
+        fromBlock: 0,
+      },
+      env.clock.now(),
+    );
+  }
 
   const wallet = createWalletClient({
     account: signerAccount(adminSigner),
@@ -177,7 +303,7 @@ export async function startLab(o: LabOptions): Promise<Lab> {
   if (!o.empty) {
     const admin = await signedIn(env, "admin@demolab.example", ["admin"]);
     const prepared = await admin.req("PUT", "/api/v1/settings/issuer-metadata", {
-      name: "Demo Testing Laboratory (fictional)",
+      name: LAB_NAME,
       licenses: [{ jurisdiction: "US-TX", authority: "Texas DSHS", number: "DSHS-0000" }],
       accreditations: [
         {
@@ -194,6 +320,18 @@ export async function startLab(o: LabOptions): Promise<Lab> {
           role: "records",
           fromBlock: 0,
         },
+        // Its seals: verifiers accept them by default (8.5).
+        ...(sealing && sealer
+          ? [
+              {
+                chainId: SEAL_CHAIN_ID,
+                address: sealing.registry,
+                issuerId: sealer.issuerId,
+                role: "seal",
+                fromBlock: 0,
+              },
+            ]
+          : []),
       ],
       contact: { email: "qa@demolab.example" },
     });
@@ -207,16 +345,67 @@ export async function startLab(o: LabOptions): Promise<Lab> {
     await admin.post("/api/v1/settings/issuer-metadata/activate");
   }
 
+  // Policy mode: a second licensed lab, with its own issuer and signer, also using the regulator.
+  const signerB = LocalKeySigner.random();
+  let labB: (Sender & { issuerId: number }) | undefined;
+  if (state) {
+    const { issuerId: idB } = await chain.issuer(signerB);
+    const slug = "example-lab-b";
+    const orgId = await createOrganization(
+      env.db,
+      {
+        slug,
+        name: LAB_B_NAME,
+        chainId: chain.chainId,
+        registry: chain.registry,
+        issuerId: idB,
+        domain: "verify.labb.example",
+        verifyBaseUrl: "https://verify.labb.example",
+      },
+      env.clock.now(),
+    );
+    await useStateAuthority(env.db, orgId);
+    labB = { orgId, slug, name: LAB_B_NAME, mail: "labb.example", issuerId: idB };
+  }
+  const demo: Sender = {
+    orgId: env.orgId,
+    slug: env.slug,
+    name: LAB_NAME,
+    mail: "demolab.example",
+  };
+
   const worker = new AnchorWorker({
     db: env.db,
-    chains: new Map([[chain.chainId, chain.port]]),
-    signerFor: async () => signer,
+    chains: new Map([
+      [chain.chainId, chain.port],
+      ...(sealing ? ([[SEAL_CHAIN_ID, sealing.port]] as const) : []),
+    ]),
+    signerFor: async (org) => (org.id === labB?.orgId ? signerB : signer),
+    config: { sealIntervalSeconds: SEAL_SECONDS },
     now: env.clock.now,
     log: () => {},
   });
   const settle = async () => {
     env.clock.advance(5);
     for (let i = 0; i < 4; i++) await worker.tick();
+  };
+  /** Policy mode: the next seal now, recorded on the second chain, as a day would bring. */
+  const sealNow = async () => {
+    if (!sealing) return;
+    const head = Number(await chain.pub.getBlockNumber());
+    env.clock.advance(SEAL_SECONDS);
+    for (let i = 0; i < 10; i++) {
+      await sealing.mine();
+      await settle();
+      const published = await env.db.withOrg(env.orgId, (tx) =>
+        tx
+          .select({ toBlock: seals.toBlock })
+          .from(seals)
+          .where(inArray(seals.state, ["recorded", "finalized"])),
+      );
+      if (published.some((s) => s.toBlock >= head)) return;
+    }
+    throw new Error("the demo lab's seal was not recorded");
   };
 
   let issued = 0;
@@ -228,11 +417,13 @@ export async function startLab(o: LabOptions): Promise<Lab> {
     product = PRODUCTS[0] as string,
     lot = "LOT-42",
     purpose = "compliance",
+    at: Sender = demo,
+    trackingId = `HEMP-9|${lot}`,
   ) {
-    const rx = await signedIn(env, `rx-${tag}@demolab.example`, ["receiver"]);
-    const pub = await signedIn(env, `pub-${tag}@demolab.example`, ["publisher"]);
-    const ap = await signedIn(env, `ap-${tag}@demolab.example`, ["approver"]);
-    const tracking = { scheme: "lot", jurisdiction: "US-TX", id: `HEMP-9|${lot}` };
+    const rx = await signedIn(env, `rx-${tag}@${at.mail}`, ["receiver"], at);
+    const pub = await signedIn(env, `pub-${tag}@${at.mail}`, ["publisher"], at);
+    const ap = await signedIn(env, `ap-${tag}@${at.mail}`, ["approver"], at);
+    const tracking = { scheme: "lot", jurisdiction: "US-TX", id: trackingId };
     const labSampleId = `S-${String(1000 + ++samples)}`;
     const intake = (
       await rx.post(
@@ -244,7 +435,7 @@ export async function startLab(o: LabOptions): Promise<Lab> {
     draft.report.issuedAt = nowIso();
     draft.report.number = `R-${tag.toUpperCase()}`;
     draft.report.purpose = purpose;
-    draft.lab.name = "Demo Testing Laboratory (fictional)";
+    draft.lab.name = at.name;
     draft.sample.name = product;
     draft.sample.labSampleId = labSampleId;
     draft.sample.tracking = tracking;
@@ -296,7 +487,7 @@ export async function startLab(o: LabOptions): Promise<Lab> {
     const corrected = coaDraft();
     corrected.report.issuedAt = nowIso();
     corrected.report.number = "R-OLD-REV1";
-    corrected.lab.name = "Demo Testing Laboratory (fictional)";
+    corrected.lab.name = LAB_NAME;
     corrected.sample.name = "Hemp Gummies 25mg";
     corrected.sample.tracking = { scheme: "lot", jurisdiction: "US-TX", id: "HEMP-9|LOT-43" };
     (corrected.sample as Record<string, unknown>)["batch"] = { number: "LOT-43" };
@@ -340,6 +531,32 @@ export async function startLab(o: LabOptions): Promise<Lab> {
       validFile: Buffer.from(genuine).toString("base64"),
       unknownFile: Buffer.from(new TextEncoder().encode(edited)).toString("base64"),
     });
+    if (labB) {
+      // Lab shopping, made visible (14.1): lab B tests the lot first and it fails; the client
+      // takes the same lot to the demo lab, where it passes. Lab B typed the lot differently;
+      // the regulator's key gives both labs one batch reference all the same.
+      log("Policy mode: a lot tested at a second lab, then at the demo lab...");
+      const product = "Hemp Flower, Lifter";
+      await publish(
+        "lab-b",
+        coaPdf(coaLines(product, "LOT-77", "B-0077", "0.41", LAB_B_NAME, "FAIL")),
+        product,
+        "LOT-77",
+        "compliance",
+        labB,
+        "hemp 9 | lot 77",
+      );
+      await settle();
+      const shopped = await publish(
+        "shopped",
+        coaPdf(coaLines(product, "LOT-77", "R-SHOPPED", "0.27")),
+        product,
+        "LOT-77",
+      );
+      await settle();
+      scenarios["STATE_MODE"] = shopped.coaId;
+      await sealNow();
+    }
     if (o.mode === "test") {
       // Approved but not yet recorded: no settle after this one.
       scenarios["PENDING"] = (await publish("pending", pdf("e2e-pending"))).coaId;
@@ -402,11 +619,25 @@ export async function startLab(o: LabOptions): Promise<Lab> {
 
   // ---------------------------------------------------------------- the verification host
 
-  const config = {
-    rpc: { [String(chain.chainId)]: [`${base}/rpc`] },
+  const config: VerifierConfig = {
+    rpc: {
+      [String(chain.chainId)]: [`${base}/rpc`],
+      ...(sealing ? { [String(SEAL_CHAIN_ID)]: [`${base}/rpc/${SEAL_CHAIN_ID}`] } : {}),
+    },
     allowSingleRpc: true,
     allowDevelopmentHosts: !https,
     pin: { chainId: chain.chainId, registry: chain.registry, issuerId },
+    // Policy mode: the verifier as the state would set it up (14.1).
+    ...(state && labB
+      ? {
+          state: {
+            authority: state.ref,
+            name: STATE_NAME,
+            metadataUrl: "/state/issuer.json",
+            labs: { [String(issuerId)]: LAB_NAME, [String(labB.issuerId)]: LAB_B_NAME },
+          },
+        }
+      : {}),
   };
   const hashes = (
     JSON.parse(readFileSync(join(dist, "csp-hashes.json"), "utf8")) as { scriptSrc: string[] }
@@ -419,6 +650,8 @@ export async function startLab(o: LabOptions): Promise<Lab> {
       "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
   };
   let apiOn = true;
+  /** Policy mode: the regulator's document as served, or one with another key put in its place. */
+  let stateDocument: unknown = state?.document;
 
   /** A file with the verifier's headers, gzipped when accepted, as any real static host serves. */
   const page = (req: Request, body: Uint8Array | string, type: string, h = headers) => {
@@ -429,8 +662,8 @@ export async function startLab(o: LabOptions): Promise<Lab> {
     });
   };
 
-  /** Read-only JSON-RPC to the local chain, one call or a batch. */
-  const rpc = async (req: Request) => {
+  /** Read-only JSON-RPC to a local chain, one call or a batch. */
+  const rpc = async (req: Request, target: string) => {
     if (req.method !== "POST") return new Response("POST only", { status: 405 });
     let body: unknown;
     try {
@@ -445,7 +678,7 @@ export async function startLab(o: LabOptions): Promise<Lab> {
     ) {
       return new Response("read calls only", { status: 403 });
     }
-    const r = await fetch(chain.rpc, {
+    const r = await fetch(target, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
@@ -547,7 +780,7 @@ export async function startLab(o: LabOptions): Promise<Lab> {
       const draft = coaDraft();
       draft.report.issuedAt = nowIso();
       draft.report.number = `R-B${n}A-REV1`;
-      draft.lab.name = "Demo Testing Laboratory (fictional)";
+      draft.lab.name = LAB_NAME;
       draft.sample.name = product;
       draft.sample.tracking = { scheme: "lot", jurisdiction: "US-TX", id: `HEMP-9|${lot}` };
       (draft.sample as Record<string, unknown>)["batch"] = { number: lot };
@@ -565,6 +798,17 @@ export async function startLab(o: LabOptions): Promise<Lab> {
         correction,
         link: `${base}/v/${retest.coaId}`,
       });
+    }
+    // Policy mode: the host serving the regulator's document swaps in a key of its own; the
+    // chain still holds the real document's hash.
+    if (path === "/__e2e/state-document" && state) {
+      const tampered = url.searchParams.get("tampered") === "1";
+      const keys = state.document.vrfKeys.map((k) => ({
+        ...k,
+        publicKey: generateVrfKey().publicKey,
+      }));
+      stateDocument = tampered ? { ...state.document, vrfKeys: keys } : state.document;
+      return Response.json({ tampered });
     }
     // The worker records what is queued, as a minute or so of real time would.
     if (path === "/__e2e/settle" && req.method === "POST") {
@@ -599,7 +843,7 @@ export async function startLab(o: LabOptions): Promise<Lab> {
         if (path === "/present" || path === "/present/") {
           return page(
             req,
-            presenterPage(base, scenarios, live, consoleBase, login),
+            presenterPage(base, scenarios, live, consoleBase, login, sealing !== undefined),
             TYPES[".html"] as string,
             presenterHeaders,
           );
@@ -633,7 +877,11 @@ export async function startLab(o: LabOptions): Promise<Lab> {
         }
         return new Response("not here", { status: 404 });
       }
-      if (path === "/rpc") return rpc(req);
+      if (path === "/rpc") return rpc(req, chain.rpc);
+      if (sealing && path === `/rpc/${SEAL_CHAIN_ID}`) return rpc(req, sealing.rpc);
+      // Policy mode: the regulator's issuer metadata, which verifiers check against the chain.
+      if (state && path === "/state/issuer.json")
+        return page(req, JSON.stringify(stateDocument), TYPES[".json"] as string);
       if (path.startsWith("/public/") || path.startsWith("/.well-known/")) {
         if (!apiOn) return new Response("switched off for the test", { status: 503 });
         return env.app.fetch(req);
@@ -701,6 +949,7 @@ export async function startLab(o: LabOptions): Promise<Lab> {
       server.close();
       consoleServer.close();
       chain.stop();
+      sealing?.stop();
     },
   };
 }
@@ -728,8 +977,27 @@ function presenterPage(
   live: { coaId: string; product: string; at: string }[],
   consoleBase: string,
   login: Login | undefined,
+  policy: boolean,
 ) {
   const phone = base.startsWith("https://");
+  const stateSection = s["STATE_MODE"]
+    ? `<section>
+  <h2>State mode: one batch, two labs</h2>
+  <p>In this part of the demo a fictional regulator holds the one key that turns a lot number into a batch
+  reference, for every licensed lab. A second fictional lab, ${esc(LAB_B_NAME)}, uses it too. Because both
+  labs get the same reference for the same lot, the verifier can count every lab's samples and COAs for a batch.
+  It shows counts and dates only, never another lab's results.</p>
+  ${card(base, "A lot taken to a second lab", `${LAB_B_NAME} tested this lot first. The client then took the same lot to the demo lab and got this COA. Lab B typed the lot number differently; the batch is still the same.`, "Authentic and current, and the batch history shows 2 labs", s["STATE_MODE"])}
+</section>`
+    : "";
+  const sealSection = policy
+    ? `<section>
+  <h2>Sealed into Ethereum</h2>
+  <p>A second blockchain on this computer stands in for Ethereum. About once a minute the lab seals everything
+  it has recorded into it; in real use this happens once a day. A minute or two after a COA is recorded, its
+  verifier page shows a line "Sealed into Ethereum" with the time. The examples above are sealed already.</p>
+</section>`
+    : "";
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -762,6 +1030,8 @@ function presenterPage(
   ${card(base, "A COA the lab withdrew", "Withdrawn after testing: the sample was contaminated.", "Withdrawn by the lab, with the reason", s["REVOKED"] as string)}
   ${card(base, "A COA changed on the lab's server after it was recorded", "Someone edited the product name in the lab's database. The blockchain still holds the original.", "Does not match the lab's record", s["INVALID"] as string)}
 </section>
+${stateSection}
+${sealSection}
 <section>
   <h2>Check a PDF file</h2>
   <p>Open <a href="${esc(base)}/" target="_blank" rel="noopener">the verifier</a> and drop a file onto it. The file is checked on the device and never uploaded.</p>

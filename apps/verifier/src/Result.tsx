@@ -59,7 +59,14 @@ export function Result({
       {details && bundle && <WhoWhen bundle={bundle} result={result} />}
       {details && bundle && <Match record={bundle.record} />}
       {details && bundle && <Results record={bundle.record} now={env.now()} />}
-      {details && <History result={progress.full} pending={progress.stage !== "done"} />}
+      {details && (
+        <History
+          result={progress.full}
+          pending={progress.stage !== "done"}
+          env={env}
+          ownIssuer={progress.bundle?.record.issuer.issuerId}
+        />
+      )}
       {details && bundle && <Document bundle={bundle} env={env} file={progress.file} />}
       <Limits />
       <Technical result={result} bundle={bundle} env={env} target={target} />
@@ -210,9 +217,13 @@ function WhoWhen({ bundle, result }: { bundle: CoaBundle; result: VerificationRe
 function History({
   result,
   pending,
+  env,
+  ownIssuer,
 }: {
   result: VerificationResult | undefined;
   pending: boolean;
+  env: Env;
+  ownIssuer: number | undefined;
 }) {
   const { t } = useT();
   if (result === undefined) {
@@ -233,6 +244,11 @@ function History({
     return n > 0 ? [t.history.counted[s](n)] : [];
   });
   const date = (unix: number) => day(new Date(unix * 1000).toISOString());
+  // State mode (14.1): every lab's records for the batch, each with its lab.
+  const state = env.config.state;
+  const labOf = (id: number) => state?.labs?.[String(id)] ?? t.history.lab(id);
+  const labs = [...new Set(history.flatMap((h) => (h.issuerId === undefined ? [] : [h.issuerId])))];
+  const across = state !== undefined && labs.length > 0;
   return (
     <section>
       <h2>{t.history.title}</h2>
@@ -246,9 +262,31 @@ function History({
       {history.length > 0 && (
         <>
           <p>
-            {t.history.summary(samples, coas)}
+            {across
+              ? t.history.acrossSummary(samples, coas, labs.length)
+              : t.history.summary(samples, coas)}
             {parts.length > 0 ? ` ${t.history.breakdown(parts)}` : ""}
           </p>
+          {across && (
+            <>
+              <ul className="labs">
+                {labs.map((id) => {
+                  const mine = history.filter((h) => h.issuerId === id);
+                  return (
+                    <li key={id}>
+                      {labOf(id)}
+                      {id === ownIssuer ? ` (${t.history.thisLab})` : ""}:{" "}
+                      {t.history.labCounts(
+                        mine.filter((h) => h.kind === 1).length,
+                        mine.filter((h) => h.kind === 2).length,
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+              <p className="note">{t.history.stateNote(state.name)}</p>
+            </>
+          )}
           <ol className="timeline">
             {[...history]
               .sort((a, b) => a.recordedAt - b.recordedAt)
@@ -257,7 +295,9 @@ function History({
                 const status = t.history.status[h.status];
                 return (
                   <li key={h.recordHash} className={h.status === "void" ? "void" : ""}>
-                    {date(h.recordedAt)} · {t.history.kind[h.kind] ?? `kind ${h.kind}`}
+                    {date(h.recordedAt)} ·{" "}
+                    {across && h.issuerId !== undefined ? `${labOf(h.issuerId)} · ` : ""}
+                    {t.history.kind[h.kind] ?? `kind ${h.kind}`}
                     {purpose ? ` · ${purpose}` : ""}
                     {status ? ` · ${status}` : ""}
                     {h.recordHash === result.recordHash ? ` · ${t.history.thisOne}` : ""}

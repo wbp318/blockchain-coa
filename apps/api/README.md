@@ -115,6 +115,30 @@ lists newest first with a cursor and filters (`state`, `purpose`, `labSampleId`,
 States: `reserved → draft → submitted → approved → recorded`, then perhaps `superseded` or `revoked`;
 `failed` if recording cannot succeed (spec 9.2).
 
+```mermaid
+stateDiagram-v2
+  [*] --> reserved: POST /coas/reserve
+  [*] --> draft: POST /coas
+  reserved --> draft: POST /coas with the reserved coaId
+  draft --> draft: PATCH
+  draft --> submitted: submit, with no error findings
+  submitted --> draft: PATCH
+  submitted --> approved: approve, fresh second factor
+  approved --> recorded: the worker sees it on-chain
+  recorded --> approved: a reorganization dropped its block
+  approved --> failed: the registry refuses it
+  approved --> superseded: its correction is approved
+  recorded --> superseded: its correction is approved
+  approved --> revoked: revoke
+  recorded --> revoked: revoke
+  superseded --> [*]
+  revoked --> [*]
+```
+
+Issued means `approved`, `recorded`, or `superseded`: the COA's bundle and file are served from
+then on, and still when `revoked`, so a reader sees the withdrawal. Approval issues the COA; the
+chain catches up seconds later, and the verifier shows "Recording in progress" until it has.
+
 | Call | Who | What |
 |---|---|---|
 | `POST /coas/reserve` | publisher | A `coaId`, its link, and QR artwork, for a report tool that prints the QR code (6.8) |
@@ -154,6 +178,31 @@ their own wallet; the service never holds that key. After sending it, the admin 
 /api/v1/settings/issuer-metadata/activate`, and from then on that document is the one served and put
 in bundles. `GET /api/v1/settings/issuer-metadata` shows the active and prepared documents with their
 hashes.
+
+## A shared batch authority (state mode)
+
+In state mode (spec 14.1; plan P8.10) the state, or a contractor for it, holds one VRF key for the
+jurisdiction, so every lab gets the same batch reference for the same batch and a reader sees the
+batch's history at every lab. The API takes a `BatchAuthority` (`createApp({ batchAuthority })`;
+[src/batch-authority.ts](src/batch-authority.ts) has `localBatchAuthority` for demonstrations and
+tests; a real state's service sits behind the same interface). An organization whose setting
+`sharedBatchAuthority` is on then takes its references only from it:
+
+```mermaid
+flowchart LR
+  intake["Intake or approval<br/>names a tracking key"] --> kept{"This lab already holds<br/>the authority's proof<br/>for the batch?"}
+  kept -->|yes| same["Use the kept reference"]
+  kept -->|no| configured{"An authority<br/>configured?"}
+  configured -->|no| refuse["503 No batch authority:<br/>never signs alone"]
+  configured -->|yes| ask["Ask the authority for its proof<br/>of the normalized tracking key"]
+  ask --> store["Keep the proof in authority_batches;<br/>the reference is fixed from now on"]
+  store --> same
+  same --> chain["The reference goes on-chain<br/>with the record"]
+```
+
+The proof goes in the bundle (`batch.proofs`, under the authority's issuer), and a state's
+verifier accepts no other. Keeping the first proof means a later change of the state's key never
+moves a batch to a new reference.
 
 ## Public endpoints
 

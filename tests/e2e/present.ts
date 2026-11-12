@@ -6,6 +6,9 @@
 //                             http://localhost:8800, the lab console at http://localhost:8801
 //   pnpm present --phone      also reachable from any phone, through a temporary public HTTPS
 //                             address (a Cloudflare quick tunnel; needs cloudflared installed)
+//   pnpm present --policy     state mode in miniature (spec 14.1): a fictional regulator's batch
+//                             references, a second lab that tested one lot first, and a second
+//                             chain standing in for Ethereum that the lab seals into every minute
 //   options: --port <n> (default 8800), --no-open (do not open the browser)
 //
 // Phones need HTTPS on a real host name: the verifier accepts plain HTTP only for localhost
@@ -17,6 +20,7 @@ import { startLab } from "./lab.ts";
 const { values } = parseArgs({
   options: {
     phone: { type: "boolean", default: false },
+    policy: { type: "boolean", default: false },
     port: { type: "string", default: "8800" },
     "no-open": { type: "boolean", default: false },
   },
@@ -72,7 +76,7 @@ if (values.phone) {
   say(`Public address: ${base}`);
 }
 
-const lab = await startLab({ port, base, mode: "present", log: say });
+const lab = await startLab({ port, base, mode: "present", policy: values.policy, log: say });
 const stop = () => {
   lab.stop();
   proc?.kill();
@@ -91,6 +95,11 @@ if (lab.login) {
   say(
     `    sign in with organization ${lab.login.organization}, email ${lab.login.email}, password ${lab.login.password}`,
   );
+}
+if (values.policy) {
+  say("");
+  say("  State mode: the presenter page has a COA whose batch was tested at two labs, and every");
+  say("  COA is sealed into the second chain about a minute after it is recorded.");
 }
 if (values.phone) {
   say("");

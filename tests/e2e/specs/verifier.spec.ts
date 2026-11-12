@@ -2,8 +2,8 @@
 // Every verdict; and on every page: no request to a host other than the lab's verification host
 // and the RPC endpoint, no Content Security Policy violation, and no accessibility violation.
 import { readFileSync } from "node:fs";
-import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { expectClean as clean, watch } from "./verifier-helpers.ts";
 
 interface Scenarios {
   VALID: string;
@@ -32,36 +32,7 @@ const HEADING: Record<string, string> = {
   ERROR: "Could not check",
 };
 
-/** Every host the page contacts, every request body, and every CSP violation, while it runs. */
-function watch(page: Page) {
-  const seen = { hosts: new Set<string>(), bodies: [] as string[], csp: [] as string[] };
-  page.on("request", (r) => {
-    const u = new URL(r.url());
-    if (u.protocol === "http:" || u.protocol === "https:") seen.hosts.add(u.host);
-    const body = r.postData();
-    if (body) seen.bodies.push(body);
-  });
-  page.on("console", (m) => {
-    if (/Content Security Policy|Refused to/i.test(m.text())) seen.csp.push(m.text());
-  });
-  return seen;
-}
-
-async function expectClean(page: Page, seen: ReturnType<typeof watch>) {
-  const allowed = new Set([new URL(page.url()).host, new URL(s.rpc).host]);
-  expect(
-    [...seen.hosts].filter((h) => !allowed.has(h)),
-    "requests to other hosts",
-  ).toEqual([]);
-  expect(seen.csp, "CSP violations").toEqual([]);
-  const axe = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-    .analyze();
-  expect(
-    axe.violations.map((v) => `${v.id}: ${v.nodes.length}`),
-    "accessibility violations",
-  ).toEqual([]);
-}
+const expectClean = (page: Page, seen: ReturnType<typeof watch>) => clean(page, seen, s.rpc);
 
 const verdict = (page: Page, name: string) => page.getByRole("heading", { level: 2, name });
 

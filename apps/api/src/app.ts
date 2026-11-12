@@ -1,4 +1,5 @@
 // The API (spec 9.2): the Hono app, authentication, authorization, and the audited-mutation rule.
+
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import type { JsonObject } from "@vcoa/core";
@@ -14,6 +15,7 @@ import {
   SESSION_COOKIE,
   sessionPrincipal,
 } from "./auth/principal.ts";
+import type { BatchAuthority } from "./batch-authority.ts";
 import { type Env, Problem, problemResponse, Registry, type RouteInfo } from "./http.ts";
 import { IDEMPOTENCY_HEADER, requestContent, withIdempotency } from "./idempotency.ts";
 import { openApiDocument } from "./openapi.ts";
@@ -64,6 +66,8 @@ export interface AppDeps {
   db: Database;
   storage: Storage;
   secrets: SecretStore;
+  /** The shared batch authority, for organizations that use one (spec 14.1). */
+  batchAuthority?: BatchAuthority;
   config?: Partial<AppConfig>;
   /** The current time; injectable for tests. */
   now?: () => Date;
@@ -74,6 +78,7 @@ export interface Ctx {
   db: Database;
   storage: Storage;
   secrets: SecretStore;
+  batchAuthority: BatchAuthority | undefined;
   config: AppConfig;
   now: () => Date;
   registry: Registry;
@@ -146,6 +151,7 @@ export function createApp(deps: AppDeps): { app: Hono<Env>; routes: RouteInfo[];
     db: deps.db,
     storage: deps.storage,
     secrets: deps.secrets,
+    batchAuthority: deps.batchAuthority,
     config,
     now,
     registry,

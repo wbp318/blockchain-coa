@@ -16,7 +16,26 @@ export interface VerifierConfig {
   explorers?: Record<string, string>;
   /** Where the lab's API is; by default this page's own origin, the verification host. */
   apiBase?: string;
+  /**
+   * State mode (spec 14.1): the jurisdiction's batch authority, whose proofs alone are accepted,
+   * and batch history across every lab that has recorded under a batch's reference.
+   */
+  state?: StateMode;
   /** The lab's accent colour, set in its console: a stripe across the top of the page, never the
    * colours of a verdict. */
   branding?: { accentColor?: string };
+}
+
+export interface StateMode {
+  /** The authority's issuer: its VRF key is in its issuer metadata. */
+  authority: IssuerRef;
+  /** Its name, as readers see it. */
+  name: string;
+  /**
+   * Where its issuer metadata is served, absolute or on this host; it is used only if it hashes to
+   * the authority's on-chain metadataHash. Default: the metadataURI on chain.
+   */
+  metadataUrl?: string;
+  /** The labs' names, by issuer id. */
+  labs?: Record<string, string>;
 }

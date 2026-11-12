@@ -9,8 +9,9 @@ import {
   type Tracking,
 } from "@vcoa/core";
 import type { SecretStore } from "@vcoa/db";
-import { batches, type Tx, vrfKeys } from "@vcoa/db";
+import { authorityBatches, batches, organizations, type Tx, vrfKeys } from "@vcoa/db";
 import { and, eq, ne } from "drizzle-orm";
+import type { BatchAuthority } from "./batch-authority.ts";
 import { Problem } from "./http.ts";
 import { vrfSecret } from "./vrf-keys.ts";
 
@@ -75,8 +76,12 @@ export async function resolveBatchRef(
   orgId: string,
   tracking: Tracking,
   now: Date,
+  shared?: BatchAuthority,
 ): Promise<string> {
   const normalizedId = normalizeTrackingId(tracking.scheme, tracking.id);
+  if (await usesSharedAuthority(tx, orgId)) {
+    return sharedBatchRef(tx, orgId, tracking, normalizedId, now, shared);
+  }
   const { signed, hasOnChain, activeKeyId } = await signMissing(
     tx,
     secrets,
@@ -128,6 +133,20 @@ export async function batchProofs(
   authority: IssuerRef,
   onChainRef: string,
 ): Promise<BatchProof[]> {
+  // A reference from the shared authority: its proof, which the lab cannot add to (14.1).
+  const [fromAuthority] = await tx
+    .select()
+    .from(authorityBatches)
+    .where(and(eq(authorityBatches.orgId, orgId), eq(authorityBatches.batchRef, onChainRef)));
+  if (fromAuthority) {
+    return [
+      {
+        authority: fromAuthority.authority,
+        keyId: fromAuthority.keyId,
+        sigma: fromAuthority.sigma,
+      },
+    ];
+  }
   const [primary] = await tx
     .select()
     .from(batches)
@@ -149,4 +168,59 @@ export async function batchProofs(
   return [...stored, ...signed]
     .sort((a, b) => (a.keyId < b.keyId ? -1 : a.keyId > b.keyId ? 1 : 0))
     .map((r) => ({ authority, keyId: r.keyId, sigma: r.sigma }));
+}
+
+/** Whether the organization takes its batch references from the shared authority (14.1). */
+async function usesSharedAuthority(tx: Tx, orgId: string): Promise<boolean> {
+  const [org] = await tx
+    .select({ settings: organizations.settings })
+    .from(organizations)
+    .where(eq(organizations.id, orgId));
+  return org?.settings["sharedBatchAuthority"] === true;
+}
+
+/**
+ * The reference for a tracking key from the shared authority, fixed at first use: the proof is
+ * asked for once and kept, so a later change of the authority's key never moves a batch.
+ */
+async function sharedBatchRef(
+  tx: Tx,
+  orgId: string,
+  tracking: Tracking,
+  normalizedId: string,
+  now: Date,
+  shared: BatchAuthority | undefined,
+): Promise<string> {
+  const where = and(
+    eq(authorityBatches.orgId, orgId),
+    eq(authorityBatches.scheme, tracking.scheme),
+    eq(authorityBatches.jurisdiction, tracking.jurisdiction),
+    eq(authorityBatches.normalizedId, normalizedId),
+  );
+  const [kept] = await tx.select().from(authorityBatches).where(where);
+  if (kept) return kept.batchRef;
+  if (shared === undefined) {
+    throw new Problem(
+      503,
+      "No batch authority",
+      "this organization takes batch references from a shared authority, and none is configured",
+    );
+  }
+  const proof = await shared.prove({ ...tracking, id: normalizedId } as Tracking);
+  await tx
+    .insert(authorityBatches)
+    .values({
+      orgId,
+      scheme: tracking.scheme,
+      jurisdiction: tracking.jurisdiction,
+      normalizedId,
+      authority: shared.authority,
+      keyId: proof.keyId,
+      sigma: proof.sigma,
+      batchRef: proof.batchRef,
+      firstSeen: now,
+    })
+    .onConflictDoNothing();
+  const [row] = await tx.select().from(authorityBatches).where(where);
+  return (row ?? proof).batchRef;
 }

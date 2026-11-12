@@ -149,6 +149,14 @@ const en = {
       void: (n: number) => `${n} void`,
     },
     breakdown: (parts: string[]) => `Of these: ${parts.join(", ")}.`,
+    acrossSummary: (samples: number, coas: number, labs: number) =>
+      `Labs recorded ${samples} ${samples === 1 ? "sample" : "samples"} and ${coas} ${coas === 1 ? "COA" : "COAs"} for this batch, at ${labs} ${labs === 1 ? "lab" : "labs"}.`,
+    labCounts: (samples: number, coas: number) =>
+      `${samples} ${samples === 1 ? "sample" : "samples"}, ${coas} ${coas === 1 ? "COA" : "COAs"}`,
+    lab: (id: number) => `Lab ${id}`,
+    thisLab: "the lab that issued this COA",
+    stateNote: (name: string) =>
+      `Batch references come from ${name}, so every licensed lab's samples and COAs for this batch are counted here. Only the counts and dates are shown, never another lab's results.`,
     noTracking:
       "The lab recorded this COA without a batch tracking ID, so its batch history is not available: this page cannot show how many samples and COAs the lab recorded for the batch.",
     proofFailed:
@@ -400,6 +408,14 @@ const es: Strings = {
       void: (n: number) => `${n} ${n === 1 ? "anulado" : "anulados"}`,
     },
     breakdown: (parts: string[]) => `De ellos: ${parts.join(", ")}.`,
+    acrossSummary: (samples: number, coas: number, labs: number) =>
+      `Los laboratorios registraron ${samples} ${samples === 1 ? "muestra" : "muestras"} y ${coas} COA para este lote, en ${labs} ${labs === 1 ? "laboratorio" : "laboratorios"}.`,
+    labCounts: (samples: number, coas: number) =>
+      `${samples} ${samples === 1 ? "muestra" : "muestras"}, ${coas} COA`,
+    lab: (id: number) => `Laboratorio ${id}`,
+    thisLab: "el laboratorio que emitió este COA",
+    stateNote: (name: string) =>
+      `Las referencias de lote provienen de ${name}, así que aquí se cuentan las muestras y los COA de este lote de todos los laboratorios con licencia. Solo se muestran los conteos y las fechas, nunca los resultados de otro laboratorio.`,
     noTracking:
       "El laboratorio registró este COA sin un ID de rastreo del lote, así que su historial no está disponible: esta página no puede mostrar cuántas muestras y COA registró el laboratorio para el lote.",
     proofFailed:

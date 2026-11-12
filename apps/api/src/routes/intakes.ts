@@ -110,7 +110,14 @@ export function intakeRoutes(ctx: Ctx): void {
           let batchRef: string | null = null;
           if (tracking !== undefined) {
             try {
-              batchRef = await resolveBatchRef(tx, ctx.secrets, p.orgId, tracking, at);
+              batchRef = await resolveBatchRef(
+                tx,
+                ctx.secrets,
+                p.orgId,
+                tracking,
+                at,
+                ctx.batchAuthority,
+              );
             } catch (e) {
               if (e instanceof ProtocolError) throw schemaProblem([e.message]);
               throw e;
