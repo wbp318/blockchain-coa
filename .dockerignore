@@ -1,0 +1,17 @@
+# The image build's context (tools/infra/Dockerfile): the sources, never local state.
+**/node_modules
+**/dist
+**/.data
+**/coverage
+**/*.tsbuildinfo
+.git
+.claude
+demo-output
+packages/contracts/artifacts
+packages/contracts/cache
+packages/contracts/types
+tests/e2e/test-results
+tests/e2e/playwright-report
+**/.env
+**/.env.*
+!**/.env.example

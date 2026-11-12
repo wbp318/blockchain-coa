@@ -1,0 +1,123 @@
+name: Deploy staging
+
+# Staging on Azure (plan P8.2; tools/infra/README.md). Run by hand. It signs in to Azure with
+# OpenID Connect (no stored Azure password), deploys the shared resources, builds and pushes the two
+# images to the environment's registry, then deploys the apps with those images. The "staging"
+# GitHub environment holds the settings; see the README for each one.
+
+on:
+  workflow_dispatch:
+    inputs:
+      bind_domains:
+        description: Bind the custom domains (only once their DNS records exist)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy
+    runs-on: ubuntu-latest
+    environment: staging
+    env:
+      RG: ${{ vars.AZURE_RESOURCE_GROUP }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: The parameters, in a file only this job reads
+        env:
+          CONSOLE_HOST: ${{ vars.CONSOLE_HOST }}
+          VERIFY_HOSTS: ${{ vars.VERIFY_HOSTS }}
+          SIGNER_KEYS: ${{ vars.SIGNER_KEYS }}
+          EVENTS_FROM_BLOCK: ${{ vars.EVENTS_FROM_BLOCK }}
+          FEE_CAP_GWEI: ${{ vars.FEE_CAP_GWEI }}
+          WORKER_CHAINS: ${{ secrets.WORKER_CHAINS }}
+          VERIFIER_RPC: ${{ secrets.VERIFIER_RPC }}
+          POSTGRES_ADMIN_PASSWORD: ${{ secrets.POSTGRES_ADMIN_PASSWORD }}
+          SECRETS_MASTER_KEY: ${{ secrets.SECRETS_MASTER_KEY }}
+          BIND_DOMAINS: ${{ inputs.bind_domains }}
+        run: |
+          umask 077
+          jq -n \
+            --arg consoleHost "$CONSOLE_HOST" \
+            --argjson verifyHosts "${VERIFY_HOSTS:-[]}" \
+            --argjson signerKeys "${SIGNER_KEYS:-[]}" \
+            --arg eventsFromBlock "$EVENTS_FROM_BLOCK" \
+            --arg feeCapGwei "$FEE_CAP_GWEI" \
+            --arg workerChains "$WORKER_CHAINS" \
+            --arg verifierRpc "$VERIFIER_RPC" \
+            --arg postgresAdminPassword "$POSTGRES_ADMIN_PASSWORD" \
+            --arg secretsMasterKey "$SECRETS_MASTER_KEY" \
+            --argjson bindDomains "$BIND_DOMAINS" \
+            '{
+              "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+              contentVersion: "1.0.0.0",
+              parameters: {
+                consoleHost: { value: $consoleHost },
+                verifyHosts: { value: $verifyHosts },
+                signerKeys: { value: $signerKeys },
+                eventsFromBlock: { value: $eventsFromBlock },
+                feeCapGwei: { value: $feeCapGwei },
+                workerChains: { value: $workerChains },
+                verifierRpc: { value: $verifierRpc },
+                postgresAdminPassword: { value: $postgresAdminPassword },
+                secretsMasterKey: { value: $secretsMasterKey },
+                bindDomains: { value: $bindDomains }
+              }
+            }' > "$RUNNER_TEMP/params.json"
+
+      - name: The shared resources (registry, Key Vault, storage, database)
+        run: |
+          az deployment group create -g "$RG" -n "shared-$GITHUB_RUN_ID" \
+            -f tools/infra/main.bicep -p "@$RUNNER_TEMP/params.json" -p deployApps=false \
+            --query properties.outputs -o json > "$RUNNER_TEMP/outputs.json"
+
+      - name: Build and push the images
+        run: |
+          registry=$(jq -r .registryName.value "$RUNNER_TEMP/outputs.json")
+          server=$(jq -r .registryLoginServer.value "$RUNNER_TEMP/outputs.json")
+          az acr login -n "$registry"
+          for target in gateway worker; do
+            docker build -f tools/infra/Dockerfile --target "$target" -t "$server/vcoa-$target:$GITHUB_SHA" .
+            docker push "$server/vcoa-$target:$GITHUB_SHA"
+          done
+          echo "SERVER=$server" >> "$GITHUB_ENV"
+
+      - name: The apps
+        run: |
+          az deployment group create -g "$RG" -n "apps-$GITHUB_RUN_ID" \
+            -f tools/infra/main.bicep -p "@$RUNNER_TEMP/params.json" -p deployApps=true \
+            -p gatewayImage="$SERVER/vcoa-gateway:$GITHUB_SHA" workerImage="$SERVER/vcoa-worker:$GITHUB_SHA" \
+            --query properties.outputs -o json > "$RUNNER_TEMP/outputs.json"
+
+      - name: What DNS needs
+        run: |
+          fqdn=$(jq -r .gatewayFqdn.value "$RUNNER_TEMP/outputs.json")
+          id=$(jq -r .customDomainVerificationId.value "$RUNNER_TEMP/outputs.json")
+          {
+            echo "### DNS for staging"
+            echo
+            echo "For each host (the console and every verification host):"
+            echo
+            echo "- CNAME \`<host>\` → \`$fqdn\`"
+            echo "- TXT \`asuid.<host>\` → \`$id\`"
+            echo
+            echo "Then run this workflow again with *Bind the custom domains* ticked."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Forget the parameters
+        if: always()
+        run: rm -f "$RUNNER_TEMP/params.json"

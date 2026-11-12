@@ -60,6 +60,7 @@ apps/agent           coa-agent (proprietary)
 apps/gateway         the production web process: API, console, and verifier on their hosts (proprietary)
 tests/e2e            browser tests of the verifier against the whole local stack, and pnpm present (proprietary)
 tools/pyverify       independent verifier in Python, standard library only (open source)
+tools/infra          staging on Azure: the Bicep template, the container images, the runbook (proprietary)
 scripts/             repository scripts (licence check, demo)
 ```
 
@@ -85,3 +86,4 @@ Package names are `@vcoa/<dir>`. The `license` field in each `package.json` foll
 
 - `corepack enable` with no options fails without administrator rights, because it writes into `C:\Program Files\nodejs`. Install the shims into a user directory already on `PATH` instead: `corepack enable --install-directory "$env:APPDATA\npm" pnpm` (PowerShell). Alternatively prefix commands with `corepack`, e.g. `corepack pnpm install`.
 - Hardhat downloads the solc compiler on first use; it needs network access once.
+- The staging template's tests (`tools/infra`) download a pinned Bicep compiler once (about 125 MB) into `~/.cache/vcoa`, checked against its published SHA-256. Container images are built only by CI.

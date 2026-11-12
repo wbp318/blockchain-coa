@@ -1,0 +1,12 @@
+{
+  "name": "@vcoa/infra",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Staging on Azure: the Bicep template, the container images, and their tests",
+  "license": "UNLICENSED",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  }
+}
