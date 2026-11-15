@@ -18,7 +18,7 @@
 | D5 | Batch history shown to the public | Count and status only, to people who hold a COA for that batch. One consequence to know: the chain also shows anyone how many records each unnamed batch has, without saying which batch (6.3). | Owner |
 | D6 | Existing systems | None. Greenfield; no LIMS to integrate with. | Owner |
 | D7 | Business model | A product to operate, license, or sell to testing labs and multi-state operators. It must be clean to hand over and must not lock a lab in. | Owner |
-| D8 | First market | Texas: the consumable-hemp rules in force, and the 2027 legislative session (2.3) | Owner |
+| D8 | First market | Texas: the consumable-hemp rules in force, and the 2027 legislative session (2.3). Kansas and Missouri next: Kansas has no rule yet, so the opening there is testimony on a 2027 hemp bill (owner, 2026-11-15; [research note](./docs/research/kansas-2027.md)) | Owner |
 | D9 | Blockchain | Base (an Ethereum layer-2) for records, with every record sealed daily into Ethereum mainnet (section 8) | Owner |
 | D10 | On-chain design | One small purpose-built registry contract, one on-chain record per intake and per COA, Merkle batches for high-volume evidence | Spec |
 | D11 | Document hash | SHA-256 over exact file bytes; canonical JSON (RFC 8785) for structured records | Spec |
@@ -1058,8 +1058,9 @@ REST over HTTPS, JSON, versioned under `/api/v1`. Errors use `application/proble
 | `POST /coas/{coaId}/revoke` | Revoke with reason |
 | `GET /coas`, `GET /coas/{coaId}` | List, read |
 | `GET /coas/{coaId}/qr.svg`, `qr.png` | QR artwork |
-| `POST /evidence` | Submit an evidence leaf. Returns `leafHash`. |
-| `GET /evidence/{leafHash}/proof` | Evidence proof, once its batch is recorded |
+| `POST /evidence` | Submit an evidence leaf: `kind`, `manifest`, and optionally `createdAt` (at most 5 minutes ahead of the service's clock), `source`, `labSampleIds`. The service adds the envelope. Returns `leafHash` and the leaf. Needs an API key with `evidence:write`; no staff role includes it, since evidence comes from instruments and the lab agent (9.6). |
+| `GET /evidence/{leafHash}` | The leaf, its state (`waiting`, `batched`, `recorded`, `finalized`), and its batch's root, size, and index |
+| `GET /evidence/{leafHash}/proof` | Evidence proof, once its batch is recorded; `409` with the state until then |
 | `POST /audit-packages` | Build an audit package |
 | `GET /status` | Queue depth, last confirmation, signer balance |
 | `/users`, `/api-keys`, `/settings`, `/organization` | Administration |
@@ -1244,6 +1245,8 @@ Each further state is a new profile, written from that state's rules with citati
 | Florida | BioTrack | Locked PDF, so as-is mode only. COA expiry of at most one year. Retested or amended COAs carry a bold statement and a change narrative. Retention 3 years. | Medical only; large vertically integrated operators |
 | Oregon | Metrc | Compliance-versus-R&D flag on page one. Amended report within 48 hours of finding an error. A pass after reanalysis must be confirmed by a second lab. State-run accreditation (ORELAP), so accreditation lookups differ. | Mature market with detailed lab rules |
 | Colorado | Metrc | Not yet reviewed | Shelf-surveillance testing proposed in 2025 |
+| Kansas | None; hemp only, lot numbers. No medical or adult-use program; every 2025-26 bill died in committee and none is filed for 2027 | `generic`. No COA, label-link, QR, or testing rule for hemp today; a `us-ks-*` profile waits for a law and its rules ([research note](./docs/research/kansas-2027.md), 2026-11-15) | A Democratic governor-elect but an unchanged Republican Senate supermajority; the federal hemp change of 11 December 2026 forces a hemp bill, and the dead SB 292 already linked labels to COAs by QR code. Missouri next door is a $1.5 billion Metrc market |
+| North Carolina | None; hemp only, defined by delta-9 THC. No medical or adult-use program | `generic`. No testing, COA, label, or age rule for hemp today; a profile waits for a law ([research note](./docs/research/north-carolina-2027.md), 2026-11-15) | The Senate's 2025 hemp bill had ISO/IEC 17025 labs, a COA for every batch, seed-to-sale tracking, and a label QR code showing the batch and the analysis; the House refused it. The governor's cannabis council discussed "QR codes linked to certificates of analysis" and reports by 31 December 2026 |
 
 ## 10. Security, privacy, and compliance
 

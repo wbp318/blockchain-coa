@@ -257,6 +257,8 @@ export const evidenceLeaves = pgTable(
     leafIndex: integer("leaf_index"),
     proof: jsonb("proof"),
     createdAt: ts("created_at").notNull(),
+    /** Order of storing: the batch takes waiting leaves in creation order (6.4). */
+    seq: bigint("seq", { mode: "number" }).generatedAlwaysAsIdentity(),
   },
   (t) => [primaryKey({ columns: [t.orgId, t.leafHash] })],
 );

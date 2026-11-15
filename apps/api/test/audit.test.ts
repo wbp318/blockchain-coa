@@ -20,7 +20,9 @@ import {
   coaForm,
   type Env,
   intakeBody,
+  keyClient,
   makeEnv,
+  manifest,
   PASSWORD,
   pdf,
   type Res,
@@ -174,6 +176,10 @@ describe("every state change writes an audit entry", () => {
           password: PASSWORD,
           roles: ["receiver"],
         });
+    },
+    "POST /api/v1/evidence": async (env) => {
+      const agent = await keyClient(env, ["evidence:write"]);
+      return () => agent.post("/api/v1/evidence", { kind: "raw-data", manifest: manifest() });
     },
     "POST /api/v1/api-keys": async (env) => {
       const admin = await signedIn(env, "admin-keys@lab.example", ["admin"]);

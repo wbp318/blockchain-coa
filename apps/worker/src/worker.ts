@@ -47,6 +47,7 @@ import { and, asc, desc, eq, gte, inArray, isNull, lte, ne, sql } from "drizzle-
 import { encodeFunctionData, type Hex, keccak256, parseTransaction } from "viem";
 import { type AlertInput, raiseAlert } from "./alerts.ts";
 import { CallReverted, type ChainPort, type Receipt, type RegistryEvent } from "./chain.ts";
+import { closeEvidenceBatch, KIND_EVIDENCE_ROOT, markEvidenceBatches } from "./evidence.ts";
 import {
   chainMetrics,
   checkEndpoint,
@@ -76,6 +77,8 @@ export interface WorkerConfig extends MonitorConfig {
   eventsMaxRange: bigint;
   /** One seal per this many seconds, aligned to 00:00 UTC (spec 8.5): daily, down to hourly. */
   sealIntervalSeconds: number;
+  /** Close an evidence batch once per this many seconds when leaves wait (spec 6.4: 10 minutes). */
+  evidenceIntervalSeconds: number;
 }
 
 export const DEFAULT_WORKER_CONFIG: WorkerConfig = {
@@ -89,6 +92,7 @@ export const DEFAULT_WORKER_CONFIG: WorkerConfig = {
   eventsFromBlock: {},
   eventsMaxRange: 5000n,
   sealIntervalSeconds: 86_400,
+  evidenceIntervalSeconds: 600,
   ...DEFAULT_MONITOR_CONFIG,
 };
 
@@ -247,6 +251,13 @@ export class AnchorWorker {
             }),
       };
       try {
+        const batch = await closeEvidenceBatch(
+          this.#db,
+          org,
+          this.#now(),
+          this.#cfg.evidenceIntervalSeconds,
+        );
+        if (batch) this.#log("info", "evidence batch closed", { org: org.slug, ...batch });
         await this.runOrg(org, port);
         const sealPort = org.seal ? this.#chains.get(org.seal.chainId) : undefined;
         if (org.seal && sealPort) {
@@ -659,13 +670,13 @@ export class AnchorWorker {
             now,
           );
         } else if (BigInt(n) <= finalized) {
-          await this.#finalize(tx, ops, now);
+          await this.#finalize(tx, org, ops, now);
         }
       });
     }
   }
 
-  async #finalize(tx: Tx, ops: Op[], now: Date) {
+  async #finalize(tx: Tx, org: WorkerOrg, ops: Op[], now: Date) {
     await tx
       .update(chainOps)
       .set({ state: "finalized", updatedAt: now })
@@ -689,6 +700,7 @@ export class AnchorWorker {
       .update(intakes)
       .set({ state: "finalized" })
       .where(and(inArray(intakes.recordHash, records), eq(intakes.state, "recorded")));
+    await markEvidenceBatches(tx, org.id, records, "recorded", "finalized");
   }
 
   // ---------------------------------------------------------------- 3. send
@@ -994,6 +1006,9 @@ export class AnchorWorker {
           .update(coas)
           .set({ state: "recorded", updatedAt: now })
           .where(and(eq(coas.recordHash, op.recordHash), eq(coas.state, "approved")));
+        if (p.kind === KIND_EVIDENCE_ROOT) {
+          await markEvidenceBatches(tx, org.id, [op.recordHash], "closed", "recorded");
+        }
       } else {
         await tx
           .update(chainRecords)
@@ -1040,6 +1055,7 @@ export class AnchorWorker {
         .set({ state: "queued", txHash: null, blockNumber: null, recordedAt: null })
         .where(and(inArray(seals.sealHash, records), ne(seals.state, "failed")));
       await tx.delete(chainRecords).where(inArray(chainRecords.recordHash, records));
+      await markEvidenceBatches(tx, org.id, records, "recorded", "closed");
       await tx
         .update(intakes)
         .set({ state: "queued" })

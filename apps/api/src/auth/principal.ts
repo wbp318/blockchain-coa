@@ -94,7 +94,7 @@ export async function apiKeyPrincipal(
     tx.update(apiKeys).set({ lastUsedAt: now }).where(eq(apiKeys.id, k.id)),
   );
   const scopes = k.scopes as Scope[];
-  const perms = new Set<Perm>(scopes.filter((s): s is Perm & Scope => s !== "evidence:write"));
+  const perms = new Set<Perm>(scopes);
   return { kind: "apiKey", orgId: k.orgId, keyId: k.id, perms, scopes };
 }
 

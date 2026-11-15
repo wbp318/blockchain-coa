@@ -334,3 +334,23 @@ export async function coaFlow(env: Env, until: "draft" | "submitted" | "approved
   }
   return { rx, pub, ap, intake, coaId, file };
 }
+
+/** An evidence manifest of three files (spec 6.4), in code-point order. */
+export function manifest() {
+  const h = (c: string) => c.repeat(64);
+  return [
+    { path: "run-42/data.raw", size: 1024, sha256: h("a") },
+    { path: "run-42/method.m", size: 12, sha256: h("b") },
+    { path: "run-42/sequence.csv", size: 300, sha256: h("c") },
+  ];
+}
+
+/** A client holding an API key with these scopes, made by an administrator. */
+export async function keyClient(env: Env, scopes: string[]): Promise<Client> {
+  const admin = await signedIn(env, `admin-${scopes.join("-")}@lab.example`, ["admin"]);
+  const made = await admin.post("/api/v1/api-keys", { name: "agent", scopes });
+  if (made.status !== 201) throw new Error(`api key: ${JSON.stringify(made.json)}`);
+  const c = new Client(env);
+  c.bearer = made.json.key;
+  return c;
+}

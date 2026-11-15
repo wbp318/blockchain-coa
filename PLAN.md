@@ -337,7 +337,7 @@ Notes:
 
 Started on 2026-11-15 before Phase 8's acceptance checks pass, with the owner's agreement: what is left of Phase 8 (P8.2 to P8.5, and P8.9's run) waits for the owner's Azure subscription, domain, and RPC providers, and nothing in this phase depends on staging. An exception to ground rule 2, not a change to it.
 
-- [ ] **P9.1** Evidence endpoint, leaf storage, batcher, proofs, root recording (6.4, 9.3).
+- [x] **P9.1** Evidence endpoint, leaf storage, batcher, proofs, root recording (6.4, 9.3).
 - [ ] **P9.2** Hourly audit-log checkpoints as evidence leaves.
 - [ ] **P9.3** `coa-agent` (9.6): `watch-coas`; `notarize` with settle time, state file, and offline spool. Packaged to run on a Windows instrument PC with nothing else installed.
 - [ ] **P9.4** Link evidence leaves to a COA in the console.
@@ -346,6 +346,14 @@ Started on 2026-11-15 before Phase 8's acceptance checks pass, with the owner's 
 - [ ] **P9.7** `coa-verify replay`: verify records from the published seals and leaf lists alone, with the records chain switched off (spec 8.5). This is the proof that the system survives the loss of Base.
 
 **Done when:** scenario S7 passes end to end, and a COA verifies by replay with no access to the records chain.
+
+Notes:
+
+- P9.1 (done 2026-11-15):
+  - The API ([routes/evidence.ts](apps/api/src/routes/evidence.ts)): `POST /api/v1/evidence` takes a leaf without its envelope and adds type, nonce, and the organization's issuer; the whole leaf is checked against 6.4 (code-point order, no duplicate or unsafe paths, the audit-log entry's form), and a `createdAt` more than 5 minutes ahead of the service's clock is refused. Only an API key with `evidence:write` may submit (the scope is now a permission; no staff role has it). `GET /api/v1/evidence/{leafHash}` gives the leaf and its state; `/proof` gives the proof once the batch's root is recorded, and `409` with the state before. Each submission is in the audit log.
+  - The worker ([evidence.ts](apps/worker/src/evidence.ts)): once an interval (10 minutes; `evidenceIntervalSeconds`) per organization, the waiting leaves go into one RFC 6962 tree in the order they were stored, and in one transaction the batch is closed, every leaf gets its index and proof (set 500 at a time in one statement each), the root is queued as a record of kind EvidenceRoot, and the audit log says so. No leaves, no batch. The batch follows its root to recorded and finalized, and back to closed if a reorganization drops it.
+  - Creation order: two leaves can be stored in the same millisecond, so migration 0013 gives each a sequence number, which the batcher reads them by.
+  - Tests: the API's rules and permissions ([test/evidence.test.ts](apps/api/test/evidence.test.ts)), and on a local chain ([test/evidence.test.ts](apps/worker/test/evidence.test.ts)) a batch of three whose root is a Recorded event of kind 3 and whose proofs verify with core in order, a tampered manifest that no longer does, later leaves in the next interval, an empty interval with no batch, finality reaching the batches, and a proof refused while the root's transaction is held back.
 
 ## Phase 10 — Hardening (L)
 
