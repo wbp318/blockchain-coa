@@ -472,7 +472,36 @@ importers:
         specifier: 2.57.17
         version: 2.57.17(typescript@7.0.2)(zod@4.6.7)
 
+  tools/infra: {}
+
   tools/pyverify: {}
+
+  tools/soak:
+    devDependencies:
+      '@hono/node-server':
+        specifier: 2.1.6
+        version: 2.1.6(hono@4.13.17)
+      '@vcoa/api':
+        specifier: workspace:*
+        version: link:../../apps/api
+      '@vcoa/chain':
+        specifier: workspace:*
+        version: link:../../packages/chain
+      '@vcoa/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@vcoa/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@vcoa/worker':
+        specifier: workspace:*
+        version: link:../../apps/worker
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@electric-sql/pglite@0.5.16)(@types/pg@8.23.1)(pg@8.23.1)
+      viem:
+        specifier: 2.57.17
+        version: 2.57.17(typescript@7.0.2)(zod@4.6.7)
 
 packages:
 

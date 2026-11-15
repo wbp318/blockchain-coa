@@ -1,0 +1,23 @@
+{
+  "name": "@vcoa/soak",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The soak test: a lab's API driven at a target rate, with cost and latency read from the chain",
+  "license": "UNLICENSED",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "soak": "node --conditions=source src/main.ts"
+  },
+  "devDependencies": {
+    "@hono/node-server": "2.1.6",
+    "@vcoa/api": "workspace:*",
+    "@vcoa/chain": "workspace:*",
+    "@vcoa/core": "workspace:*",
+    "@vcoa/db": "workspace:*",
+    "@vcoa/worker": "workspace:*",
+    "drizzle-orm": "0.45.4",
+    "viem": "2.57.17"
+  }
+}

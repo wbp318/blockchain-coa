@@ -38,6 +38,7 @@ Run from the repository root.
 | `pnpm dev` | Dev servers (the web apps for now) |
 | `pnpm demo` | The walking skeleton: a local chain, the registry, a fictional lab, and `coa-verify` through every change of state. Fails if any verdict is unexpected. Output in `demo-output/`. |
 | `pnpm present` | A demonstration: the local chain, a fictional lab, its worker, and the built verifier at http://localhost:8800, with a presenter page at `/present` (example COAs for every verdict, QR codes, sample PDFs, a button that issues a COA live), and the built lab console at http://localhost:8801 with a demo login printed in the terminal. `--phone` adds a public HTTPS address for the verifier through a Cloudflare quick tunnel (needs `cloudflared`). `--policy` is state mode in miniature (spec 14.1): a fictional regulator's batch references, a second lab, and a second chain standing in for Ethereum that the lab seals into every minute. Code in [tests/e2e/lab.ts](tests/e2e/lab.ts), shared with the browser tests. |
+| `pnpm soak local` | The soak test (plan P8.9) on this computer: a local chain mining every 2 s, the API, and the worker, driven at 10,000 records a day 100 times faster than real time. `pnpm soak run` drives a deployed lab for the three-day run; `pnpm soak report <dir>` rebuilds a report. See [tools/soak/README.md](tools/soak/README.md). Output in `soak-output/`. |
 | `pnpm --filter @vcoa/console dev` | The console with hot reload at http://localhost:5173, sending `/api` to `pnpm present`'s console host (port 8801) or `VCOA_API` |
 
 One package: `pnpm --filter @vcoa/core test`, or run `pnpm test` inside its directory.
@@ -61,6 +62,7 @@ apps/gateway         the production web process: API, console, and verifier on t
 tests/e2e            browser tests of the verifier against the whole local stack, and pnpm present (proprietary)
 tools/pyverify       independent verifier in Python, standard library only (publishable)
 tools/infra          staging on Azure: the Bicep template, the container images, the runbook (proprietary)
+tools/soak           the soak test: a lab's API driven at a target rate, cost and latency read from the chain (proprietary)
 scripts/             repository scripts (licence check, demo)
 ```
 

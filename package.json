@@ -16,7 +16,8 @@
     "demo": "node --conditions=source scripts/demo.ts",
     "check:licenses": "node scripts/check-licenses.mjs",
     "gen:protocol-doc": "node --conditions=source scripts/gen-protocol-doc.ts",
-    "present": "pnpm --filter @vcoa/e2e run present"
+    "present": "pnpm --filter @vcoa/e2e run present",
+    "soak": "pnpm --filter @vcoa/soak run soak"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.6",

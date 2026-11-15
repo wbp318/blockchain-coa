@@ -129,6 +129,10 @@ there, so nothing is installed on this computer. Replace `<subscription id>` thr
      "node --conditions=source apps/worker/src/cli.ts signer:register-kms --org test-lab --key-id signer-test-lab"
    ```
 
+7. **The soak test** (P8.9) runs against staging once the test lab works: a separate soak
+   organization, then three days of 10,000 records a day. The steps are in
+   [tools/soak/README.md](../soak/README.md).
+
 ## Restore rehearsal (spec 9.8; plan P8.8)
 
 Rehearse once staging has records, and again before launch. Azure keeps point-in-time backups of

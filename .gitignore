@@ -49,6 +49,9 @@ deployments/31337.json
 # pnpm demo output
 demo-output/
 
+# pnpm soak output (a staging run's report is copied to docs/soak/ on purpose)
+soak-output/
+
 # Playwright output (tests/e2e)
 test-results/
 playwright-report/
