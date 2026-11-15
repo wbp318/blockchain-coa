@@ -466,8 +466,8 @@ Work that is not code and can run alongside the build.
 | 5 Public verifier | Done 2026-11-11 |
 | 6 Lab console | Done 2026-11-11; owner checkpoint 2 deferred, still open |
 | 7 Batch history | Done 2026-11-12 |
-| 8 Test networks, Ethereum seal, policy demo | In progress: P8.1, P8.6, P8.7, P8.8, and P8.10 done; P8.2 prepared up to the owner; P8.3, P8.4, P8.5, and P8.9 need the owner's Azure subscription, domain, RPC providers, and licence decision (O2) |
-| 9 Evidence, agent, audit | Not started |
+| 8 Test networks, Ethereum seal, policy demo | In progress: P8.1, P8.6, P8.7, P8.8, and P8.10 done; P8.2 prepared up to the owner; P8.9's soak harness built and tested locally; P8.3, P8.4, P8.5, and P8.9's three-day run need the owner's Azure subscription, domain, RPC providers, and licence decision (O2) |
+| 9 Evidence, agent, audit | In progress (started 2026-11-15 with the owner's agreement, while Phase 8 waits on the owner): P9.1 done |
 | 10 Hardening | Not started |
 | 11 Launch | Not started |
 | 12 State mode and transparency | Not started |
