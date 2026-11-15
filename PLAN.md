@@ -335,6 +335,8 @@ Notes:
 
 ## Phase 9 — Evidence, agent, audit (L)
 
+**Next session: P9.2** (the owner's agenda, 2026-11-15). The unchecked P8.2 to P8.5 above wait for the owner, so a session told to "continue with the next unchecked task" starts here.
+
 Started on 2026-11-15 before Phase 8's acceptance checks pass, with the owner's agreement: what is left of Phase 8 (P8.2 to P8.5, and P8.9's run) waits for the owner's Azure subscription, domain, and RPC providers, and nothing in this phase depends on staging. An exception to ground rule 2, not a change to it.
 
 - [x] **P9.1** Evidence endpoint, leaf storage, batcher, proofs, root recording (6.4, 9.3).
