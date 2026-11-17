@@ -88,6 +88,11 @@ export type SoakEvent =
       fee: string;
       /** The record hashes it recorded for the issuer, in log order. */
       records: string[];
+      /**
+       * Each record's kind (spec 7.2), in the same order: 3 is an evidence root, the hourly
+       * audit-log checkpoint's or an evidence batch's. Absent from logs written before P9.2.
+       */
+      kinds?: number[];
     }
   | {
       /** The chain scan has covered every block up to `toBlock`, which was final at `at`. */

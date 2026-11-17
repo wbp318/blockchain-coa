@@ -32,16 +32,21 @@ the chain itself. It does not trust the lab's own database for any figure in the
 
 `report.md` and `report.json` in the output directory:
 
-- records queued, on the chain, still pending, and refused;
+- records queued, on the chain, still pending, and refused, and the evidence roots the service
+  recorded itself (the hourly audit-log checkpoint, spec 9.3);
 - time to the chain (median, 95th and 99th percentiles, maximum) and the share within 60 seconds,
   against the target of 95% (spec 9.3 and 11);
 - time to a finalized block, as the run saw it (an upper bound, to within the poll interval);
 - gas and fee a record, records a transaction, the layer-1 fee's share, a day-by-day table;
 - the balance check;
-- seal costs;
-- a month at 200, 2,000, and 10,000 records a day: each transaction's fee fitted to a fixed part plus
-  a part a record, and the worker's batching at each volume (up to 50 records, or whatever waits once
-  the oldest is 5 seconds old), at the fee levels the run saw.
+- seal costs, and checkpoint costs: transactions that carried only evidence roots are in the totals
+  and the balance check, but not in the figures a record, since one comes each hour whatever the
+  volume;
+- a month at 200, 2,000, and 10,000 records a day: the worker's batching at each volume (up to 50
+  records, or whatever waits once the oldest is 5 seconds old) gives a mix of transaction sizes,
+  weighed against the run's own transactions of those sizes at the run's median gas price, plus a
+  month of daily seals and hourly checkpoints. A volume whose common sizes the run did not see at
+  least 3 times each is not projected: nothing is extrapolated.
 
 Dollar figures use `--eth-usd` (default 2130, the price spec 8.3's estimates assume, so the two compare
 directly).

@@ -5,6 +5,8 @@
 //
 // Submitting needs an API key with `evidence:write`: no staff role includes it (9.1), because
 // evidence comes from instruments and the lab agent (9.6), not from someone typing a manifest.
+// A leaf of kind `audit-log` is refused: only the worker's hourly checkpoint makes one (9.3), so
+// that a checkpoint on-chain always means the service's own log, never a client's claim about it.
 import {
   EVIDENCE_KINDS,
   EvidenceLeafSchema,
@@ -70,6 +72,13 @@ export function evidenceRoutes(ctx: Ctx): void {
     },
     async (c, body) => {
       const p = ctx.principal(c);
+      if (body.kind === "audit-log") {
+        throw new Problem(
+          422,
+          "Audit-log leaves are the service's",
+          "the service checkpoints its audit log every hour itself; submit files under another kind",
+        );
+      }
       const at = now();
       const created = await ctx.mutate(
         p.orgId,

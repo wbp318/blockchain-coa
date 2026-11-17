@@ -1,11 +1,19 @@
 // Evidence batches on a local chain (spec 6.4, 9.3; plan P9.1): leaves submitted through the API
 // wait for the interval, go into one RFC 6962 tree in the order they were made, and the root is
 // recorded on-chain as an evidence root; each leaf's proof then verifies to it. No leaves, no
-// batch; later leaves wait for the next interval; and a batch follows its root to finalized.
+// batch; later leaves wait for the next interval; and a batch follows its root to finalized. The
+// hourly audit-log checkpoint (P9.2) is a leaf like the others, and the log up to the head it
+// commits verifies against the root on-chain.
 import { LocalKeySigner } from "@vcoa/chain";
 import { EvidenceProofSchema, validateDocument, verifyEvidenceProof } from "@vcoa/core";
-import { auditLog, evidenceBatches } from "@vcoa/db";
-import { eq } from "drizzle-orm";
+import {
+  type AuditEntry,
+  auditLog,
+  evidenceBatches,
+  evidenceLeaves,
+  verifyAuditChain,
+} from "@vcoa/db";
+import { asc, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { type Client, type Env, keyClient, makeEnv, manifest } from "../../api/test/helpers.ts";
 import { AnchorWorker } from "../src/index.ts";
@@ -148,4 +156,73 @@ test("a closed batch waits for its root: the proof is refused until the root is 
   env.clock.advance(120);
   await settle(env, worker);
   expect((await agent.get(`/api/v1/evidence/${leafHash}/proof`)).status).toBe(200);
+});
+
+/** A checkpoint's single manifest entry. */
+const entryOf = (row: { leaf: unknown } | undefined) =>
+  (row?.leaf as { manifest: { path: string; size: number; sha256: string }[] } | undefined)
+    ?.manifest[0];
+
+/** The last sequence number in a checkpoint's path, `audit-log/<first>-<last>`. */
+const lastOf = (path: string | undefined) => Number(/-(\d+)$/.exec(path ?? "")?.[1]);
+
+test("the hourly checkpoint: its proof verifies on-chain, and so does the log up to its head", async () => {
+  chain.port.finalized = 0n;
+  const { env, agent, worker } = await lab();
+  const checkpoints = () =>
+    env.db.withOrg(env.orgId, (tx) =>
+      tx
+        .select()
+        .from(evidenceLeaves)
+        .where(sql`${evidenceLeaves.leaf}->>'kind' = 'audit-log'`)
+        .orderBy(asc(evidenceLeaves.seq)),
+    );
+  const log = async () =>
+    (
+      await env.db.withOrg(env.orgId, (tx) => tx.select().from(auditLog).orderBy(asc(auditLog.seq)))
+    ).map(({ orgId: _, ...e }) => e as AuditEntry);
+
+  // The first tick starts the hourly clock; the next hour's checkpoints what the lab's setup
+  // logged, and the batch closed in the same tick takes the leaf.
+  await settle(env, worker);
+  expect(await checkpoints()).toHaveLength(0);
+  env.clock.advance(3600);
+  await settle(env, worker);
+  const [first] = await checkpoints();
+  const entry = entryOf(first);
+  const last = lastOf(entry?.path);
+  expect(entry?.path).toBe(`audit-log/1-${last}`);
+  const proof = await agent.get(`/api/v1/evidence/${first?.leafHash}/proof`);
+  expect(proof.status).toBe(200);
+  expect(verifyEvidenceProof(proof.json)).toEqual({ ok: true });
+  // An auditor's check: the entries hash into a whole chain ending at the committed head.
+  const covered = (await log()).slice(0, last);
+  expect(verifyAuditChain(covered)).toEqual({ ok: true });
+  expect(covered.at(-1)?.hash).toBe(entry?.sha256);
+
+  // Hours of nothing but the worker's own entries (the batch, its transaction): no checkpoint.
+  for (let h = 0; h < 2; h++) {
+    env.clock.advance(3600);
+    await settle(env, worker);
+  }
+  expect(await checkpoints()).toHaveLength(1);
+
+  // A submission is logged: the next hour's checkpoint starts where the first ended and goes in
+  // the same batch as the leaf.
+  const raw = await submit(agent, "cp");
+  env.clock.advance(3600);
+  await settle(env, worker);
+  const all = await checkpoints();
+  expect(all).toHaveLength(2);
+  const second = all[1];
+  const head = await log();
+  const path = entryOf(second)?.path as string;
+  const to = lastOf(path);
+  expect(path).toBe(`audit-log/${last + 1}-${to}`);
+  expect(verifyAuditChain(head.slice(0, to))).toEqual({ ok: true });
+  const both = await Promise.all(
+    [raw, second?.leafHash].map((h) => agent.get(`/api/v1/evidence/${h}/proof`)),
+  );
+  for (const r of both) expect(verifyEvidenceProof(r.json)).toEqual({ ok: true });
+  expect(both[0]?.json.root).toBe(both[1]?.json.root);
 });

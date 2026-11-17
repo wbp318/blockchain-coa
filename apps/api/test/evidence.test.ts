@@ -104,14 +104,17 @@ describe("submitting an evidence leaf", () => {
     expect(ok.status).toBe(201);
   });
 
-  test("an audit-log leaf's single entry is checked too", async () => {
+  test("an audit-log leaf is the service's own: a client's is refused, well-formed or not", async () => {
     const env = await makeEnv();
     const agent = await keyClient(env, ["evidence:write"]);
-    const r = await agent.post("/api/v1/evidence", {
-      kind: "audit-log",
-      manifest: [{ path: "audit-log/01-9", size: 9, sha256: H("a") }],
-    });
-    expect(r.status).toBe(400);
+    for (const path of ["audit-log/1-9", "audit-log/01-9"]) {
+      const r = await agent.post("/api/v1/evidence", {
+        kind: "audit-log",
+        manifest: [{ path, size: 9, sha256: H("a") }],
+      });
+      expect(r.status).toBe(422);
+      expect(r.json.title).toBe("Audit-log leaves are the service's");
+    }
   });
 
   test("createdAt from the client is kept, unless it is ahead of the service's clock", async () => {

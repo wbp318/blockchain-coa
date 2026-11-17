@@ -47,6 +47,7 @@ import { and, asc, desc, eq, gte, inArray, isNull, lte, ne, sql } from "drizzle-
 import { encodeFunctionData, type Hex, keccak256, parseTransaction } from "viem";
 import { type AlertInput, raiseAlert } from "./alerts.ts";
 import { CallReverted, type ChainPort, type Receipt, type RegistryEvent } from "./chain.ts";
+import { checkpointAuditLog } from "./checkpoint.ts";
 import { closeEvidenceBatch, KIND_EVIDENCE_ROOT, markEvidenceBatches } from "./evidence.ts";
 import {
   chainMetrics,
@@ -79,6 +80,8 @@ export interface WorkerConfig extends MonitorConfig {
   sealIntervalSeconds: number;
   /** Close an evidence batch once per this many seconds when leaves wait (spec 6.4: 10 minutes). */
   evidenceIntervalSeconds: number;
+  /** Checkpoint the audit log once per this many seconds when it has grown (spec 9.3: hourly). */
+  auditCheckpointIntervalSeconds: number;
 }
 
 export const DEFAULT_WORKER_CONFIG: WorkerConfig = {
@@ -93,6 +96,7 @@ export const DEFAULT_WORKER_CONFIG: WorkerConfig = {
   eventsMaxRange: 5000n,
   sealIntervalSeconds: 86_400,
   evidenceIntervalSeconds: 600,
+  auditCheckpointIntervalSeconds: 3600,
   ...DEFAULT_MONITOR_CONFIG,
 };
 
@@ -251,6 +255,16 @@ export class AnchorWorker {
             }),
       };
       try {
+        // The checkpoint first, so its leaf goes into the batch closed in the same tick.
+        const checkpoint = await checkpointAuditLog(
+          this.#db,
+          { id: org.id, chainId: org.chainId, registry: org.registry, issuerId: org.issuerId },
+          this.#now(),
+          this.#cfg.auditCheckpointIntervalSeconds,
+        );
+        if (checkpoint) {
+          this.#log("info", "audit log checkpointed", { org: org.slug, ...checkpoint });
+        }
         const batch = await closeEvidenceBatch(
           this.#db,
           org,

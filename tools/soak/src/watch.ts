@@ -16,6 +16,8 @@ const iso = (ms: number) => new Date(ms).toISOString();
 interface RawLog {
   address: string;
   topics: string[];
+  /** The event's unindexed members; Recorded's first is the record's kind. */
+  data: string;
   transactionHash: string;
   blockNumber: string;
 }
@@ -175,14 +177,14 @@ export class ChainWatch {
     const r = await call<RawReceipt | null>(this.#o.client, "eth_getTransactionReceipt", [txHash]);
     if (r === null) throw new Error(`no receipt for ${txHash} in a final block`);
     const block = Number(r.blockNumber);
-    const records = r.logs
-      .filter(
-        (l) =>
-          l.address.toLowerCase() === this.#o.chain.registry.toLowerCase() &&
-          l.topics[0] === RECORDED &&
-          l.topics[1]?.toLowerCase() === issuerTopic.toLowerCase(),
-      )
-      .map((l) => (l.topics[2] as string).slice(2).toLowerCase());
+    const logs = r.logs.filter(
+      (l) =>
+        l.address.toLowerCase() === this.#o.chain.registry.toLowerCase() &&
+        l.topics[0] === RECORDED &&
+        l.topics[1]?.toLowerCase() === issuerTopic.toLowerCase(),
+    );
+    const records = logs.map((l) => (l.topics[2] as string).slice(2).toLowerCase());
+    const kinds = logs.map((l) => Number(BigInt(`0x${l.data.slice(2, 66) || "0"}`)));
     const { fee, l1Fee } = receiptFee(r);
     this.#seen.add(txHash);
     this.#signer ??= r.from.toLowerCase();
@@ -198,6 +200,7 @@ export class ChainWatch {
       l1Fee: l1Fee.toString(),
       fee: fee.toString(),
       records,
+      kinds,
     });
   }
 

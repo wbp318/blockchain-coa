@@ -335,12 +335,12 @@ Notes:
 
 ## Phase 9 — Evidence, agent, audit (L)
 
-**Next session: P9.2** (the owner's agenda, 2026-11-15). The unchecked P8.2 to P8.5 above wait for the owner, so a session told to "continue with the next unchecked task" starts here.
+The unchecked P8.2 to P8.5 above wait for the owner, so a session told to "continue with the next unchecked task" continues in this phase.
 
 Started on 2026-11-15 before Phase 8's acceptance checks pass, with the owner's agreement: what is left of Phase 8 (P8.2 to P8.5, and P8.9's run) waits for the owner's Azure subscription, domain, and RPC providers, and nothing in this phase depends on staging. An exception to ground rule 2, not a change to it.
 
 - [x] **P9.1** Evidence endpoint, leaf storage, batcher, proofs, root recording (6.4, 9.3).
-- [ ] **P9.2** Hourly audit-log checkpoints as evidence leaves.
+- [x] **P9.2** Hourly audit-log checkpoints as evidence leaves.
 - [ ] **P9.3** `coa-agent` (9.6): `watch-coas`; `notarize` with settle time, state file, and offline spool. Packaged to run on a Windows instrument PC with nothing else installed.
 - [ ] **P9.4** Link evidence leaves to a COA in the console.
 - [ ] **P9.5** Audit package export, and `coa-verify audit` with `--files`.
@@ -356,6 +356,12 @@ Notes:
   - The worker ([evidence.ts](apps/worker/src/evidence.ts)): once an interval (10 minutes; `evidenceIntervalSeconds`) per organization, the waiting leaves go into one RFC 6962 tree in the order they were stored, and in one transaction the batch is closed, every leaf gets its index and proof (set 500 at a time in one statement each), the root is queued as a record of kind EvidenceRoot, and the audit log says so. No leaves, no batch. The batch follows its root to recorded and finalized, and back to closed if a reorganization drops it.
   - Creation order: two leaves can be stored in the same millisecond, so migration 0013 gives each a sequence number, which the batcher reads them by.
   - Tests: the API's rules and permissions ([test/evidence.test.ts](apps/api/test/evidence.test.ts)), and on a local chain ([test/evidence.test.ts](apps/worker/test/evidence.test.ts)) a batch of three whose root is a Recorded event of kind 3 and whose proofs verify with core in order, a tampered manifest that no longer does, later leaves in the next interval, an empty interval with no batch, finality reaching the batches, and a proof refused while the root's transaction is held back.
+- P9.2 (done 2026-11-16):
+  - The worker ([checkpoint.ts](apps/worker/src/checkpoint.ts)): the first tick of each hour makes an evidence leaf of kind `audit-log` covering the entries from the one after the last checkpoint's to the head: path `audit-log/<first>-<last>`, size the number of entries, and the head's hash. It runs before the evidence batcher, so the leaf goes into the batch closed in the same tick. The leaf, the cursors, and an `audit.checkpoint` entry are written in one transaction. The first tick for an organization only starts the clock, so a new deployment does not send a transaction for every lab at once.
+  - The worker's own entries alone call for no checkpoint (written into spec 9.3): each checkpoint leads to a batch, a transaction, and a seal, all logged by the worker, and each entry would otherwise call for the next checkpoint, every hour for ever: a transaction an hour, and an Ethereum seal a day, for an idle lab. They are covered by the next checkpoint something else calls for.
+  - The API refuses `audit-log` leaves from clients (`422`, spec 9.2), so a checkpoint on-chain is always the service's own log.
+  - The soak tool ([report.ts](tools/soak/src/report.ts)) reads each record's kind: evidence roots are counted apart from other records, a transaction of roots alone is in the totals and the balance check but not in the cost of a record, and the month's projection has a column for hourly checkpoints. Its README no longer describes the linear fit replaced during P8.9.
+  - Tests: [test/checkpoint.test.ts](apps/worker/test/checkpoint.test.ts) (what a checkpoint commits, once an hour, each starting where the last ended; the worker's own entries call for none and are covered by the next; a rewritten entry breaks the chain, and a rebuilt chain no longer ends at the committed head); on a local chain ([test/evidence.test.ts](apps/worker/test/evidence.test.ts)) the checkpoint's proof verifies against the root on-chain, the log up to its head verifies with `verifyAuditChain` and ends at the committed hash, idle hours make none, and the next shares a batch with a submitted leaf; the API's refusal; the soak report's checkpoint accounting.
 
 ## Phase 10 — Hardening (L)
 
@@ -469,7 +475,7 @@ Work that is not code and can run alongside the build.
 | 6 Lab console | Done 2026-11-11; owner checkpoint 2 deferred, still open |
 | 7 Batch history | Done 2026-11-12 |
 | 8 Test networks, Ethereum seal, policy demo | In progress: P8.1, P8.6, P8.7, P8.8, and P8.10 done; P8.2 prepared up to the owner; P8.9's soak harness built and tested locally; P8.3, P8.4, P8.5, and P8.9's three-day run need the owner's Azure subscription, domain, RPC providers, and licence decision (O2) |
-| 9 Evidence, agent, audit | In progress (started 2026-11-15 with the owner's agreement, while Phase 8 waits on the owner): P9.1 done |
+| 9 Evidence, agent, audit | In progress (started 2026-11-15 with the owner's agreement, while Phase 8 waits on the owner): P9.1 and P9.2 done |
 | 10 Hardening | Not started |
 | 11 Launch | Not started |
 | 12 State mode and transparency | Not started |

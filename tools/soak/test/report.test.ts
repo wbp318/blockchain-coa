@@ -149,6 +149,54 @@ describe("the report", () => {
     expect(r.withinTarget.met).toBe(true);
   });
 
+  test("a transaction of evidence roots alone is a checkpoint: in the totals, not a record's cost", () => {
+    const events = log();
+    const stop = events.pop() as SoakEvent;
+    const fee = 60_000n * (GWEI / 100n);
+    events.push({
+      type: "tx",
+      at: at(1700),
+      txHash: "0xcp",
+      block: 119,
+      blockTime: at(1690),
+      from: SIGNER,
+      gasUsed: "60000",
+      effectiveGasPrice: (GWEI / 100n).toString(),
+      l1Fee: "0",
+      fee: fee.toString(),
+      records: ["root"],
+      kinds: [3],
+    });
+    events.push(stop);
+    const base = buildReport(log());
+    const r = buildReport(events);
+    expect(r.records).toMatchObject({ evidenceRoots: 1, other: 0, onChain: 20 });
+    expect(r.checkpoints).toMatchObject({ count: 1, totalFeeWei: fee.toString(), meanGas: 60_000 });
+    // Not in what a record costs, nor in the projection's sizes: only in what was paid.
+    expect(r.transactions.count).toBe(base.transactions.count);
+    expect(r.transactions.gasPerRecord).toEqual(base.transactions.gasPerRecord);
+    expect(r.projection.bySize).toEqual(base.projection.bySize);
+    expect(BigInt(r.transactions.totalFeeWei) - BigInt(base.transactions.totalFeeWei)).toBe(fee);
+    expect(r.daily[0]).toMatchObject({ records: 20, transactions: 11 });
+    // A month of them, one an hour.
+    const monthly = (Number(fee) / 1e18) * 2000 * 24 * (365.25 / 12);
+    for (const row of r.projection.rows) expect(row.monthlyCheckpointsUsd).toBeCloseTo(monthly);
+    expect(base.projection.rows[0]?.monthlyCheckpointsUsd).toBeNull();
+    const md = reportMarkdown(r);
+    expect(md).toContain("1 transactions carried only evidence roots");
+    expect(md).toContain("A month, hourly checkpoints");
+  });
+
+  test("an evidence root among a run's records is the service's, not another run's", () => {
+    const events = log();
+    const tx = events.find((e) => e.type === "tx");
+    if (tx?.type !== "tx") throw new Error("no tx");
+    tx.records.push("root");
+    tx.kinds = [1, 2, 3];
+    const r = buildReport(events);
+    expect(r.records).toMatchObject({ evidenceRoots: 1, other: 0 });
+  });
+
   test("the projection weighs each volume's batch sizes against the run's own, and never extrapolates", () => {
     const events = log();
     // Transactions of 1, 1, 1, 2, 2, 2, 3, 3, 3, 4 records using 30,000 + 100,000 gas a record and

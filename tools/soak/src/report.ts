@@ -25,6 +25,8 @@ export interface ProjectionRow {
   perRecordUsd: number | null;
   monthlyUsd: number | null;
   monthlySealsUsd: number | null;
+  /** The hourly audit-log checkpoint, a transaction an hour, at the run's average one. */
+  monthlyCheckpointsUsd: number | null;
 }
 
 export interface Report {
@@ -46,6 +48,11 @@ export interface Report {
     onChain: number;
     /** Queued but not seen in a finalized block when the report was made. */
     pending: number;
+    /**
+     * Evidence roots (kind 3) the service recorded: the hourly audit-log checkpoint, and evidence
+     * batches if anything submitted evidence.
+     */
+    evidenceRoots: number;
     /** Records of this issuer the run did not make (another run, a person in the console). */
     other: number;
     /** Records the lab refused, or that failed after every retry. */
@@ -88,6 +95,16 @@ export interface Report {
     differenceWei: string;
   } | null;
   seals: { count: number; totalFeeWei: string; meanFeeUsd: number | null; meanGas: number | null };
+  /**
+   * Transactions that carried only evidence roots. Their fees are in the totals and the balance
+   * check, but not in the per-record figures: they come once an hour whatever the volume.
+   */
+  checkpoints: {
+    count: number;
+    totalFeeWei: string;
+    meanFeeUsd: number | null;
+    meanGas: number | null;
+  };
   projection: {
     /** The run's transactions by the records each carried: their average gas and layer-1 fee. */
     bySize: { records: number; transactions: number; meanGas: number; meanL1Wei: number }[];
@@ -100,6 +117,10 @@ export interface Report {
 }
 
 const toUsd = (wei: number, ethUsd: number) => (wei / 1e18) * ethUsd;
+
+/** An evidence root's kind on-chain (spec 7.2). */
+const KIND_EVIDENCE_ROOT = 3;
+const CHECKPOINTS_A_DAY = 24;
 
 /**
  * The share of transactions carrying k records, for k = 1 to 50, when `mu` more records arrive on
@@ -186,6 +207,8 @@ export function buildReport(events: readonly SoakEvent[], ethUsd?: number): Repo
   const toFinal: number[] = [];
   const onChain = new Set<string>();
   let other = 0;
+  let evidenceRoots = 0;
+  const rootOnly: Extract<SoakEvent, { type: "tx" }>[] = [];
   const perRecordGas: number[] = [];
   const perRecordFee: number[] = [];
   const perTxRecords: number[] = [];
@@ -200,6 +223,18 @@ export function buildReport(events: readonly SoakEvent[], ethUsd?: number): Repo
     const fee = BigInt(t.fee);
     total += fee;
     l1 += BigInt(t.l1Fee);
+    const isRoot = (i: number) => t.kinds?.[i] === KIND_EVIDENCE_ROOT;
+    const day = t.blockTime.slice(0, 10);
+    const d = days.get(day) ?? { records: 0, transactions: 0, feeWei: 0n };
+    d.transactions++;
+    d.feeWei += fee;
+    days.set(day, d);
+    if (t.records.every((_, i) => isRoot(i))) {
+      evidenceRoots += n;
+      rootOnly.push(t);
+      continue;
+    }
+    d.records += n;
     perTxRecords.push(n);
     const size = bySize.get(n) ?? { gas: [], l1: [] };
     size.gas.push(Number(t.gasUsed));
@@ -208,12 +243,13 @@ export function buildReport(events: readonly SoakEvent[], ethUsd?: number): Repo
     prices.push(Number(t.effectiveGasPrice));
     const blockMs = Date.parse(t.blockTime) - offsetMs;
     const seenMs = Date.parse(t.at);
-    for (const h of t.records) {
+    for (const [i, h] of t.records.entries()) {
       perRecordGas.push(Number(t.gasUsed) / n);
       perRecordFee.push(Number(fee) / n);
       const q = queued.get(h);
       if (q === undefined) {
-        other++;
+        if (isRoot(i)) evidenceRoots++;
+        else other++;
         continue;
       }
       if (onChain.has(h)) continue;
@@ -221,12 +257,6 @@ export function buildReport(events: readonly SoakEvent[], ethUsd?: number): Repo
       toChain.push((blockMs - q.requestedMs) / 1000);
       toFinal.push((seenMs - q.requestedMs) / 1000);
     }
-    const day = t.blockTime.slice(0, 10);
-    const d = days.get(day) ?? { records: 0, transactions: 0, feeWei: 0n };
-    d.records += n;
-    d.transactions++;
-    d.feeWei += fee;
-    days.set(day, d);
   }
   const pending = [...queued.keys()].filter((h) => !onChain.has(h));
   const within = toChain.filter((s) => s <= TARGET_SECONDS).length;
@@ -257,6 +287,7 @@ export function buildReport(events: readonly SoakEvent[], ethUsd?: number): Repo
 
   const sealTotal = seals.reduce((s, e) => s + BigInt(e.fee), 0n);
   const sealMean = mean(seals.map((s) => Number(s.fee)));
+  const checkpointMean = mean(rootOnly.map((t) => Number(t.fee)));
   // The projection. What a record costs depends on how many share its transaction, which the
   // volume sets through the worker's batching: the first record opens a window of 5 s and the
   // arrivals in it join, so a transaction carries 1 + Poisson(rate x 5 s) records, up to 50. Each
@@ -292,6 +323,10 @@ export function buildReport(events: readonly SoakEvent[], ethUsd?: number): Repo
       monthlyUsd: perRecordUsd === null ? null : perRecordUsd * v * DAYS_A_MONTH,
       monthlySealsUsd:
         local || sealMean === undefined ? null : toUsd(sealMean, price) * DAYS_A_MONTH,
+      monthlyCheckpointsUsd:
+        local || checkpointMean === undefined
+          ? null
+          : toUsd(checkpointMean, price) * CHECKPOINTS_A_DAY * DAYS_A_MONTH,
     });
   }
 
@@ -310,6 +345,7 @@ export function buildReport(events: readonly SoakEvent[], ethUsd?: number): Repo
       queued: queued.size,
       onChain: onChain.size,
       pending: pending.length,
+      evidenceRoots,
       other,
       refused,
     },
@@ -349,6 +385,12 @@ export function buildReport(events: readonly SoakEvent[], ethUsd?: number): Repo
       totalFeeWei: sealTotal.toString(),
       meanFeeUsd: sealMean === undefined ? null : toUsd(sealMean, price),
       meanGas: mean(seals.map((s) => Number(s.gasUsed))) ?? null,
+    },
+    checkpoints: {
+      count: rootOnly.length,
+      totalFeeWei: rootOnly.reduce((s, t) => s + BigInt(t.fee), 0n).toString(),
+      meanFeeUsd: checkpointMean === undefined ? null : toUsd(checkpointMean, price),
+      meanGas: mean(rootOnly.map((t) => Number(t.gasUsed))) ?? null,
     },
     projection: {
       bySize: [...bySize.entries()]
@@ -407,6 +449,9 @@ export function reportMarkdown(r: Report): string {
   lines.push(`| On the chain, in a finalized block | ${r.records.onChain} |`);
   lines.push(`| Still pending | ${r.records.pending} |`);
   lines.push(`| Refused or failed after every retry | ${r.records.refused} |`);
+  lines.push(
+    `| Evidence roots: the hourly audit-log checkpoint, and evidence batches | ${r.records.evidenceRoots} |`,
+  );
   lines.push(`| Other records of this issuer seen | ${r.records.other} |`);
   lines.push("");
   lines.push("## Time to the chain");
@@ -437,7 +482,9 @@ export function reportMarkdown(r: Report): string {
   const t = r.transactions;
   lines.push("| | |");
   lines.push("|---|---|");
-  lines.push(`| Transactions | ${t.count} |`);
+  lines.push(
+    `| Transactions | ${t.count}${r.checkpoints.count > 0 ? `, and ${r.checkpoints.count} carrying only evidence roots (below)` : ""} |`,
+  );
   lines.push(
     `| Records a transaction | ${num(t.recordsPerTx.mean, 2)} on average, ${num(t.recordsPerTx.max, 0)} at most |`,
   );
@@ -485,6 +532,15 @@ export function reportMarkdown(r: Report): string {
       : `${r.seals.count} seals recorded during the run, ${local ? "" : `${usd(r.seals.meanFeeUsd)} `}each on average (${num(r.seals.meanGas ?? undefined, 0)} gas), ${eth(r.seals.totalFeeWei)} in all.`,
   );
   lines.push("");
+  lines.push("## Audit-log checkpoints");
+  lines.push("");
+  const c = r.checkpoints;
+  lines.push(
+    c.count === 0
+      ? "No transaction carried only evidence roots during the run."
+      : `${c.count} transactions carried only evidence roots, the hourly audit-log checkpoint's (spec 9.3), ${local ? "" : `${usd(c.meanFeeUsd)} `}each on average (${num(c.meanGas ?? undefined, 0)} gas), ${eth(c.totalFeeWei)} in all. They are in the totals and the balance check above, not in the figures a record: one comes each hour the lab is active, whatever its volume.`,
+  );
+  lines.push("");
   lines.push("## A month at other volumes");
   lines.push("");
   const p = r.projection;
@@ -510,18 +566,18 @@ export function reportMarkdown(r: Report): string {
     }
   } else {
     lines.push(
-      `Gas is priced at the run's median effective gas price, ${num((p.gasPriceWei ?? 0) / 1e9, 6)} gwei, and the daily seal at the run's average seal.`,
+      `Gas is priced at the run's median effective gas price, ${num((p.gasPriceWei ?? 0) / 1e9, 6)} gwei; the daily seal and the hourly checkpoint at the run's average ones.`,
     );
     lines.push("");
     lines.push(
-      "| Records a day | Records a transaction | Gas a record | A record | A month, records | A month, daily seals |",
+      "| Records a day | Records a transaction | Gas a record | A record | A month, records | A month, daily seals | A month, hourly checkpoints |",
     );
-    lines.push("|---|---|---|---|---|---|");
+    lines.push("|---|---|---|---|---|---|---|");
     for (const row of p.rows) {
       lines.push(
         row.covered
-          ? `| ${num(row.recordsPerDay, 0)} | ${num(row.recordsPerTx, 2)} | ${num(row.gasPerRecord ?? undefined, 0)} | ${usd(row.perRecordUsd)} | ${usd(row.monthlyUsd)} | ${usd(row.monthlySealsUsd)} |`
-          : `| ${num(row.recordsPerDay, 0)} | ${num(row.recordsPerTx, 2)} | ${notSeen} | | | ${usd(row.monthlySealsUsd)} |`,
+          ? `| ${num(row.recordsPerDay, 0)} | ${num(row.recordsPerTx, 2)} | ${num(row.gasPerRecord ?? undefined, 0)} | ${usd(row.perRecordUsd)} | ${usd(row.monthlyUsd)} | ${usd(row.monthlySealsUsd)} | ${usd(row.monthlyCheckpointsUsd)} |`
+          : `| ${num(row.recordsPerDay, 0)} | ${num(row.recordsPerTx, 2)} | ${notSeen} | | | ${usd(row.monthlySealsUsd)} | ${usd(row.monthlyCheckpointsUsd)} |`,
       );
     }
   }
