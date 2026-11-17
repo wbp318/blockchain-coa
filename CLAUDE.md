@@ -83,6 +83,7 @@ Package names are `@vcoa/<dir>`. Everything is proprietary, all rights reserved 
 - **Markdown is not formatted by Biome.** Its table formatter treats a `|` inside a code span as a column break and corrupted a row of [docs/protocol.md](docs/protocol.md) once; [biome.json](biome.json) excludes `**/*.md`.
 - **Dependency install scripts** are denied unless allowed in [pnpm-workspace.yaml](pnpm-workspace.yaml) under `allowBuilds`. Do not approve one without a reason.
 - **New dependencies** must pass `pnpm check:licenses`. `core` may depend only on `@noble/hashes`, `@noble/curves`, and zod.
+- **Releases** are annotated git tags with GitHub release notes, cut only from a `main` commit whose CI passed. Until launch the version is `0.<phase>.<n>`: the minor number is the phase in progress, the patch counts releases within it; launch (Phase 11) is `1.0.0`. The packages stay at `0.0.0`, since none is published (spec O2). The notes say what changed since the last release, what waits for the owner, and the verifier's reproducible build hash from CI (plan P5.9), so a deployed verifier can be checked against the release.
 
 ## Windows notes
 
