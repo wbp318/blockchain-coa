@@ -341,7 +341,7 @@ Started on 2026-11-15 before Phase 8's acceptance checks pass, with the owner's 
 
 - [x] **P9.1** Evidence endpoint, leaf storage, batcher, proofs, root recording (6.4, 9.3).
 - [x] **P9.2** Hourly audit-log checkpoints as evidence leaves.
-- [ ] **P9.3** `coa-agent` (9.6): `watch-coas`; `notarize` with settle time, state file, and offline spool. Packaged to run on a Windows instrument PC with nothing else installed.
+- [x] **P9.3** `coa-agent` (9.6): `watch-coas`; `notarize` with settle time, state file, and offline spool. Packaged to run on a Windows instrument PC with nothing else installed.
 - [ ] **P9.4** Link evidence leaves to a COA in the console.
 - [ ] **P9.5** Audit package export, and `coa-verify audit` with `--files`.
 - [ ] **P9.6** Tests for threat T8: change any file and the mismatch is reported at the right leaf. A 10,000-leaf batch builds and proves within budget.
@@ -362,6 +362,13 @@ Notes:
   - The API refuses `audit-log` leaves from clients (`422`, spec 9.2), so a checkpoint on-chain is always the service's own log.
   - The soak tool ([report.ts](tools/soak/src/report.ts)) reads each record's kind: evidence roots are counted apart from other records, a transaction of roots alone is in the totals and the balance check but not in the cost of a record, and the month's projection has a column for hourly checkpoints. Its README no longer describes the linear fit replaced during P8.9.
   - Tests: [test/checkpoint.test.ts](apps/worker/test/checkpoint.test.ts) (what a checkpoint commits, once an hour, each starting where the last ended; the worker's own entries call for none and are covered by the next; a rewritten entry breaks the chain, and a rebuilt chain no longer ends at the committed head); on a local chain ([test/evidence.test.ts](apps/worker/test/evidence.test.ts)) the checkpoint's proof verifies against the root on-chain, the log up to its head verifies with `verifyAuditChain` and ends at the committed hash, idle hours make none, and the next shares a batch with a submitted leaf; the API's refusal; the soak report's checkpoint accounting.
+- P9.3 (done 2026-11-17):
+  - `notarize` ([notarize.ts](apps/agent/src/notarize.ts)): each folder or file directly in the data folder is a run and one evidence leaf, with paths relative to the data folder. A run is notarized once nothing in it, folders included, has changed for the settle time and no file changed while it was hashed. The state file keeps each file's hash by size and modification time, and each run's last manifest, so a run is sent once and notarized again only if it changes. Links and junctions are not followed; `Thumbs.db`, `desktop.ini`, `.DS_Store`, and Office lock files are ignored.
+  - The spool: every manifest is written to disk before it is sent, under an Idempotency-Key derived from its content, so an outage, a crash, or a lost answer neither loses it nor sends it twice; a refused one goes to `spool/failed/` with the API's answer. A leaf's `createdAt` is when its manifest was built.
+  - `watch-coas` ([watch-coas.ts](apps/agent/src/watch-coas.ts)): a PDF and its same-named JSON sidecar (`draft`, and optionally `intakeId`, `coaId`, `stamp`) become a draft COA once both are still for 30 seconds, then move to `processed/` beside the API's answer; a refused pair goes to `failed/` with the reason, under one name so the pair stays together. The folder is the queue while the API is out of reach.
+  - The command line ([cli.ts](apps/agent/src/cli.ts)): the key from `COA_AGENT_KEY` or `--key-file`, never an option; state per data folder under `%LOCALAPPDATA%\coa-agent`; `--dry-run` prints manifests without sending; exit 0, 1 (something refused), or 2 (usage). Spec 9.6 now says all of this: the spec named the commands and duties but not the sidecar, what a run is, or where the key and state live.
+  - The executable ([scripts/package.ts](apps/agent/scripts/package.ts)): Vite bundles the agent into one CommonJS file, Node 24's single executable application support makes it a blob, and postject (MIT, new) injects it into a copy of node.exe: about 90 MB, nothing to install. The script starts it to check its version, which is `git describe`. CI builds it on Windows with the full history and keeps it as the `coa-agent-windows` artifact. Injecting invalidates node.exe's signature; signing with the company's certificate is an owner task at launch. Setup on an instrument PC, as a scheduled task, is in [apps/agent/README.md](apps/agent/README.md).
+  - Tests (20): against the real API in memory, with a network that can fail or lose an answer after the API acted: settling, manifests and their paths, nothing twice, touched versus changed, the hash cache, links not followed, the spool through an outage (the leaf keeps its build time) and a lost answer (one leaf), refusals set aside; the COA folder's upload, waiting, refusals (the agent's and the API's), the outage, a lost answer (one draft), and name clashes; the command line's usage errors, key file, and a watch that stops cleanly; and the bundle run alone from outside the repository.
 
 ## Phase 10 — Hardening (L)
 
@@ -475,7 +482,7 @@ Work that is not code and can run alongside the build.
 | 6 Lab console | Done 2026-11-11; owner checkpoint 2 deferred, still open |
 | 7 Batch history | Done 2026-11-12 |
 | 8 Test networks, Ethereum seal, policy demo | In progress: P8.1, P8.6, P8.7, P8.8, and P8.10 done; P8.2 prepared up to the owner; P8.9's soak harness built and tested locally; P8.3, P8.4, P8.5, and P8.9's three-day run need the owner's Azure subscription, domain, RPC providers, and licence decision (O2) |
-| 9 Evidence, agent, audit | In progress (started 2026-11-15 with the owner's agreement, while Phase 8 waits on the owner): P9.1 and P9.2 done |
+| 9 Evidence, agent, audit | In progress (started 2026-11-15 with the owner's agreement, while Phase 8 waits on the owner): P9.1 to P9.3 done |
 | 10 Hardening | Not started |
 | 11 Launch | Not started |
 | 12 State mode and transparency | Not started |

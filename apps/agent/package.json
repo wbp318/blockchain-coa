@@ -17,10 +17,20 @@
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
-    "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.scripts.json",
+    "test": "vitest run",
+    "package": "node scripts/package.ts"
   },
   "dependencies": {
     "@vcoa/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@vcoa/api": "workspace:*",
+    "@vcoa/db": "workspace:*",
+    "postject": "1.0.0-alpha.6",
+    "vite": "8.3.7"
+  },
+  "bin": {
+    "coa-agent": "./dist/bin.js"
   }
 }
