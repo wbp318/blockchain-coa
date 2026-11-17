@@ -1,6 +1,7 @@
 /** Version of the Verified COA protocol this package implements (spec section 6). */
 export const PROTOCOL_VERSION = 1;
 
+export * from "./audit-package.ts";
 export * from "./batch-ref.ts";
 export * from "./canonical-json.ts";
 export * from "./chain-access.ts";

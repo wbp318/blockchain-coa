@@ -1,10 +1,13 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { type IssuerMetadata, KIND, recordHash, utf8Encode } from "@vcoa/core";
+import { zipSync } from "fflate";
 import { describe, expect, test } from "vitest";
+import { auditPackage } from "../../core/test/audit-world.ts";
 import { revocationNotice } from "../../core/test/fixtures.ts";
 import { ISSUED, S1, World } from "../../core/test/world.ts";
 import { type CliIO, EXIT, type FetchResponse, runCli, USAGE_EXIT } from "../src/index.ts";
+import { joinPath } from "../src/node-io.ts";
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 const json = (v: unknown) => utf8Encode(JSON.stringify(v));
@@ -70,7 +73,8 @@ describe("basics", () => {
     expect(await runCli(["coa.pdf"], e.io)).toBe(USAGE_EXIT); // which lab?
     expect(await runCli(["bundle.json", ...PIN.slice(0, 6)], e.io)).toBe(USAGE_EXIT); // no RPC
     expect(await runCli(["3N8KQ2T7VWXYZ0123456789ABC", ...PIN], e.io)).toBe(USAGE_EXIT); // coaId without base
-    expect(await runCli(["audit", "x.zip"], e.io)).toBe(USAGE_EXIT);
+    expect(await runCli(["audit"], e.io)).toBe(USAGE_EXIT);
+    expect(await runCli(["replay", "seals"], e.io)).toBe(USAGE_EXIT);
     // seal: a target, and the seal chain's endpoints, are needed; block bounds are numbers.
     expect(await runCli(["seal"], e.io)).toBe(USAGE_EXIT);
     expect(await runCli(["seal", "verify.examplelab.com", "--rpc", "https://a"], e.io)).toBe(
@@ -302,5 +306,87 @@ describe("coa-verify issuer, against a local static server", () => {
     } finally {
       server.close();
     }
+  });
+});
+
+describe("coa-verify audit (spec 9.5, S7)", () => {
+  /** A package as a zip, the World it was made in, and its raw-data leaf's files as listed. */
+  function audit() {
+    const pkg = auditPackage();
+    const zip = zipSync(Object.fromEntries(pkg.files));
+    const rawFiles = pkg.proofs[0]?.leaf.manifest as {
+      path: string;
+      size: number;
+      sha256: string;
+    }[];
+    return { ...pkg, zip, rawFiles };
+  }
+
+  test("a zip: every part checked against the chain, VALID", async () => {
+    const a = audit();
+    const e = env(a.w, { files: { "package.zip": a.zip } });
+    expect(await runCli(["audit", "package.zip", ...PIN], e.io)).toBe(EXIT.VALID);
+    const text = e.out.join("\n");
+    expect(text).toMatch(/^VALID: Every record, proof, and log entry checks against the chain/);
+    expect(text).toMatch(/pass {2}manifest\.json/);
+    expect(text).toMatch(new RegExp(`pass  ${a.rec.coaId}  VALID`));
+    expect(text).toMatch(/pass {2}entries 1 to 6 {2}unchanged since its checkpoint was recorded/);
+    expect(text).toMatch(/existed by 2026-11-09T14:50:00Z/);
+  });
+
+  test("a folder, and --json without the proofs", async () => {
+    const a = audit();
+    const files: Record<string, Uint8Array> = {};
+    for (const [path, bytes] of a.files) files[joinPath("pkg", path)] = bytes;
+    const e = env(a.w, { files });
+    e.io.listFiles = async (dir) => (dir === "pkg" ? [...a.files.keys()] : []);
+    expect(await runCli(["audit", "pkg", "--json", ...PIN], e.io)).toBe(EXIT.VALID);
+    const r = JSON.parse(e.out.join("\n"));
+    expect(r.verdict).toBe("VALID");
+    expect(r.evidence).toHaveLength(2);
+    expect(r.evidence[0]).not.toHaveProperty("proof");
+  });
+
+  test("--files: the raw data matches, or each changed or missing file is named at its leaf", async () => {
+    const a = audit();
+    const e = env(a.w, { files: { "package.zip": a.zip } });
+    const disk = new Map(
+      a.rawFiles.map((f) => [joinPath("raw", f.path), { size: f.size, sha256: f.sha256 }]),
+    );
+    e.io.hashFile = async (p) => disk.get(p);
+    expect(await runCli(["audit", "package.zip", "--files", "raw", ...PIN], e.io)).toBe(EXIT.VALID);
+    expect(e.out.join("\n")).toMatch(/all 2 file\(s\) match/);
+
+    const first = a.rawFiles[0] as { path: string; size: number };
+    const second = a.rawFiles[1] as { path: string };
+    disk.set(joinPath("raw", first.path), { size: first.size, sha256: "f".repeat(64) });
+    disk.delete(joinPath("raw", second.path));
+    const e2 = env(a.w, { files: { "package.zip": a.zip } });
+    e2.io.hashFile = async (p) => disk.get(p);
+    expect(await runCli(["audit", "package.zip", "--files", "raw", ...PIN], e2.io)).toBe(
+      EXIT.INVALID,
+    );
+    const text = e2.out.join("\n");
+    expect(text).toMatch(/^INVALID/);
+    expect(text).toContain(`${a.rawFiles[0]?.path}: content differs`);
+    expect(text).toContain(`${a.rawFiles[1]?.path}: missing`);
+    expect(text).toMatch(new RegExp(`FAIL  ${a.raw.slice(0, 12)}`));
+  });
+
+  test("a changed package is INVALID, a broken zip is ERROR, and no package is a usage error", async () => {
+    const a = audit();
+    const changed = new Map(a.files);
+    changed.set("issuer.json", new TextEncoder().encode("{}"));
+    const e = env(a.w, { files: { "package.zip": zipSync(Object.fromEntries(changed)) } });
+    expect(await runCli(["audit", "package.zip", ...PIN], e.io)).toBe(EXIT.INVALID);
+    expect(e.out.join("\n")).toMatch(
+      /FAIL {2}manifest\.json {2}issuer\.json: its SHA-256 does not match/,
+    );
+
+    const broken = env(a.w, { files: { "package.zip": new TextEncoder().encode("not a zip") } });
+    expect(await runCli(["audit", "package.zip", ...PIN], broken.io)).toBe(EXIT.ERROR);
+    expect(broken.out.join("\n")).toMatch(/is not a zip/);
+
+    expect(await runCli(["audit", ...PIN], env(a.w).io)).toBe(USAGE_EXIT);
   });
 });

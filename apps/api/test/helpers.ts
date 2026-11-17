@@ -5,8 +5,11 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  chainRecords,
   createOrganization,
   type Database,
+  evidenceBatches,
+  evidenceLeaves,
   FileStorage,
   openDatabase,
   organizations,
@@ -353,4 +356,47 @@ export async function keyClient(env: Env, scopes: string[]): Promise<Client> {
   const c = new Client(env);
   c.bearer = made.json.key;
   return c;
+}
+
+/**
+ * An evidence batch as the worker closes one (P9.1), without a chain: its leaves get their batch
+ * and index, and when `recorded` its root is in chain_records as recorded in block 42. The root is
+ * a stand-in; tests that verify proofs against a chain use the worker's (apps/worker/test).
+ */
+export async function evidenceBatch(env: Env, leaves: string[], recorded: boolean) {
+  const root = sha256(new TextEncoder().encode(leaves.join("")));
+  const now = env.clock.now();
+  return env.db.withOrg(env.orgId, async (tx) => {
+    const [b] = await tx
+      .insert(evidenceBatches)
+      .values({
+        orgId: env.orgId,
+        root,
+        size: leaves.length,
+        state: recorded ? "recorded" : "closed",
+        createdAt: now,
+        closedAt: now,
+      })
+      .returning({ id: evidenceBatches.id });
+    const id = (b as { id: number }).id;
+    for (const [i, h] of leaves.entries()) {
+      await tx
+        .update(evidenceLeaves)
+        .set({ batchId: id, leafIndex: i })
+        .where(eq(evidenceLeaves.leafHash, h));
+    }
+    if (recorded) {
+      await tx.insert(chainRecords).values({
+        orgId: env.orgId,
+        recordHash: root,
+        kind: 3,
+        txHash: `0x${"ab".repeat(32)}`,
+        blockNumber: 42,
+        blockHash: `0x${"cd".repeat(32)}`,
+        recordedAt: now,
+        updatedAt: now,
+      });
+    }
+    return { id, root };
+  });
 }

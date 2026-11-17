@@ -14,6 +14,7 @@ import { can } from "../roles.ts";
 import { navigate } from "../router.ts";
 import { Cancelled, type Me, useStepUp } from "../session.tsx";
 import { ErrorNote, Hash, Link, Page, StateBadge } from "../ui.tsx";
+import { saveFrom } from "./audit.tsx";
 import { Preview, previewable } from "./coa-editor.tsx";
 import type { CoaView } from "./coas.tsx";
 
@@ -43,6 +44,7 @@ export function CoaIssued({
   const number = str(getPath(r, "report.number")) || coa.coaId;
   const base = `/api/v1/coas/${coa.coaId}`;
   const evidence = evidenceOf(r);
+  const [packageError, setPackageError] = useState<unknown>();
   const product = str(getPath(r, "sample.name"));
   const lot = str(getPath(r, "sample.batch.number")) || str(getPath(r, "sample.tracking.id"));
   return (
@@ -117,6 +119,25 @@ export function CoaIssued({
               </a>{" "}
               <span className="muted">for checking the COA without this lab's site</span>
             </li>
+            {can(me.roles, "audit") && (
+              <li>
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() =>
+                    saveFrom("/api/v1/audit-packages", `audit-${number}.zip`, {
+                      coaId: coa.coaId,
+                    }).catch(setPackageError)
+                  }
+                >
+                  The audit package (zip)
+                </button>{" "}
+                <span className="muted">
+                  with its intake, evidence, and audit log, for an auditor
+                </span>
+                <ErrorNote error={packageError} />
+              </li>
+            )}
           </ul>
           {evidence.length > 0 && (
             <>

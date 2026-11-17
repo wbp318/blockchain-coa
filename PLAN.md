@@ -343,7 +343,7 @@ Started on 2026-11-15 before Phase 8's acceptance checks pass, with the owner's 
 - [x] **P9.2** Hourly audit-log checkpoints as evidence leaves.
 - [x] **P9.3** `coa-agent` (9.6): `watch-coas`; `notarize` with settle time, state file, and offline spool. Packaged to run on a Windows instrument PC with nothing else installed.
 - [x] **P9.4** Link evidence leaves to a COA in the console.
-- [ ] **P9.5** Audit package export, and `coa-verify audit` with `--files`.
+- [x] **P9.5** Audit package export, and `coa-verify audit` with `--files`.
 - [ ] **P9.6** Tests for threat T8: change any file and the mismatch is reported at the right leaf. A 10,000-leaf batch builds and proves within budget.
 - [ ] **P9.7** `coa-verify replay`: verify records from the published seals and leaf lists alone, with the records chain switched off (spec 8.5). This is the proof that the system survives the loss of Base.
 
@@ -374,6 +374,13 @@ Notes:
   - The draft checks ([coas/draft.ts](apps/api/src/coas/draft.ts)): each leaf a COA links (6.2 `evidence`) must be the lab's own, of the kind the link states, and linked once, or approval is blocked; a leaf whose batch is not on-chain yet is a warning, since verifiers flag evidence recorded after the COA (`evidence.inclusion`). Approval freezes the links into the record. Spec 9.1 and 9.2 now say so. The public bundle carries no evidence proofs: they go in the audit package (P9.5), so manifests never reach the verifier.
   - The console ([pages/evidence.tsx](apps/console/src/pages/evidence.tsx)): an Evidence section for publishers, approvers, and auditors, with leaves filtered by lab sample and kind, the batches, and a leaf's page (its files, batch and anchor, the COAs it supports, and the proof to download). The COA editor gains an Evidence part: the sample's leaves found and linked with a label from their instrument and run, or a leaf linked by fingerprint, each with its state; the issued COA lists the evidence its record links.
   - Tests: the API's lists, paging, batches, anchors, the draft checks, and approval freezing the links ([test/evidence-links.test.ts](apps/api/test/evidence-links.test.ts)); the console's link helpers, routes, and sections; and a browser test ([console-evidence.spec.ts](tests/e2e/specs/console-evidence.spec.ts)) in which a publisher links the sample's two leaves, is warned about the one not yet on-chain, removes it, then finds both on the Evidence page and downloads the recorded one's proof. The e2e lab gained controls for sending evidence and making a draft.
+- P9.5 (done 2026-11-17):
+  - Core ([audit-package.ts](packages/core/src/audit-package.ts)), tests first: `verifyAuditPackage` checks a package's manifest (every file listed with its SHA-256, nothing unlisted, the issuer being checked), `issuer.json` against the on-chain metadata hash, each COA and intake bundle with `verify()` (a COA's evidence proofs supplied to `evidence.inclusion`), each evidence proof to a root recorded as an evidence root, and each run of the audit log as a whole hash chain ending at a checkpoint in the package. A run no checkpoint ends is a warning. The audit-log entry hash moved into core (`auditEntryHash`), and the database uses it, so the service and an auditor compute it one way.
+  - The API ([routes/audit-packages.ts](apps/api/src/routes/audit-packages.ts)): `POST /api/v1/audit-packages` builds the zip (fflate, MIT, already in the tree) for a COA (with its corrections, intakes, linked evidence, and the evidence of its lab sample), a lab sample, or a date range, with the audit log in runs that each end at the first hourly checkpoint after them. Leaves not yet on-chain are left out and counted in the export's audit entry. Intake bundles are built now too, by the same code as COA bundles. The idempotency layer keeps a binary answer in base64 with its file name, so a repeated request gets the same zip, byte for byte.
+  - The CLI ([run.ts](packages/cli/src/run.ts)): `coa-verify audit <package.zip | folder> [--files <dir>]`, the issuer pinned by flags or resolved from the package's `issuer.json` domain; `--files` re-hashes each raw-data leaf's files by their manifest paths and names a missing or changed file at its leaf and path. Exit codes 0, 20, 30; `--json` gives the report without the proofs.
+  - The console: an Audit package section on the Audit page (one COA, a lab sample, or two dates), and an audit-package link on an issued COA's page for auditors and administrators.
+  - Scenario S7 ([scenarios.test.ts](apps/worker/test/scenarios.test.ts)), half of the phase's acceptance check (the other is P9.7's replay), on a local chain: the lab agent notarizes a run of real files, the worker records its root, the COA links the leaf and is recorded, the hourly checkpoint seals the log, an auditor builds the package, and `coa-verify audit --files` gives VALID against the chain; one raw file changed afterwards makes it INVALID, with `run-42/data.raw: content differs`.
+  - Tests: core (9), the API (6: scopes, manifest, runs, the skipped leaf, permissions, a byte-for-byte replay), the CLI (4), the console's package download in the browser, and S7.
 
 ## Phase 10 — Hardening (L)
 
@@ -487,7 +494,7 @@ Work that is not code and can run alongside the build.
 | 6 Lab console | Done 2026-11-11; owner checkpoint 2 deferred, still open |
 | 7 Batch history | Done 2026-11-12 |
 | 8 Test networks, Ethereum seal, policy demo | In progress: P8.1, P8.6, P8.7, P8.8, and P8.10 done; P8.2 prepared up to the owner; P8.9's soak harness built and tested locally; P8.3, P8.4, P8.5, and P8.9's three-day run need the owner's Azure subscription, domain, RPC providers, and licence decision (O2) |
-| 9 Evidence, agent, audit | In progress (started 2026-11-15 with the owner's agreement, while Phase 8 waits on the owner): P9.1 to P9.4 done |
+| 9 Evidence, agent, audit | In progress (started 2026-11-15 with the owner's agreement, while Phase 8 waits on the owner): P9.1 to P9.5 done; scenario S7 passes end to end |
 | 10 Hardening | Not started |
 | 11 Launch | Not started |
 | 12 State mode and transparency | Not started |

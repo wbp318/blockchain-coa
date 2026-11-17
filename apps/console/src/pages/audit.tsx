@@ -35,6 +35,25 @@ interface Filters {
 
 const EMPTY: Filters = { action: "", actor: "", subject: "", from: "", to: "" };
 /** A date field's value as the start (or the end) of that day, in the browser's time zone. */
+/** POST `body` and save the file that comes back, under the name the server gives it. */
+export async function saveFrom(path: string, fallbackName: string, body: unknown): Promise<void> {
+  const res = await fetch(path, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "content-type": "application/json", "x-vcoa-csrf": "1" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => ({})));
+  const name =
+    /filename="([^"]+)"/.exec(res.headers.get("content-disposition") ?? "")?.[1] ?? fallbackName;
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
 const dayStart = (d: string) => (d ? new Date(`${d}T00:00:00`).toISOString() : "");
 const dayEnd = (d: string) => (d ? new Date(`${d}T23:59:59.999`).toISOString() : "");
 
@@ -91,26 +110,11 @@ export function AuditPage({ api, me }: { api: Api; me: Me }) {
   const download = async (format: "csv" | "jsonl") => {
     setExportError(undefined);
     try {
-      const res = await fetch("/api/v1/audit/export", {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "content-type": "application/json", "x-vcoa-csrf": "1" },
-        body: JSON.stringify({
-          format,
-          ...(filters.from ? { from: dayStart(filters.from) } : {}),
-          ...(filters.to ? { to: dayEnd(filters.to) } : {}),
-        }),
+      await saveFrom("/api/v1/audit/export", `audit.${format}`, {
+        format,
+        ...(filters.from ? { from: dayStart(filters.from) } : {}),
+        ...(filters.to ? { to: dayEnd(filters.to) } : {}),
       });
-      if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => ({})));
-      const name =
-        /filename="([^"]+)"/.exec(res.headers.get("content-disposition") ?? "")?.[1] ??
-        `audit.${format}`;
-      const url = URL.createObjectURL(await res.blob());
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = name;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 10_000);
       first.reload();
     } catch (e) {
       setExportError(e);
@@ -251,6 +255,112 @@ export function AuditPage({ api, me }: { api: Api; me: Me }) {
           Show older entries
         </button>
       )}
+      <AuditPackage onBuilt={first.reload} />
     </Page>
+  );
+}
+
+/**
+ * An audit package (spec 9.5): one zip for an auditor, checked with `coa-verify audit` against
+ * the chain without trusting the lab: one COA and what stands behind it, a lab sample, or dates.
+ */
+function AuditPackage({ onBuilt }: { onBuilt: () => void }) {
+  const [scope, setScope] = useState<"coa" | "sample" | "dates">("coa");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>();
+  const build = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const value = (k: string) => String(f.get(k) ?? "").trim();
+    const body =
+      scope === "coa"
+        ? { coaId: value("pkg-coa") }
+        : scope === "sample"
+          ? { labSampleId: value("pkg-sample") }
+          : { from: dayStart(value("pkg-from")), to: dayEnd(value("pkg-to")) };
+    setBusy(true);
+    setError(undefined);
+    try {
+      await saveFrom("/api/v1/audit-packages", "audit-package.zip", body);
+      onBuilt();
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="panel" aria-labelledby="pkg-title">
+      <h2 id="pkg-title">Audit package</h2>
+      <p>
+        One zip for an auditor or a regulator: the COAs and their proof bundles and PDFs, their
+        intakes, the evidence proofs for their raw data, and the audit-log entries about them up to
+        the hourly checkpoint that seals them. The auditor checks it against the blockchain with{" "}
+        <code>coa-verify audit</code>, and with <code>--files</code> re-hashes the lab's raw data
+        against the evidence. Building one is recorded in this log.
+      </p>
+      <form onSubmit={build}>
+        <fieldset>
+          <legend>What it covers</legend>
+          <label className="check">
+            <input
+              type="radio"
+              name="pkg-scope"
+              checked={scope === "coa"}
+              onChange={() => setScope("coa")}
+            />{" "}
+            One COA, with its corrections, intake, and evidence
+          </label>
+          <label className="check">
+            <input
+              type="radio"
+              name="pkg-scope"
+              checked={scope === "sample"}
+              onChange={() => setScope("sample")}
+            />{" "}
+            Everything for a lab sample
+          </label>
+          <label className="check">
+            <input
+              type="radio"
+              name="pkg-scope"
+              checked={scope === "dates"}
+              onChange={() => setScope("dates")}
+            />{" "}
+            Everything between two dates
+          </label>
+        </fieldset>
+        {scope === "coa" && (
+          <>
+            <label htmlFor="pkg-coa">COA ID</label>
+            <input id="pkg-coa" name="pkg-coa" required spellCheck={false} />
+          </>
+        )}
+        {scope === "sample" && (
+          <>
+            <label htmlFor="pkg-sample">Lab sample ID</label>
+            <input id="pkg-sample" name="pkg-sample" required />
+          </>
+        )}
+        {scope === "dates" && (
+          <div className="grid">
+            <div>
+              <label htmlFor="pkg-from">From</label>
+              <input id="pkg-from" name="pkg-from" type="date" required />
+            </div>
+            <div>
+              <label htmlFor="pkg-to">To</label>
+              <input id="pkg-to" name="pkg-to" type="date" required />
+            </div>
+          </div>
+        )}
+        <div className="buttons">
+          <button type="submit" disabled={busy}>
+            {busy ? "Building…" : "Build the audit package"}
+          </button>
+        </div>
+      </form>
+      <ErrorNote error={error} />
+    </section>
   );
 }

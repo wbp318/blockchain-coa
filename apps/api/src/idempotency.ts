@@ -18,10 +18,19 @@ const KEY_RE = /^[!-~]{1,255}$/;
 const TTL_MS = 24 * 3600 * 1000;
 const PENDING = 0;
 
+/**
+ * The first answer, to give again. Text as it was; anything else (an audit package's zip) in
+ * base64, since text would not survive it. A download keeps its file name.
+ */
 interface Stored {
   contentType: string;
-  body: string;
+  body?: string;
+  base64?: string;
+  disposition?: string;
 }
+
+const isText = (contentType: string) =>
+  /^(text\/|application\/(json|problem\+json)\b)/.test(contentType);
 
 export async function withIdempotency(
   c: Context<Env>,
@@ -84,10 +93,17 @@ export async function withIdempotency(
       );
     }
     const stored = existing.response as Stored;
-    return new Response(stored.body, {
-      status: existing.statusCode,
-      headers: { "content-type": stored.contentType, "idempotent-replayed": "true" },
-    });
+    return new Response(
+      stored.base64 === undefined ? (stored.body ?? "") : Buffer.from(stored.base64, "base64"),
+      {
+        status: existing.statusCode,
+        headers: {
+          "content-type": stored.contentType,
+          ...(stored.disposition ? { "content-disposition": stored.disposition } : {}),
+          "idempotent-replayed": "true",
+        },
+      },
+    );
   }
 
   let res: Response;
@@ -104,9 +120,14 @@ export async function withIdempotency(
     await release(db, orgId, scoped);
     return res;
   }
+  const contentType = res.headers.get("content-type") ?? "application/json";
+  const disposition = res.headers.get("content-disposition");
   const stored: Stored = {
-    contentType: res.headers.get("content-type") ?? "application/json",
-    body: await res.clone().text(),
+    contentType,
+    ...(isText(contentType)
+      ? { body: await res.clone().text() }
+      : { base64: Buffer.from(await res.clone().arrayBuffer()).toString("base64") }),
+    ...(disposition ? { disposition } : {}),
   };
   await db.withOrg(orgId, (tx) =>
     tx.update(idempotencyKeys).set({ statusCode: res.status, response: stored }).where(where),

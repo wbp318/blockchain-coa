@@ -25,6 +25,7 @@ import {
   manifest,
   PASSWORD,
   pdf,
+  publishIssuerMetadata,
   type Res,
   signedIn,
 } from "./helpers.ts";
@@ -200,6 +201,15 @@ describe("every state change writes an audit entry", () => {
       const other = await signedIn(env, "roles-target@lab.example", ["receiver"]);
       const id = (await other.get("/api/v1/auth/me")).json.userId as string;
       return () => admin.patch(`/api/v1/users/${id}`, { roles: ["auditor"] });
+    },
+    "POST /api/v1/audit-packages": async (env) => {
+      await publishIssuerMetadata(env);
+      const auditor = await signedIn(env, "auditor-package@lab.example", ["auditor"]);
+      return () =>
+        auditor.post("/api/v1/audit-packages", {
+          from: "2026-11-10T00:00:00Z",
+          to: "2026-11-11T00:00:00Z",
+        });
     },
     "POST /api/v1/audit/export": async (env) => {
       const auditor = await signedIn(env, "auditor-export@lab.example", ["auditor"]);

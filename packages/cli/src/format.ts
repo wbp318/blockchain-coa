@@ -1,5 +1,7 @@
 // Plain-text output for coa-verify. ASCII only, so it reads the same in every terminal.
+
 import {
+  type AuditPackageReport,
   type BindingResult,
   type Check,
   type IssuerInfo,
@@ -9,6 +11,7 @@ import {
   purposeFromCode,
   type VerificationResult,
 } from "@vcoa/core";
+import type { LeafFiles } from "./rehash.ts";
 
 /** The words spec 6.7 gives each verdict. */
 const VERDICT_WORDS: Record<string, string> = {
@@ -102,6 +105,95 @@ export function formatIssuer(
     for (const k of md.vrfKeys ?? [])
       lines.push(`  VRF key ${k.id}: ${k.status}, from ${k.validFrom}`);
     if (binding.state !== "pass") lines.push("  (shown as served; the binding check did not pass)");
+  }
+  return lines.join("\n");
+}
+
+const AUDIT_MARK = { pass: "pass", warn: "warn", fail: "FAIL" } as const;
+const short = (h: string) => `${h.slice(0, 12)}...`;
+
+/** An audit package's report (spec 9.5): each part, its outcome, and when the chain proves it. */
+export function formatAudit(
+  r: AuditPackageReport,
+  verdict: "VALID" | "INVALID" | "ERROR",
+  files?: { dir: string; leaves: LeafFiles[] },
+): string {
+  const words = {
+    VALID: "Every record, proof, and log entry checks against the chain",
+    INVALID: "Something in the package does not match the chain or itself",
+    ERROR: "Could not check; try again",
+  };
+  const lines = [`${verdict}: ${words[verdict]}`];
+  if (r.error) lines.push(`  ${r.error}`);
+  if (r.issuer) {
+    lines.push(
+      `  issuer ${r.issuer.issuerId} on chain ${r.issuer.chainId}, registry ${r.issuer.registry}`,
+    );
+  }
+  if (r.createdAt) lines.push(`  package made ${r.createdAt}`);
+  const line = (o: "pass" | "warn" | "fail", what: string, detail?: string) =>
+    `  ${AUDIT_MARK[o].padEnd(4)}  ${what}${detail ? `  ${detail}` : ""}`;
+  lines.push("", "Package");
+  lines.push(line(r.manifest.outcome, "manifest.json", r.manifest.detail));
+  lines.push(line(r.issuerDocument.outcome, "issuer.json", r.issuerDocument.detail));
+  if (r.coas.length > 0) {
+    lines.push("", "COAs");
+    for (const c of r.coas) {
+      const at = c.result.status ? `recorded ${iso(c.result.status.recordedAt)}` : undefined;
+      lines.push(
+        line(c.outcome, `${c.coaId}  ${c.result.verdict}`, c.outcome === "pass" ? at : c.detail),
+      );
+    }
+  }
+  if (r.intakes.length > 0) {
+    lines.push("", "Intakes");
+    for (const i of r.intakes) {
+      const at = i.result.status ? `recorded ${iso(i.result.status.recordedAt)}` : undefined;
+      lines.push(
+        line(i.outcome, `${i.intakeId}  ${i.result.verdict}`, i.outcome === "pass" ? at : i.detail),
+      );
+    }
+  }
+  if (r.evidence.length > 0) {
+    lines.push("", "Evidence");
+    for (const e of r.evidence) {
+      const files = e.proof ? `${e.proof.leaf.manifest.length} file(s)` : "";
+      lines.push(
+        line(
+          e.outcome,
+          `${short(e.leafHash)}  ${e.kind ?? ""} ${files}`.trimEnd(),
+          e.outcome === "pass" ? `existed by ${e.recordedAt}` : e.detail,
+        ),
+      );
+    }
+  }
+  if (r.auditLog.length > 0) {
+    lines.push("", "Audit log");
+    for (const a of r.auditLog) {
+      lines.push(
+        line(
+          a.outcome,
+          `entries ${a.first} to ${a.last}`,
+          a.outcome === "pass"
+            ? `unchanged since its checkpoint was recorded${a.recordedAt ? ` ${a.recordedAt}` : ""}`
+            : a.detail,
+        ),
+      );
+    }
+  }
+  if (files) {
+    lines.push("", `Raw data in ${files.dir}`);
+    if (files.leaves.length === 0) lines.push("  (no evidence of files in the package)");
+    for (const l of files.leaves) {
+      lines.push(
+        line(
+          l.outcome,
+          `${short(l.leafHash)}  ${l.kind}`,
+          l.outcome === "pass" ? `all ${l.files} file(s) match` : undefined,
+        ),
+      );
+      for (const p of l.problems) lines.push(`          ${p.path}: ${p.problem}`);
+    }
   }
   return lines.join("\n");
 }

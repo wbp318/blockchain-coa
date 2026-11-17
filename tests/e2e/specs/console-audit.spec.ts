@@ -61,6 +61,31 @@ test("an auditor reads, filters, and exports the audit log; exports are recorded
   expect(csp).toEqual([]);
 });
 
+test("an auditor builds an audit package for a COA", async ({ browser, request }) => {
+  const { coaId } = (await (await request.post("/__e2e/coa")).json()) as { coaId: string };
+  const { page } = await signedInAs(browser, request, ["auditor"], "/audit");
+  const csp = watchCsp(page);
+  const section = page.getByRole("region", { name: "Audit package" });
+  await expect(
+    section.getByLabel("One COA, with its corrections, intake, and evidence"),
+  ).toBeChecked();
+  await section.getByLabel("COA ID").fill(coaId);
+  await expectAccessible(page);
+  const download = page.waitForEvent("download");
+  await section.getByRole("button", { name: "Build the audit package" }).click();
+  const zip = await download;
+  expect(zip.suggestedFilename()).toMatch(
+    new RegExp(`^audit-demo-lab-${coaId}-[0-9]{4}-[0-9]{2}-[0-9]{2}[.]zip$`),
+  );
+  // A zip file: it starts with the local file header's signature.
+  expect(
+    readFileSync(await zip.path())
+      .subarray(0, 2)
+      .toString("latin1"),
+  ).toBe("PK");
+  expect(csp).toEqual([]);
+});
+
 test("a publisher has no audit log", async ({ browser, request }) => {
   const { page } = await signedInAs(browser, request, ["publisher"], "/audit");
   await expect(page.getByRole("alert")).toContainText("Requires audit");

@@ -21,6 +21,7 @@ import { IDEMPOTENCY_HEADER, requestContent, withIdempotency } from "./idempoten
 import { openApiDocument } from "./openapi.ts";
 import { adminRoutes } from "./routes/admin.ts";
 import { auditRoutes } from "./routes/audit.ts";
+import { auditPackageRoutes } from "./routes/audit-packages.ts";
 import { authRoutes } from "./routes/auth.ts";
 import { coaRoutes } from "./routes/coas.ts";
 import { dashboardRoutes } from "./routes/dashboard.ts";
@@ -255,6 +256,7 @@ export function createApp(deps: AppDeps): { app: Hono<Env>; routes: RouteInfo[];
   intakeRoutes(ctx);
   coaRoutes(ctx);
   evidenceRoutes(ctx);
+  auditPackageRoutes(ctx);
   settingsRoutes(ctx);
   keyRoutes(ctx);
   dashboardRoutes(ctx);

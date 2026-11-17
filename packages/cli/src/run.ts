@@ -2,6 +2,7 @@
 import { parseArgs } from "node:util";
 import { MultiEndpointReader } from "@vcoa/chain";
 import {
+  type AuditPackageReport,
   type ChainAccess,
   checkIssuerBinding,
   EFFECTIVE,
@@ -24,11 +25,15 @@ import {
   type VerifyInput,
   validateDocument,
   verify,
+  verifyAuditPackage,
   verifySealLeafList,
   walkSealChain,
 } from "@vcoa/core";
+import { unzipSync } from "fflate";
 import { createPublicClient, http, type PublicClient } from "viem";
-import { formatIssuer, formatResult } from "./format.ts";
+import { formatAudit, formatIssuer, formatResult } from "./format.ts";
+import { joinPath, hashFile as nodeHashFile, listFiles as nodeListFiles } from "./node-io.ts";
+import { type LeafFiles, rehash } from "./rehash.ts";
 
 export const EXIT: Readonly<Record<Verdict, number>> = {
   VALID: 0,
@@ -54,6 +59,10 @@ export interface CliIO {
   readFile(path: string): Promise<Uint8Array>;
   /** Chain access for the given endpoints. Default: a MultiEndpointReader over HTTP. */
   chain?(endpoints: Record<number, string[]>, allowSingle: boolean): ChainAccess;
+  /** Every file under a folder, by its path relative to it with `/`. Default: the file system. */
+  listFiles?(dir: string): Promise<string[]>;
+  /** A file's size and SHA-256, or undefined if it is not there. Default: the file system. */
+  hashFile?(path: string): Promise<{ size: number; sha256: string } | undefined>;
   now?(): number;
 }
 
@@ -65,6 +74,7 @@ const USAGE = `Usage:
   coa-verify <file | link | coaId | bundle.json> [options]
   coa-verify issuer <domain | base URL> [options]
   coa-verify seal <domain | base URL> --rpc <url> --seal-rpc <url> [--from <block>] [--to <block>]
+  coa-verify audit <package.zip | folder> [--files <raw data folder>] [options]
 
 Options:
   --rpc <url>          records-chain RPC endpoint; give two or more, run by different parties
@@ -75,6 +85,7 @@ Options:
   --file <path>        the COA file, to check against a bundle
   --seal-rpc <url>     seal-chain RPC endpoint (repeatable); --seal-chain <id> (default 1)
   --from, --to <block> seal: check only the seals that cover these records-chain blocks
+  --files <folder>     audit: re-hash the lab's raw data in this folder against the evidence
   --json               print the full result as JSON
   --single-rpc         development only: accept one RPC endpoint
   --dev                development only: accept http://localhost verification hosts
@@ -100,6 +111,7 @@ function parse(argv: string[]) {
       issuer: { type: "string" },
       "base-url": { type: "string" },
       file: { type: "string" },
+      files: { type: "string" },
       json: { type: "boolean" },
       "single-rpc": { type: "boolean" },
       dev: { type: "boolean" },
@@ -132,8 +144,9 @@ export async function runCli(argv: string[], io: CliIO): Promise<number> {
     const [first, ...rest] = positionals;
     if (first === "issuer") return await issuerCommand(rest, values, io);
     if (first === "seal") return await sealCommand(rest, values, io);
-    if (first === "audit" || first === "replay") {
-      io.err(`coa-verify ${first} is not built yet (plan P9.5, P9.7).`);
+    if (first === "audit") return await auditCommand(rest, values, io);
+    if (first === "replay") {
+      io.err("coa-verify replay is not built yet (plan P9.7).");
       return USAGE_EXIT;
     }
     return await verifyCommand(first as string, values, io);
@@ -329,6 +342,110 @@ async function verifyCommand(target: string, v: Options, io: CliIO): Promise<num
   }
   const full = await verify({ mode: "bundle", bundle: safeJson(r.bytes), file: bytes }, trust, d);
   return report(full, v, io, "found on-chain by its hash; every check run against its bundle");
+}
+
+// ---------------------------------------------------------------------------
+
+const AUDIT_EXIT = { VALID: 0, INVALID: EXIT.INVALID, ERROR: EXIT.ERROR } as const;
+
+/**
+ * coa-verify audit (spec 9.5, S7): every bundle, evidence proof, and run of the audit log in a
+ * package, checked against the chain; with --files, the lab's raw data re-hashed against the
+ * evidence manifests.
+ */
+async function auditCommand(rest: string[], v: Options, io: CliIO): Promise<number> {
+  const target = rest[0];
+  if (target === undefined || rest.length > 1) {
+    throw new UsageError("coa-verify audit <package.zip | folder> [--files <folder>]");
+  }
+  const files = new Map<string, Uint8Array>();
+  if (/\.zip$/i.test(target)) {
+    let bytes: Uint8Array;
+    try {
+      bytes = await io.readFile(target);
+    } catch (e) {
+      return reportAudit(auditError(`cannot read ${target}: ${(e as Error).message}`), v, io);
+    }
+    let unpacked: Record<string, Uint8Array>;
+    try {
+      unpacked = unzipSync(bytes);
+    } catch (e) {
+      return reportAudit(auditError(`${target} is not a zip: ${(e as Error).message}`), v, io);
+    }
+    for (const [path, bytes] of Object.entries(unpacked)) {
+      if (!path.endsWith("/")) files.set(path, bytes);
+    }
+  } else {
+    const list = io.listFiles ?? nodeListFiles;
+    for (const path of await list(target))
+      files.set(path, await io.readFile(joinPath(target, path)));
+  }
+
+  // Trust: pinned by flags, or resolved from the domain in the package's issuer document (6.5).
+  let issuer = pinnedIssuer(v);
+  const resolvedFromDomain = issuer === undefined;
+  if (issuer === undefined) {
+    const doc = safeJson(files.get("issuer.json") ?? new Uint8Array()) as
+      | { verifyBaseUrl?: string }
+      | undefined;
+    const baseUrl = v["base-url"]?.replace(/\/+$/, "") ?? doc?.verifyBaseUrl;
+    if (baseUrl === undefined) {
+      throw new UsageError(
+        "which lab made this package? pin it with --chain, --registry, and --issuer, or give --base-url",
+      );
+    }
+    try {
+      issuer = await resolveFromDomain(baseUrl, io);
+    } catch (e) {
+      if (e instanceof ResolveError) return reportAudit(auditError(e.message), v, io);
+      throw e;
+    }
+  }
+  const trust: TrustConfig = { issuer, resolvedFromDomain, allowDevelopmentHosts: v.dev === true };
+  const report = await verifyAuditPackage(files, trust, deps(io, makeChain(v, io, issuer.chainId)));
+
+  let leaves: LeafFiles[] | undefined;
+  if (v.files !== undefined && report.verdict !== "ERROR") {
+    leaves = await rehash(report.evidence, v.files, io.hashFile ?? nodeHashFile, joinPath);
+  }
+  const verdict =
+    report.verdict === "VALID" && leaves?.some((l) => l.outcome === "fail")
+      ? "INVALID"
+      : report.verdict;
+  return reportAudit(report, v, io, verdict, leaves);
+}
+
+function auditError(message: string): AuditPackageReport {
+  const none = { path: "", outcome: "fail" as const };
+  return {
+    verdict: "ERROR",
+    manifest: none,
+    issuerDocument: none,
+    coas: [],
+    intakes: [],
+    evidence: [],
+    auditLog: [],
+    error: message,
+  };
+}
+
+function reportAudit(
+  r: AuditPackageReport,
+  v: Options,
+  io: CliIO,
+  verdict: "VALID" | "INVALID" | "ERROR" = r.verdict,
+  leaves?: LeafFiles[],
+): number {
+  if (v.json) {
+    // The proofs are in the package; the report says what became of each.
+    const evidence = r.evidence.map(({ proof: _, ...e }) => e);
+    io.out(
+      JSON.stringify({ ...r, verdict, evidence, ...(leaves ? { files: leaves } : {}) }, null, 2),
+    );
+  } else {
+    io.out(formatAudit(r, verdict, leaves && v.files ? { dir: v.files, leaves } : undefined));
+  }
+  return AUDIT_EXIT[verdict];
 }
 
 // ---------------------------------------------------------------------------

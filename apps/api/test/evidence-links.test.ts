@@ -4,13 +4,11 @@
 // says, and linked once, with a warning while a leaf is not on-chain. Approval freezes the links
 // into the record, and a leaf's page names the COAs that link it.
 import { createHash } from "node:crypto";
-import { chainRecords, evidenceBatches, evidenceLeaves } from "@vcoa/db";
-import { eq } from "drizzle-orm";
 import { describe, expect, test } from "vitest";
 import {
   coaDraft,
   coaForm,
-  type Env,
+  evidenceBatch,
   intakeBody,
   keyClient,
   makeEnv,
@@ -38,47 +36,8 @@ async function lab() {
     env,
     agent,
     submit,
-    batch: (leaves: string[], recorded: boolean) => batch(env, leaves, recorded),
+    batch: (leaves: string[], recorded: boolean) => evidenceBatch(env, leaves, recorded),
   };
-}
-
-/** A batch as the worker closes one (P9.1), its root recorded on-chain when `recorded`. */
-async function batch(env: Env, leaves: string[], recorded: boolean) {
-  const root = sha(leaves.join(""));
-  const now = env.clock.now();
-  return env.db.withOrg(env.orgId, async (tx) => {
-    const [b] = await tx
-      .insert(evidenceBatches)
-      .values({
-        orgId: env.orgId,
-        root,
-        size: leaves.length,
-        state: recorded ? "recorded" : "closed",
-        createdAt: now,
-        closedAt: now,
-      })
-      .returning({ id: evidenceBatches.id });
-    const id = (b as { id: number }).id;
-    for (const [i, h] of leaves.entries()) {
-      await tx
-        .update(evidenceLeaves)
-        .set({ batchId: id, leafIndex: i })
-        .where(eq(evidenceLeaves.leafHash, h));
-    }
-    if (recorded) {
-      await tx.insert(chainRecords).values({
-        orgId: env.orgId,
-        recordHash: root,
-        kind: 3,
-        txHash: `0x${"ab".repeat(32)}`,
-        blockNumber: 42,
-        blockHash: `0x${"cd".repeat(32)}`,
-        recordedAt: now,
-        updatedAt: now,
-      });
-    }
-    return { id, root };
-  });
 }
 
 describe("the evidence lists", () => {

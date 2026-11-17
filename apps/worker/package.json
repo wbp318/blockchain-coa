@@ -35,6 +35,7 @@
     "viem": "2.57.17"
   },
   "devDependencies": {
+    "@vcoa/agent": "workspace:*",
     "@vcoa/api": "workspace:*",
     "@vcoa/cli": "workspace:*"
   }

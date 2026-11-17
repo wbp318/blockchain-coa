@@ -3,7 +3,13 @@
 // chain unreachable then restored, a duplicate submission, one bad operation in a batch, and the
 // worker killed mid-batch and restarted. Each COA ends with the verdict a reader would get. And
 // the batch reference's threats (plan P7.4): T6, a lab hiding a retest, and T15, what the chain
-// gives away. And the Ethereum seal (plan P8.6), on a second local chain.
+// gives away. And the Ethereum seal (plan P8.6), on a second local chain. And S7, the audit
+// (plan P9.5): the lab agent's evidence, the hourly checkpoint, and coa-verify audit --files.
+import { mkdtempSync } from "node:fs";
+import { mkdir, utimes, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { AgentApi, Notarizer } from "@vcoa/agent";
 import { coaRegistryAbi, LocalKeySigner, type Signer, signerAccount } from "@vcoa/chain";
 import { runCli } from "@vcoa/cli";
 import {
@@ -24,6 +30,7 @@ import {
   coaForm,
   type Env,
   intakeBody,
+  keyClient,
   makeEnv,
   pdf,
   sha256,
@@ -321,6 +328,124 @@ describe("scenarios", () => {
       (a) => a.kind,
     );
     expect(kinds).toContain("signer-invalidated");
+  });
+});
+
+describe("S7: the audit (plan P9.5)", () => {
+  test("an auditor's package: bundles, raw-data evidence, and the audit log check against the chain; a changed raw file is named", async () => {
+    const l = await lab();
+    const now = () => l.env.clock.t;
+
+    // The instrument PC: a run of raw data, still for twenty minutes, notarized by the agent.
+    const data = mkdtempSync(join(tmpdir(), "vcoa-s7-data-"));
+    await mkdir(join(data, "run-42"));
+    await writeFile(join(data, "run-42", "data.raw"), "absorbance 0.4212 0.4209 0.4215\n");
+    await writeFile(join(data, "run-42", "sequence.csv"), "vial,sample\n1,S-0001\n");
+    const still = (now() - 20 * 60_000) / 1000;
+    for (const f of ["run-42/data.raw", "run-42/sequence.csv", "run-42", ""]) {
+      await utimes(join(data, f), still, still);
+    }
+    const key = (await keyClient(l.env, ["evidence:write"])).bearer as string;
+    const agent = new Notarizer({
+      dir: data,
+      stateDir: mkdtempSync(join(tmpdir(), "vcoa-s7-state-")),
+      api: new AgentApi({
+        base: "https://api.lab.example",
+        key,
+        fetch: (async (u: string | URL | Request, i?: RequestInit) =>
+          l.env.app.request(String(u), i)) as typeof fetch,
+      }),
+      kind: "raw-data",
+      instrument: "LC-7",
+      host: "INST-PC-07",
+      software: "coa-agent/test",
+      settleSeconds: 600,
+      now,
+      log: () => {},
+    });
+    const [notarized] = (await agent.pass()).notarized;
+    const leaf = notarized?.leafHash as string;
+    // Ten minutes on, the worker batches it and records the root.
+    l.env.clock.advance(600);
+    await l.settle();
+    await l.settle();
+
+    // The COA names the leaf, and is approved and recorded.
+    const rx = await signedIn(l.env, "rx-s7@lab.example", ["receiver"]);
+    const pub = await signedIn(l.env, "pub-s7@lab.example", ["publisher"]);
+    const ap = await signedIn(l.env, "ap-s7@lab.example", ["approver"]);
+    const intake = (await rx.post("/api/v1/intakes", intakeBody())).json;
+    const created = await pub.post(
+      "/api/v1/coas",
+      coaForm({
+        draft: coaDraft({ evidence: [{ leaf, kind: "raw-data", label: "LC-7, run-42" }] }),
+        file: pdf("s7"),
+        intakeId: intake.intakeId,
+      }),
+    );
+    expect(created.json.ready).toBe(true);
+    const coaId = created.json.coaId as string;
+    await pub.post(`/api/v1/coas/${coaId}/submit`);
+    expect((await ap.post(`/api/v1/coas/${coaId}/approve`)).status).toBe(200);
+    await l.settle();
+    await l.settle();
+    // An hour on, the checkpoint seals the log so far; its batch's root is recorded.
+    l.env.clock.advance(3600);
+    await l.settle();
+    await l.settle();
+
+    // The auditor builds the package in the console.
+    const auditor = await signedIn(l.env, "aud-s7@lab.example", ["auditor"]);
+    const res = await l.env.app.request("/api/v1/audit-packages", {
+      method: "POST",
+      headers: {
+        cookie: auditor.cookie as string,
+        "x-vcoa-csrf": "1",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ coaId }),
+    });
+    expect(res.status).toBe(200);
+    l.files.set("package.zip", new Uint8Array(await res.arrayBuffer()));
+
+    // One command, against the chain alone, the issuer resolved from the package's domain.
+    type Audit = {
+      code: number;
+      verdict: string;
+      coas: { coaId: string; outcome: string; result: { verdict: string } }[];
+      intakes: { outcome: string }[];
+      evidence: { leafHash: string; kind: string; outcome: string; recordedAt: string }[];
+      auditLog: { outcome: string; checkpoint?: string }[];
+      files: { leafHash: string; outcome: string; problems: { path: string; problem: string }[] }[];
+    };
+    const audit = async () =>
+      (await l.verify("audit", ["package.zip", "--files", data])) as unknown as Audit;
+    const r = await audit();
+    expect(r.verdict).toBe("VALID");
+    expect(r.code).toBe(0);
+    expect(r.coas).toMatchObject([{ coaId, outcome: "pass", result: { verdict: "VALID" } }]);
+    expect(r.intakes).toMatchObject([{ outcome: "pass" }]);
+    expect(r.evidence.find((e) => e.leafHash === leaf)).toMatchObject({
+      kind: "raw-data",
+      outcome: "pass",
+    });
+    expect(r.evidence.some((e) => e.kind === "audit-log" && e.outcome === "pass")).toBe(true);
+    expect(r.auditLog.length).toBeGreaterThan(0);
+    expect(r.auditLog.every((a) => a.outcome === "pass" && a.checkpoint !== undefined)).toBe(true);
+    expect(r.files).toMatchObject([{ leafHash: leaf, outcome: "pass", problems: [] }]);
+
+    // T8: the raw data changed after it was notarized, and the auditor's re-hash names the file.
+    await writeFile(join(data, "run-42", "data.raw"), "absorbance 0.5212 0.4209 0.4215\n");
+    const after = await audit();
+    expect(after.verdict).toBe("INVALID");
+    expect(after.code).toBe(20);
+    expect(after.files).toMatchObject([
+      {
+        leafHash: leaf,
+        outcome: "fail",
+        problems: [{ path: "run-42/data.raw", problem: "content differs" }],
+      },
+    ]);
   });
 });
 

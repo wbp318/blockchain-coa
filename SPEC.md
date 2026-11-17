@@ -1064,7 +1064,7 @@ REST over HTTPS, JSON, versioned under `/api/v1`. Errors use `application/proble
 | `GET /evidence-batches` | Batches, newest first: root, size, state, and the transaction and block that recorded the root |
 | `GET /evidence/{leafHash}` | The leaf, its state (`waiting`, `batched`, `recorded`, `finalized`), its batch's root, size, and index and where the root was recorded, and the COAs whose draft or record links it |
 | `GET /evidence/{leafHash}/proof` | Evidence proof, once its batch is recorded; `409` with the state until then |
-| `POST /audit-packages` | Build an audit package |
+| `POST /audit-packages` | Build an audit package (9.5) for one scope: `coaId`, `labSampleId`, or `from` and `to`. Returns the zip. Needs `audit`; the export is in the audit log with what it held |
 | `GET /status` | Queue depth, last confirmation, signer balance |
 | `/users`, `/api-keys`, `/settings`, `/organization` | Administration |
 
@@ -1159,6 +1159,10 @@ intakes/<intakeId>/bundle.json
 evidence/<leafHash>.json      evidence proof
 audit-log/<from>-<to>.jsonl   audit-log entries, with the evidence proof for the checkpoint that covers them
 ```
+
+**What a package holds.** For a COA: it, the COAs it corrects and that correct it, their intakes, the evidence they link, and the evidence and intakes of the same lab sample. For a lab sample: its issued COAs, its intakes, and its evidence. For a date range: what was approved, received, or stored in it. Evidence whose batch root is not yet on-chain has no proof to give and is left out; the audit entry counts it. The audit log: the entries about any of these (every entry, for a date range), each run of them carried on to the first hourly checkpoint after it (9.3), with that checkpoint's proof, since an entry is tamper-evident only within the hash chain up to a committed head. Runs that touch are merged; entries no checkpoint covers yet form a run of their own.
+
+**What `coa-verify audit` checks.** The manifest lists every other file with its SHA-256, nothing unlisted is in the package, and it names the issuer being checked. `issuer.json` hashes to the issuer's on-chain `metadataHash`. Each bundle passes 6.7, a COA's evidence proofs supplied to `evidence.inclusion`, and its folder is named for its record. Each evidence proof verifies to a root recorded under the issuer with kind `EvidenceRoot`, whose time is when the leaf's files are proven to have existed. Each `audit-log/<first>-<last>.jsonl` holds exactly those entries, each hash recomputed (9.7) and linked to the one before (the first to 64 zeros when it is entry 1); every checkpoint in the package that falls inside the run agrees with it, and one ends it. A run no checkpoint ends is a warning; anything else that fails makes the package `INVALID`. With `--files`, each raw-data leaf's files are re-hashed in the given folder by their manifest paths, and a file missing, or differing in size or content, is reported at its leaf and path and makes the package `INVALID` (T8). Exit codes 0 `VALID`, 20 `INVALID`, 30 `ERROR`.
 
 ### 9.6 Lab agent
 

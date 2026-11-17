@@ -26,6 +26,7 @@
   "dependencies": {
     "@vcoa/chain": "workspace:*",
     "@vcoa/core": "workspace:*",
+    "fflate": "0.8.3",
     "viem": "2.57.17"
   }
 }

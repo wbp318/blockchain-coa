@@ -1,13 +1,14 @@
-// The audit log (spec 9.7): append-only and hash-chained per organization.
+// The audit log (spec 9.7): append-only and hash-chained per organization. The hash is core's
+// (auditEntryHash), so the service and an auditor's verifier compute it the same way.
 //   hash = SHA-256(JCS({ seq, at, actor, action, subject, data, prevHash }))
 // The first entry's prevHash is 64 zeros. Appends are serialized per organization with a
 // transaction-scoped advisory lock, so concurrent requests cannot fork the chain.
-import { type JsonObject, recordHash, timestampFromSeconds } from "@vcoa/core";
+import { AUDIT_GENESIS, auditEntryHash, type JsonObject, timestampFromSeconds } from "@vcoa/core";
 import { desc, eq, sql } from "drizzle-orm";
 import type { Tx } from "./database.ts";
 import { auditLog } from "./schema.ts";
 
-export const GENESIS = "0".repeat(64);
+export const GENESIS = AUDIT_GENESIS;
 
 export interface AuditInput {
   actor: string;
@@ -28,16 +29,9 @@ export interface AuditEntry {
   hash: string;
 }
 
+/** The entry's hash, as core defines it for anyone checking an audit package (spec 9.5). */
 export function entryHash(e: Omit<AuditEntry, "hash">): string {
-  return recordHash({
-    seq: e.seq,
-    at: e.at,
-    actor: e.actor,
-    action: e.action,
-    subject: e.subject,
-    data: e.data,
-    prevHash: e.prevHash,
-  });
+  return auditEntryHash(e);
 }
 
 export async function appendAudit(
