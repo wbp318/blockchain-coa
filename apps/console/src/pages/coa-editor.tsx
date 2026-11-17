@@ -23,7 +23,7 @@ import {
   useState,
 } from "react";
 import type { Api } from "../api.ts";
-import { getPath, type Obj, parseAnalytes, setPath } from "../coa-draft.ts";
+import { evidenceOf, getPath, type Obj, parseAnalytes, setPath } from "../coa-draft.ts";
 import {
   localNow,
   MATRIX_LABELS,
@@ -38,6 +38,7 @@ import { can } from "../roles.ts";
 import { Cancelled, type Me, useStepUp } from "../session.tsx";
 import { ErrorNote, Hash, Link, Page, StateBadge } from "../ui.tsx";
 import type { CoaView, Issue } from "./coas.tsx";
+import { EvidenceLinks } from "./evidence.tsx";
 
 // ---------------------------------------------------------------- findings
 
@@ -1002,6 +1003,14 @@ export function CoaEditor({
                 <h3>Panels</h3>
                 <Panels />
               </fieldset>
+
+              <EvidenceLinks
+                api={api}
+                links={evidenceOf(draft)}
+                sample={str(getPath(draft, "sample.labSampleId"))}
+                disabled={!mayEdit}
+                onChange={(links) => ctx.update("evidence", links.length > 0 ? links : undefined)}
+              />
 
               <fieldset className="record-form">
                 <legend>The PDF</legend>

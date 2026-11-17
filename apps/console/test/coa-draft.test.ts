@@ -1,6 +1,16 @@
 // COA drafts: paths, starting from an intake, and importing analytes from what a LIMS exports.
 import { describe, expect, test } from "vitest";
-import { draftFromIntake, getPath, parseAnalytes, setPath } from "../src/coa-draft.ts";
+import {
+  draftFromIntake,
+  evidenceLabel,
+  evidenceOf,
+  getPath,
+  parseAnalytes,
+  relabelEvidence,
+  setPath,
+  withEvidence,
+  withoutEvidence,
+} from "../src/coa-draft.ts";
 
 describe("paths", () => {
   test("read and write nested values, and arrays by index", () => {
@@ -141,5 +151,42 @@ describe("importing analytes", () => {
     expect(parseAnalytes("0.1,%").problems[0]).toMatch(/first line must name the columns/);
     expect(parseAnalytes("[nope").problems).toEqual(["the JSON could not be read"]);
     expect(parseAnalytes("  ").problems).toEqual(["nothing to import"]);
+  });
+});
+
+describe("evidence links (spec 6.2 `evidence`)", () => {
+  const A = "a".repeat(64);
+  const B = "b".repeat(64);
+  test("added once, removed, relabelled; an empty label is dropped", () => {
+    let list = withEvidence([], { leaf: A, kind: "raw-data", label: "LC-7, run-42" });
+    list = withEvidence(list, { leaf: B, kind: "qc" });
+    expect(withEvidence(list, { leaf: A, kind: "raw-data" })).toEqual(list);
+    expect(relabelEvidence(list, B, "QC worksheet")[1]).toEqual({
+      leaf: B,
+      kind: "qc",
+      label: "QC worksheet",
+    });
+    expect(relabelEvidence(list, A, "  ")[0]).toEqual({ leaf: A, kind: "raw-data" });
+    expect(withoutEvidence(list, A)).toEqual([{ leaf: B, kind: "qc" }]);
+  });
+
+  test("read from a draft, leaving out what is not a link", () => {
+    expect(evidenceOf({})).toEqual([]);
+    expect(evidenceOf({ evidence: [{ leaf: A, kind: "qc" }, "junk", { kind: "qc" }] })).toEqual([
+      { leaf: A, kind: "qc" },
+    ]);
+  });
+
+  test("a label from the leaf's instrument and run; none for an audit-log checkpoint's range", () => {
+    expect(
+      evidenceLabel({
+        kind: "raw-data",
+        source: { instrument: "LC-7" },
+        firstPath: "run-42/a.raw",
+      }),
+    ).toBe("LC-7, run-42");
+    expect(evidenceLabel({ kind: "raw-data", firstPath: "single.raw" })).toBe("single.raw");
+    expect(evidenceLabel({ kind: "audit-log", firstPath: "audit-log/1-57" })).toBeUndefined();
+    expect(evidenceLabel({ kind: "qc", source: null })).toBeUndefined();
   });
 });

@@ -47,7 +47,7 @@ test("add a user, who signs in; change their roles; disable them", async ({ brow
   await roles.getByRole("button", { name: "Save roles" }).click();
   await expect(row).toContainText("Sample receiver, Publisher");
   await sam.reload();
-  await expect.poll(() => navLinks(sam)).toEqual(["Dashboard", "Intakes", "COAs"]);
+  await expect.poll(() => navLinks(sam)).toEqual(["Dashboard", "Intakes", "COAs", "Evidence"]);
 
   // Disabled: their session ends.
   await row.getByRole("button", { name: `Disable ${email}` }).click();

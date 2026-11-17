@@ -94,6 +94,8 @@ export const STATE_LABELS: Readonly<Record<string, string>> = {
   revoked: "Withdrawn",
   failed: "Failed to record",
   unpublished: "Unpublished",
+  waiting: "Waiting for its batch",
+  batched: "In a batch, recording",
 };
 
 export const STATE_TONE: Readonly<Record<string, "ok" | "progress" | "warn" | "bad" | "plain">> = {
@@ -107,6 +109,20 @@ export const STATE_TONE: Readonly<Record<string, "ok" | "progress" | "warn" | "b
   revoked: "bad",
   failed: "bad",
   unpublished: "warn",
+  waiting: "progress",
+  batched: "progress",
+};
+
+/** Evidence leaf kinds (spec 6.4). */
+export const EVIDENCE_KIND_LABELS: Readonly<Record<string, string>> = {
+  "raw-data": "Raw data",
+  sequence: "Sequence",
+  calibration: "Calibration",
+  qc: "Quality control",
+  worksheet: "Worksheet",
+  "audit-log": "Audit-log checkpoint",
+  document: "Document",
+  other: "Other",
 };
 
 /** A timestamp as the lab's staff read it: local date and time, to the minute. */

@@ -18,7 +18,16 @@ import {
   validateDocument,
   ZERO_HASH,
 } from "@vcoa/core";
-import { chainOps, coaFileKey, coas, enqueueChainOp, intakes, type Tx } from "@vcoa/db";
+import {
+  chainOps,
+  coaFileKey,
+  coas,
+  enqueueChainOp,
+  evidenceBatches,
+  evidenceLeaves,
+  intakes,
+  type Tx,
+} from "@vcoa/db";
 import { and, asc, desc, eq, inArray, ne, type SQL, sql } from "drizzle-orm";
 import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -33,6 +42,7 @@ import {
   draftFindings,
   draftFromRecord,
   draftShapeIssues,
+  linkedLeaves,
   type Supersession,
   SupersessionSchema,
 } from "../coas/draft.ts";
@@ -126,6 +136,33 @@ async function factsFor(tx: Tx, org: OrgContext, row: CoaRow): Promise<CoaFacts>
           : { tracking: record.sample.tracking as never }),
       };
     }
+  }
+  const leaves = linkedLeaves((row.draft ?? {}) as Obj);
+  if (leaves.length > 0) {
+    const found = await tx
+      .select({
+        leafHash: evidenceLeaves.leafHash,
+        leaf: evidenceLeaves.leaf,
+        state: evidenceBatches.state,
+      })
+      .from(evidenceLeaves)
+      .leftJoin(
+        evidenceBatches,
+        and(
+          eq(evidenceBatches.orgId, evidenceLeaves.orgId),
+          eq(evidenceBatches.id, evidenceLeaves.batchId),
+        ),
+      )
+      .where(inArray(evidenceLeaves.leafHash, leaves));
+    facts.evidence = Object.fromEntries(
+      found.map((r) => [
+        r.leafHash,
+        {
+          kind: (r.leaf as { kind: string }).kind,
+          onChain: r.state === "recorded" || r.state === "finalized",
+        },
+      ]),
+    );
   }
   if (row.supersedesCoaId !== null) {
     const [old] = await tx.select().from(coas).where(eq(coas.coaId, row.supersedesCoaId));

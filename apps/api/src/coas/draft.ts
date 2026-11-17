@@ -69,6 +69,15 @@ export interface CoaFacts {
   supersedes?: { recordHash: string; coaId: string; revision: number; supersession: Supersession };
   /** Another live COA already carries this file, which the registry would refuse (7.4). */
   fileUsedBy?: string;
+  /** The lab's evidence leaves the draft links (6.4, 9.1), by leaf hash: their kind and state. */
+  evidence?: Record<string, { kind: string; onChain: boolean }>;
+}
+
+/** The leaf hashes a draft's `evidence` names, for looking them up. */
+export function linkedLeaves(draft: Obj): string[] {
+  const list = draft["evidence"];
+  if (!Array.isArray(list)) return [];
+  return list.flatMap((e) => (isObj(e) && typeof e["leaf"] === "string" ? [e["leaf"]] : []));
 }
 
 /** The record the draft would become, with `nonce` the one to freeze. */
@@ -161,6 +170,34 @@ export function draftFindings(
     );
   }
   if (f.fileUsedBy !== undefined) error("file", `this file is already on COA ${f.fileUsedBy}`);
+
+  // Evidence behind the report (6.4): each leaf the lab's own, of the kind stated, and once. A
+  // leaf whose batch is not on-chain yet would be recorded after the COA, which verifiers flag.
+  const linked = Array.isArray(draft["evidence"]) ? draft["evidence"] : [];
+  const seen = new Set<string>();
+  for (const [i, e] of linked.entries()) {
+    if (!isObj(e) || typeof e["leaf"] !== "string") continue; // the schema check reports it
+    const leaf = e["leaf"];
+    if (seen.has(leaf)) {
+      error(`evidence.${i}.leaf`, "this leaf is linked twice");
+      continue;
+    }
+    seen.add(leaf);
+    const known = f.evidence?.[leaf];
+    if (known === undefined) {
+      error(`evidence.${i}.leaf`, "no evidence leaf with this fingerprint in this lab");
+      continue;
+    }
+    if (e["kind"] !== known.kind) {
+      error(`evidence.${i}.kind`, `the leaf is of kind ${known.kind}`);
+    }
+    if (!known.onChain) {
+      warn(
+        `evidence.${i}.leaf`,
+        "this leaf's batch is not on the blockchain yet; if the COA is recorded first, verifiers will warn that the evidence was recorded after it",
+      );
+    }
+  }
 
   const consistency = checked.ok ? checkResultsConsistency(checked.value).issues : [];
   const ready =

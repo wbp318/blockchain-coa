@@ -13,6 +13,13 @@ describe("routes", () => {
     expect(parseRoute("/coas")).toEqual({ name: "coas" });
     expect(parseRoute("/coas/new")).toEqual({ name: "coa-new" });
     expect(parseRoute(`/coas/${ID}`)).toEqual({ name: "coa", id: ID });
+    expect(parseRoute("/evidence")).toEqual({ name: "evidence" });
+    expect(parseRoute(`/evidence/${"ab".repeat(32)}`)).toEqual({
+      name: "evidence-leaf",
+      hash: "ab".repeat(32),
+    });
+    expect(parseRoute(`/evidence/${"AB".repeat(32)}`)).toEqual({ name: "missing" });
+    expect(parseRoute("/evidence/abc")).toEqual({ name: "missing" });
     expect(parseRoute("/audit")).toEqual({ name: "audit" });
     expect(parseRoute("/settings")).toEqual({ name: "settings", tab: "lab" });
     expect(parseRoute("/settings/users")).toEqual({ name: "settings", tab: "users" });
@@ -25,6 +32,7 @@ describe("routes", () => {
   test("the section each page belongs to", () => {
     expect(sectionOf({ name: "intake", id: ID })).toBe("intakes");
     expect(sectionOf({ name: "coa-new" })).toBe("coas");
+    expect(sectionOf({ name: "evidence-leaf", hash: "ab".repeat(32) })).toBe("evidence");
     expect(sectionOf({ name: "settings", tab: "users" })).toBe("settings");
     expect(sectionOf({ name: "missing" })).toBeUndefined();
   });

@@ -11,6 +11,8 @@ export type Route =
   | { name: "coas" }
   | { name: "coa-new" }
   | { name: "coa"; id: string }
+  | { name: "evidence" }
+  | { name: "evidence-leaf"; hash: string }
   | { name: "audit" }
   | { name: "settings"; tab: string }
   | { name: "missing" };
@@ -37,6 +39,10 @@ export function parseRoute(pathname: string): Route {
     if (b === "new") return { name: "coa-new" };
     return isId26(b) ? { name: "coa", id: b } : { name: "missing" };
   }
+  if (a === "evidence") {
+    if (b === undefined) return { name: "evidence" };
+    return /^[0-9a-f]{64}$/.test(b) ? { name: "evidence-leaf", hash: b } : { name: "missing" };
+  }
   if (a === "audit" && b === undefined) return { name: "audit" };
   if (a === "settings") return { name: "settings", tab: b ?? "lab" };
   return { name: "missing" };
@@ -55,6 +61,9 @@ export function sectionOf(route: Route): SectionId | undefined {
     case "coa-new":
     case "coa":
       return "coas";
+    case "evidence":
+    case "evidence-leaf":
+      return "evidence";
     case "audit":
       return "audit";
     case "settings":

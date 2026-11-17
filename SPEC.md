@@ -1022,14 +1022,15 @@ A web application for the lab's staff.
 |---|---|
 | Dashboard | Records queued, confirmed, finalized; signer gas balance and days remaining; alerts; recent activity |
 | Intakes | New intake form; list and search; detail with the record, its on-chain status, and linked COAs; revoke with reason |
-| COAs | Reserve a link; upload a PDF (hashed in the browser and again on the server, and the two must match); choose the intake; enter or import data; see profile validation; preview the public page; submit; approve; download QR artwork, the proof bundle, and a print sheet; supersede; revoke |
-| Evidence | Evidence batches and leaves; search by sample; proof download |
+| COAs | Reserve a link; upload a PDF (hashed in the browser and again on the server, and the two must match); choose the intake; enter or import data; link the evidence behind the results (6.2 `evidence`), found by lab sample or fingerprint; see profile validation; preview the public page; submit; approve; download QR artwork, the proof bundle, and a print sheet; supersede; revoke |
+| Evidence | Evidence batches and leaves; search by sample; a leaf's files, its batch, and the COAs it supports; proof download |
 | Audit | Audit log viewer with hash-chain status; audit package export by COA, sample, or date range |
 | Settings | Lab profile and the issuer metadata it generates; users and roles; API keys; signer and VRF key status; jurisdiction profile; verification page branding; retention |
 
 **Rules.**
 
 - A COA must name an intake. Publishing without one requires an approver to choose a reason (`legacy`, `intake-not-recorded`, `other`), which is stored in the audit log; the verifier will show that the COA has no intake commitment.
+- Evidence linked to a COA must be the lab's own leaves, each of the kind the link states and linked once; anything else is an error. A leaf whose batch is not yet on-chain is a warning: if the COA were recorded first, verifiers would warn that the evidence was recorded after it (6.7 `evidence.inclusion`).
 - A record with no tracking key (6.3): the console says, on the intake form, on the intake, and as a warning on the draft, that readers will see the batch history is unavailable, so they cannot tell how many samples and COAs the lab recorded for the batch. Where the profile requires a key, its error says so instead.
 - A draft can be edited. An approved record is frozen: its JSON, nonce, and hash never change. The one exception is the recovery step in 7.4.
 - Supersession creates a new draft pre-filled from the old record. `reason` is always required; `authorization` is required when the profile says so.
@@ -1059,7 +1060,9 @@ REST over HTTPS, JSON, versioned under `/api/v1`. Errors use `application/proble
 | `GET /coas`, `GET /coas/{coaId}` | List, read |
 | `GET /coas/{coaId}/qr.svg`, `qr.png` | QR artwork |
 | `POST /evidence` | Submit an evidence leaf: `kind`, `manifest`, and optionally `createdAt` (at most 5 minutes ahead of the service's clock), `source`, `labSampleIds`. The service adds the envelope. Returns `leafHash` and the leaf. Needs an API key with `evidence:write`; no staff role includes it, since evidence comes from instruments and the lab agent (9.6). Kind `audit-log` is refused (`422`): only the worker's checkpoint (9.3) makes one, so a checkpoint on-chain is always the service's own log. |
-| `GET /evidence/{leafHash}` | The leaf, its state (`waiting`, `batched`, `recorded`, `finalized`), and its batch's root, size, and index |
+| `GET /evidence` | Leaves, newest first, without their manifests: by `labSampleId`, `kind`, or `batch`. Each with its state and batch |
+| `GET /evidence-batches` | Batches, newest first: root, size, state, and the transaction and block that recorded the root |
+| `GET /evidence/{leafHash}` | The leaf, its state (`waiting`, `batched`, `recorded`, `finalized`), its batch's root, size, and index and where the root was recorded, and the COAs whose draft or record links it |
 | `GET /evidence/{leafHash}/proof` | Evidence proof, once its batch is recorded; `409` with the state until then |
 | `POST /audit-packages` | Build an audit package |
 | `GET /status` | Queue depth, last confirmation, signer balance |

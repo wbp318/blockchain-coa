@@ -7,9 +7,9 @@ const ids = (roles: string[]) => sectionsFor(roles).map((s) => s.id);
 describe("roles", () => {
   test("navigation by role", () => {
     expect(ids(["receiver"])).toEqual(["dashboard", "intakes"]);
-    expect(ids(["publisher"])).toEqual(["dashboard", "intakes", "coas"]);
-    expect(ids(["approver"])).toEqual(["dashboard", "intakes", "coas"]);
-    expect(ids(["auditor"])).toEqual(["dashboard", "intakes", "coas", "audit"]);
+    expect(ids(["publisher"])).toEqual(["dashboard", "intakes", "coas", "evidence"]);
+    expect(ids(["approver"])).toEqual(["dashboard", "intakes", "coas", "evidence"]);
+    expect(ids(["auditor"])).toEqual(["dashboard", "intakes", "coas", "evidence", "audit"]);
     expect(ids(["admin"])).toEqual(["dashboard", "audit", "settings"]);
     expect(ids(["receiver", "admin"])).toEqual(["dashboard", "intakes", "audit", "settings"]);
     expect(ids([])).toEqual(["dashboard"]);

@@ -16,7 +16,7 @@ export function can(roles: readonly string[], perm: Perm): boolean {
   return roles.some((r) => ROLE_PERMS[r as Role]?.includes(perm) ?? false);
 }
 
-export type SectionId = "dashboard" | "intakes" | "coas" | "audit" | "settings";
+export type SectionId = "dashboard" | "intakes" | "coas" | "evidence" | "audit" | "settings";
 
 export interface Section {
   id: SectionId;
@@ -35,6 +35,12 @@ export const SECTIONS: readonly Section[] = [
     roles: ["receiver", "publisher", "approver", "auditor"],
   },
   { id: "coas", label: "COAs", path: "/coas", roles: ["publisher", "approver", "auditor"] },
+  {
+    id: "evidence",
+    label: "Evidence",
+    path: "/evidence",
+    roles: ["publisher", "approver", "auditor"],
+  },
   { id: "audit", label: "Audit log", path: "/audit", roles: ["auditor", "admin"] },
   { id: "settings", label: "Settings", path: "/settings", roles: ["admin"] },
 ];

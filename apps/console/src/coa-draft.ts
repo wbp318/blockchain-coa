@@ -299,3 +299,57 @@ export function parseAnalytes(text: string): Imported {
   });
   return { analytes, problems };
 }
+
+// ---------------------------------------------------------------- evidence (spec 6.2 `evidence`)
+
+/** A COA's link to an evidence leaf: the leaf, its kind, and an optional label for readers. */
+export interface EvidenceLink {
+  leaf: string;
+  kind: string;
+  label?: string;
+}
+
+/** The evidence a draft links, leaving out anything that is not a link. */
+export function evidenceOf(draft: unknown): EvidenceLink[] {
+  const v = getPath(draft, "evidence");
+  if (!Array.isArray(v)) return [];
+  return v.filter(
+    (e): e is EvidenceLink =>
+      e !== null && typeof e === "object" && typeof (e as Obj)["leaf"] === "string",
+  );
+}
+
+/** The list with this link at the end, unless its leaf is already linked. */
+export function withEvidence(list: readonly EvidenceLink[], link: EvidenceLink): EvidenceLink[] {
+  return list.some((e) => e.leaf === link.leaf) ? [...list] : [...list, link];
+}
+
+export function withoutEvidence(list: readonly EvidenceLink[], leaf: string): EvidenceLink[] {
+  return list.filter((e) => e.leaf !== leaf);
+}
+
+/** The list with one link's label changed; an empty label is removed. */
+export function relabelEvidence(
+  list: readonly EvidenceLink[],
+  leaf: string,
+  label: string,
+): EvidenceLink[] {
+  return list.map((e) => {
+    if (e.leaf !== leaf) return e;
+    const { label: _, ...rest } = e;
+    return label.trim() === "" ? rest : { ...rest, label };
+  });
+}
+
+/** A label from what a leaf says about itself: its instrument and its run ("LC-7, run-42"). */
+export function evidenceLabel(leaf: {
+  kind: string;
+  source?: { instrument?: string } | null;
+  firstPath?: string | null;
+}): string | undefined {
+  const parts: string[] = [];
+  if (leaf.source?.instrument) parts.push(leaf.source.instrument);
+  const run = leaf.firstPath?.split("/")[0];
+  if (run && leaf.kind !== "audit-log") parts.push(run);
+  return parts.length > 0 ? parts.join(", ") : undefined;
+}

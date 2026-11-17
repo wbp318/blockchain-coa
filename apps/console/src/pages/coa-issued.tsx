@@ -8,8 +8,8 @@ import {
 } from "@vcoa/core";
 import { type FormEvent, useState } from "react";
 import { type Api, ApiError } from "../api.ts";
-import { getPath, type Obj } from "../coa-draft.ts";
-import { REVOCATION_LABELS, SUPERSESSION_LABELS, when } from "../labels.ts";
+import { evidenceOf, getPath, type Obj } from "../coa-draft.ts";
+import { EVIDENCE_KIND_LABELS, REVOCATION_LABELS, SUPERSESSION_LABELS, when } from "../labels.ts";
 import { can } from "../roles.ts";
 import { navigate } from "../router.ts";
 import { Cancelled, type Me, useStepUp } from "../session.tsx";
@@ -42,6 +42,7 @@ export function CoaIssued({
   const r = (coa.record ?? coa.draft ?? {}) as Obj;
   const number = str(getPath(r, "report.number")) || coa.coaId;
   const base = `/api/v1/coas/${coa.coaId}`;
+  const evidence = evidenceOf(r);
   const product = str(getPath(r, "sample.name"));
   const lot = str(getPath(r, "sample.batch.number")) || str(getPath(r, "sample.tracking.id"));
   return (
@@ -117,6 +118,24 @@ export function CoaIssued({
               <span className="muted">for checking the COA without this lab's site</span>
             </li>
           </ul>
+          {evidence.length > 0 && (
+            <>
+              <h2>Evidence</h2>
+              <ul className="plain" aria-label="Evidence">
+                {evidence.map((e) => (
+                  <li key={e.leaf}>
+                    <Link href={`/evidence/${e.leaf}`}>
+                      {e.label ?? EVIDENCE_KIND_LABELS[e.kind] ?? e.kind}
+                    </Link>{" "}
+                    <span className="muted">
+                      {(EVIDENCE_KIND_LABELS[e.kind] ?? e.kind).toLowerCase()}, leaf{" "}
+                      <Hash value={e.leaf} />
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
           <h2>On the blockchain</h2>
           <dl className="facts">
             <dt>Record hash</dt>

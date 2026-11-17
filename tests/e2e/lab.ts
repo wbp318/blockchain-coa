@@ -40,9 +40,11 @@ import { localBatchAuthority } from "../../apps/api/src/batch-authority.ts";
 import { qrContent, qrSvg } from "../../apps/api/src/qr.ts";
 import { createUser } from "../../apps/api/src/users.ts";
 import {
+  type Client,
   coaDraft,
   coaForm,
   intakeBody,
+  keyClient,
   makeEnv,
   pdf,
   signedIn,
@@ -698,6 +700,8 @@ export async function startLab(o: LabOptions): Promise<Lab> {
   /** Test controls, on both hosts. */
   let userCount = 0;
   let testCoas = 0;
+  /** The lab agent's key (spec 9.6), made the first time a test sends evidence. */
+  let agent: Client | undefined;
   const e2e = async (req: Request, url: URL): Promise<Response> => {
     const path = url.pathname;
     if (path === "/__e2e/ready" || path === "/__e2e/scenarios") return Response.json(scenarios);
@@ -798,6 +802,48 @@ export async function startLab(o: LabOptions): Promise<Lab> {
         correction,
         link: `${base}/v/${retest.coaId}`,
       });
+    }
+    // Evidence for a lab sample, as the lab agent sends it from an instrument PC (plan P9.4): a
+    // run's two files. With record=1, ten minutes pass: the batch closes and its root is recorded.
+    if (path === "/__e2e/evidence" && req.method === "POST") {
+      if (agent === undefined) agent = await keyClient(env, ["evidence:write"]);
+      const run = url.searchParams.get("run") ?? `run-${++testCoas}`;
+      const r = await agent.post("/api/v1/evidence", {
+        kind: url.searchParams.get("kind") ?? "raw-data",
+        source: { instrument: "LC-7", host: "INST-PC-07", software: "coa-agent/e2e" },
+        labSampleIds: [url.searchParams.get("sample") ?? "S-0000"],
+        manifest: [
+          { path: `${run}/data.raw`, size: 1_048_576, sha256: randomBytes(32).toString("hex") },
+          { path: `${run}/sequence.csv`, size: 300, sha256: randomBytes(32).toString("hex") },
+        ],
+      });
+      if (r.status !== 201) throw new Error(JSON.stringify(r.json));
+      if (url.searchParams.get("record") === "1") {
+        env.clock.advance(600);
+        await settle();
+      }
+      return Response.json({ leafHash: r.json.leafHash });
+    }
+    // A COA draft for a lab sample, for a test to go on with in the console.
+    if (path === "/__e2e/draft" && req.method === "POST") {
+      const n = ++testCoas;
+      const pub = await signedIn(env, `pub-d${n}@${demo.mail}`, ["publisher"]);
+      const draft = coaDraft();
+      draft.report.issuedAt = nowIso();
+      draft.report.number = `R-D${n}`;
+      draft.lab.name = LAB_NAME;
+      draft.sample.labSampleId = url.searchParams.get("sample") ?? `S-D${n}`;
+      const product = draft.sample.name;
+      const r = await pub.post(
+        "/api/v1/coas",
+        coaForm({
+          draft,
+          file: coaPdf(coaLines(product, `LOT-D${n}`, `R-D${n}`, "0.2")),
+          name: `COA-D${n}.pdf`,
+        }),
+      );
+      if (r.status !== 201) throw new Error(JSON.stringify(r.json));
+      return Response.json({ coaId: r.json.coaId, report: `R-D${n}` });
     }
     // Policy mode: the host serving the regulator's document swaps in a key of its own; the
     // chain still holds the real document's hash.

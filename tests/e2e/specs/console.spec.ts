@@ -37,7 +37,7 @@ test("signing in again asks only for the code; signing out ends the session", as
   const u = await newUser(request, ["publisher", "approver"]);
   await page.goto("/");
   const secret = await firstSignIn(page, request, u);
-  expect(await navLinks(page)).toEqual(["Dashboard", "Intakes", "COAs"]);
+  expect(await navLinks(page)).toEqual(["Dashboard", "Intakes", "COAs", "Evidence"]);
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
   // Reloading does not bring the session back.

@@ -4,6 +4,7 @@ import { type Api, ApiError, createApi } from "./api.ts";
 import { AuditPage } from "./pages/audit.tsx";
 import { CoaList, CoaPage, NewCoa } from "./pages/coas.tsx";
 import { DashboardPage } from "./pages/dashboard.tsx";
+import { EvidenceLeaf, EvidenceList } from "./pages/evidence.tsx";
 import { IntakeDetail, IntakeList, NewIntake } from "./pages/intakes.tsx";
 import { SettingsPage } from "./pages/settings.tsx";
 import { ROLE_NAMES, sectionsFor } from "./roles.ts";
@@ -136,6 +137,10 @@ function Content({
       return <NewCoa api={api} me={me} />;
     case "coa":
       return <CoaPage key={route.id} api={api} me={me} id={route.id} />;
+    case "evidence":
+      return <EvidenceList api={api} />;
+    case "evidence-leaf":
+      return <EvidenceLeaf key={route.hash} api={api} hash={route.hash} />;
     case "dashboard":
       return <DashboardPage api={api} me={me} />;
     case "audit":
