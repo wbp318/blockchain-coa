@@ -5,6 +5,7 @@ import { zipSync } from "fflate";
 import { describe, expect, test } from "vitest";
 import { auditPackage } from "../../core/test/audit-world.ts";
 import { revocationNotice } from "../../core/test/fixtures.ts";
+import { sealChain, sealedLab } from "../../core/test/replay-world.ts";
 import { ISSUED, S1, World } from "../../core/test/world.ts";
 import { type CliIO, EXIT, type FetchResponse, runCli, USAGE_EXIT } from "../src/index.ts";
 import { joinPath } from "../src/node-io.ts";
@@ -388,5 +389,116 @@ describe("coa-verify audit (spec 9.5, S7)", () => {
     expect(broken.out.join("\n")).toMatch(/is not a zip/);
 
     expect(await runCli(["audit", ...PIN], env(a.w).io)).toBe(USAGE_EXIT);
+  });
+});
+
+describe("coa-verify replay (spec 8.5, 8.7)", () => {
+  /** The sealer the fixture metadata names: chain 1, registry 0x22..., issuer 7. */
+  const SEALER = { chainId: 1, registry: `0x${"22".repeat(20)}`, issuerId: 7 };
+  const PINNED = ["--chain", "8453", "--registry", `0x${"11".repeat(20)}`, "--issuer", "1"];
+
+  /** A lab's seals, published at its site and mirrored in a folder; the seal chain holds them. */
+  function replayEnv(change?: (seals: ReturnType<typeof sealedLab>["seals"]) => void) {
+    const { w, seals } = sealedLab();
+    const held = seals.map((s) => s.sealHash);
+    change?.(seals);
+    const files: Record<string, Uint8Array> = { "bundle.json": json(w.bundle()) };
+    for (const s of seals) files[joinPath("mirror", `${s.sealHash}.json`)] = json(s);
+    const urls: Record<string, unknown> = {
+      "https://verify.examplelab.com/.well-known/coa-issuer.json": w.metadata,
+      "https://verify.examplelab.com/public/v1/seals": {
+        seals: seals.map((s) => ({ sealHash: s.sealHash, seal: s.seal })),
+      },
+    };
+    for (const s of seals) urls[`https://verify.examplelab.com/public/v1/seals/${s.sealHash}`] = s;
+    const e = env(w, { files, urls });
+    e.io.listFiles = async (dir) => {
+      if (dir !== "mirror") throw new Error(`ENOENT ${dir}`);
+      return seals.map((s) => `${s.sealHash}.json`);
+    };
+    // The seal chain, and nothing else: a replay must never ask for the records chain.
+    e.io.chain = (endpoints) => {
+      e.endpointsSeen.push(endpoints);
+      return sealChain(held, SEALER);
+    };
+    return { ...e, w, seals };
+  }
+
+  test("from the lab's site: the sealers its metadata names, the COA VALID, the records chain never read", async () => {
+    const e = replayEnv();
+    const code = await runCli(
+      ["replay", "https://verify.examplelab.com", "bundle.json", "--seal-rpc", "http://eth"],
+      e.io,
+    );
+    const text = e.out.join("\n");
+    expect(code).toBe(EXIT.VALID);
+    expect(text).toMatch(/^Seals: every one checks/);
+    expect(text).toContain("the records chain was not read");
+    expect(text).toContain("Chain of seals: complete");
+    expect(text).toMatch(/VALID: Authentic and current/);
+    expect(e.endpointsSeen).toEqual([{ 1: ["http://eth"] }]);
+  });
+
+  test("from a mirrored folder, the issuer and sealer pinned, as JSON", async () => {
+    const e = replayEnv();
+    const code = await runCli(
+      [
+        "replay",
+        "mirror",
+        "bundle.json",
+        "--seal-rpc",
+        "http://eth",
+        "--sealer",
+        `1:${SEALER.registry}:7`,
+        "--json",
+        ...PINNED,
+      ],
+      e.io,
+    );
+    expect(code).toBe(EXIT.VALID);
+    const r = JSON.parse(e.out.join("\n"));
+    expect(r).toMatchObject({ ok: true, events: 5, chainProblems: [] });
+    expect(r.bundles).toMatchObject([{ path: "bundle.json", verdict: "VALID" }]);
+    expect(r).not.toHaveProperty("chain");
+    expect(e.endpointsSeen).toEqual([{ 1: ["http://eth"] }]);
+  });
+
+  test("a changed leaf list: INVALID, at that seal", async () => {
+    const e = replayEnv((seals) => {
+      const logs = seals[0]?.logs as { data: string }[];
+      (logs[0] as { data: string }).data += "00";
+    });
+    const code = await runCli(
+      ["replay", "https://verify.examplelab.com", "--seal-rpc", "http://eth"],
+      e.io,
+    );
+    expect(code).toBe(EXIT.INVALID);
+    const text = e.out.join("\n");
+    expect(text).toMatch(/^INVALID: the seals do not check/);
+    expect(text).toContain("the leaf list: root does not match");
+  });
+
+  test("no records chain, a seal chain, and a sealer to trust are required", async () => {
+    const e = replayEnv();
+    expect(
+      await runCli(
+        [
+          "replay",
+          "https://verify.examplelab.com",
+          "--seal-rpc",
+          "http://eth",
+          "--rpc",
+          "http://base",
+        ],
+        e.io,
+      ),
+    ).toBe(USAGE_EXIT);
+    expect(e.err.join("\n")).toContain("a replay reads no records chain");
+    expect(await runCli(["replay", "https://verify.examplelab.com"], e.io)).toBe(USAGE_EXIT);
+    // A folder alone names no sealer: one must be given.
+    expect(await runCli(["replay", "mirror", "--seal-rpc", "http://eth", ...PINNED], e.io)).toBe(
+      USAGE_EXIT,
+    );
+    expect(e.err.join("\n")).toContain("which sealer do you trust?");
   });
 });

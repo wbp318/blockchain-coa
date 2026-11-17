@@ -3,14 +3,21 @@
 // chain unreachable then restored, a duplicate submission, one bad operation in a batch, and the
 // worker killed mid-batch and restarted. Each COA ends with the verdict a reader would get. And
 // the batch reference's threats (plan P7.4): T6, a lab hiding a retest, and T15, what the chain
-// gives away. And the Ethereum seal (plan P8.6), on a second local chain. And S7, the audit
-// (plan P9.5): the lab agent's evidence, the hourly checkpoint, and coa-verify audit --files.
+// gives away. And the Ethereum seal (plan P8.6), on a second local chain, and replay (plan P9.7):
+// a COA verified from the seals alone, the records chain never read. And S7, the audit (plan
+// P9.5): the lab agent's evidence, the hourly checkpoint, and coa-verify audit --files.
 import { mkdtempSync } from "node:fs";
 import { mkdir, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AgentApi, Notarizer } from "@vcoa/agent";
-import { coaRegistryAbi, LocalKeySigner, type Signer, signerAccount } from "@vcoa/chain";
+import {
+  coaRegistryAbi,
+  LocalKeySigner,
+  MultiEndpointReader,
+  type Signer,
+  signerAccount,
+} from "@vcoa/chain";
 import { runCli } from "@vcoa/cli";
 import {
   generateVrfKey,
@@ -21,7 +28,7 @@ import {
 } from "@vcoa/core";
 import { alerts, chainOps, enqueueChainOp, sealLeaves, setSealer } from "@vcoa/db";
 import { eq, sql } from "drizzle-orm";
-import { createWalletClient, type Hex, http } from "viem";
+import { createPublicClient, createWalletClient, type Hex, http, type PublicClient } from "viem";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import {
   type Client,
@@ -738,6 +745,100 @@ describe("the Ethereum seal (plan P8.6)", () => {
       expect(altered.code).toBe(20);
       expect(altered.out).toContain("the published leaf list: root does not match");
       expect(altered.out).not.toContain("do not rebuild the seal's root");
+    } finally {
+      chain.port.finalized = 0n;
+    }
+  }, 180_000);
+
+  test("replay (plan P9.7): a COA verifies from the seals alone, the records chain never read", async () => {
+    const l = await lab({ seal: true });
+    const { coaId } = await coaFlow(l.env, "approved", "replay");
+    await l.settle();
+    chain.port.finalized = undefined;
+    try {
+      l.env.clock.advance(86_400);
+      await l.settle(); // the day's seal is made and queued
+      await l.settle(); // recorded on the seal chain
+      // A COA approved after the seal: on the records chain, not yet in any seal.
+      const late = await coaFlow(l.env, "approved", "late");
+      await l.settle();
+
+      const bundle = async (id: string) =>
+        new Uint8Array(
+          await (await l.env.app.request(`https://${l.host}/public/v1/coas/${id}`)).arrayBuffer(),
+        );
+      l.files.set("sealed.json", await bundle(coaId));
+      l.files.set("late.json", await bundle(late.coaId));
+
+      // Every chain the command asks for is recorded; only the seal chain is given to it.
+      const asked: number[][] = [];
+      const replay = async (bundles: string[]) => {
+        let out = "";
+        const code = await runCli(
+          [
+            "replay",
+            `https://${l.host}`,
+            ...bundles,
+            "--seal-rpc",
+            sealChain.rpc,
+            "--seal-chain",
+            String(SEAL_CHAIN_ID),
+            "--single-rpc",
+            "--json",
+          ],
+          {
+            out: (t) => {
+              out += t;
+            },
+            err: () => {},
+            fetch: async (url) => {
+              const r = await l.env.app.request(url);
+              return { status: r.status, bytes: new Uint8Array(await r.arrayBuffer()) };
+            },
+            readFile: async (path) => l.files.get(path) as Uint8Array,
+            chain: (endpoints) => {
+              asked.push(Object.keys(endpoints).map(Number));
+              return new MultiEndpointReader({
+                endpoints: {
+                  [SEAL_CHAIN_ID]: [
+                    createPublicClient({ transport: http(sealChain.rpc) }) as PublicClient,
+                  ],
+                },
+                allowSingleEndpoint: true,
+              });
+            },
+            now: () => Math.floor(l.env.clock.now().getTime() / 1000),
+          },
+        );
+        return { code, ...(JSON.parse(out) as Record<string, unknown>) } as {
+          code: number;
+          ok: boolean;
+          events: number;
+          bundles: {
+            verdict: string;
+            core: { id: string; outcome: string }[];
+            extended: { id: string; outcome: string }[];
+          }[];
+        };
+      };
+
+      const r = await replay(["sealed.json"]);
+      expect(r.ok).toBe(true);
+      expect(r.events).toBeGreaterThan(0);
+      expect(r.code).toBe(0);
+      const [verdict] = r.bundles;
+      expect(verdict?.verdict).toBe("VALID");
+      // Its seal proof checks on the seal chain; the issuer's domain binds against the rebuilt state.
+      expect(verdict?.extended.find((c) => c.id === "seal.inclusion")?.outcome).toBe("pass");
+      expect(asked).toEqual([[SEAL_CHAIN_ID]]);
+
+      // The window a replay cannot cover (spec 10, T14): a record made since the last seal.
+      const after = await replay(["late.json"]);
+      expect(after.ok).toBe(true);
+      expect(after.bundles[0]?.verdict).toBe("INVALID");
+      expect(after.bundles[0]?.core.find((c) => c.id === "chain.exists")?.outcome).toBe("fail");
+      // While the records chain stands, the same COA is valid there.
+      expect((await l.verify(l.link(late.coaId))).verdict).toBe("VALID");
     } finally {
       chain.port.finalized = 0n;
     }

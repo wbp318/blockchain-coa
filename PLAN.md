@@ -345,7 +345,7 @@ Started on 2026-11-15 before Phase 8's acceptance checks pass, with the owner's 
 - [x] **P9.4** Link evidence leaves to a COA in the console.
 - [x] **P9.5** Audit package export, and `coa-verify audit` with `--files`.
 - [x] **P9.6** Tests for threat T8: change any file and the mismatch is reported at the right leaf. A 10,000-leaf batch builds and proves within budget.
-- [ ] **P9.7** `coa-verify replay`: verify records from the published seals and leaf lists alone, with the records chain switched off (spec 8.5). This is the proof that the system survives the loss of Base.
+- [x] **P9.7** `coa-verify replay`: verify records from the published seals and leaf lists alone, with the records chain switched off (spec 8.5). This is the proof that the system survives the loss of Base.
 
 **Done when:** scenario S7 passes end to end, and a COA verifies by replay with no access to the records chain.
 
@@ -386,6 +386,12 @@ Notes:
   - At the files ([rehash.test.ts](packages/cli/test/rehash.test.ts)), on disk: for every file of every run (folders, a subfolder, an empty file, and a run that is one file), a changed byte, a grown file, a deleted file, and a renamed file are each reported at exactly that leaf and path, every other leaf passing; a change that keeps the size and modification time, which the agent's cache cannot see, is caught all the same.
   - Found while writing them: a file added to a run after it was fingerprinted passed silently. `--files` now names such files at their leaf as not in the evidence (added later, or never notarized), as a warning; the operating system's own files are left out as the agent leaves them out. Spec 9.5 and T8 say so.
   - At scale ([evidence-scale.test.ts](apps/worker/test/evidence-scale.test.ts)): 10,000 leaves of 20 files close into one batch, every proof stored and one root queued, in 3.0 s on PGlite on the development PC, against a budget of 30 s now in spec 11 (a twentieth of the 10-minute interval); all 10,000 proofs verify, in order, with paths of at most 14 hashes, in 1.3 s.
+- P9.7 (done 2026-11-17):
+  - Core ([replay.ts](packages/core/src/replay.ts)), tests first: `replaySeals` takes an issuer's published seals with their leaf lists and checks each (it hashes to its name, is for the issuer, its list rebuilds its root, and a trusted sealer recorded it, not void, on the seal chain), walks the chain of seals from the issuer's registration (gaps, overlaps, links), and replays the accepted logs into the issuer's state. `replayedChainAccess` gives `verify()` that state for the issuer's registry and the seal chain for seal proofs, and refuses any other read of the records chain. A chain of seals that does not start at the registration is reported, not replayed.
+  - The CLI ([run.ts](packages/cli/src/run.ts)): `coa-verify replay <domain | base URL | seals folder> [bundle.json ...] --seal-rpc <url>`. The trusted sealers are `--sealer` flags, or those the lab's metadata on its domain names; a folder alone names none, since anyone can write one. `--rpc` is refused. Exit 20 when the seals do not check; otherwise each bundle's verdict.
+  - In a bundle's verification, a record the rebuilt state lacks fails `chain.exists` (INVALID), as against the live chain; NOT_FOUND is a bare file's verdict. A record made since the last seal is therefore INVALID by replay: the window T14 names.
+  - Tests: core (8: honest seals give the same verdict, record time, and batch history as the live chain; a changed leaf list; a seal the seal chain does not hold or holds under another sealer; a gap and an overlap; seals that skip the registration; another issuer's seal or a misnamed one; a record after the last seal; a read of another registry on the records chain refused), the CLI (4: from the lab's site with the chain access recorded, from a mirrored folder pinned, a changed leaf list, and the usage rules), and on local chains ([scenarios.test.ts](apps/worker/test/scenarios.test.ts)): a lab seals into a second chain standing in for Ethereum, and `coa-verify replay` verifies its COA VALID, seal proof included, asking for the seal chain alone; a COA approved after the seal is INVALID by replay and VALID on the records chain.
+- **Phase 9 done** (2026-11-17): scenario S7 passes end to end, and a COA verifies by replay with no access to the records chain. Phase 8 still waits for the owner (P8.2 to P8.5 and P8.9's run).
 
 ## Phase 10 — Hardening (L)
 
@@ -499,7 +505,7 @@ Work that is not code and can run alongside the build.
 | 6 Lab console | Done 2026-11-11; owner checkpoint 2 deferred, still open |
 | 7 Batch history | Done 2026-11-12 |
 | 8 Test networks, Ethereum seal, policy demo | In progress: P8.1, P8.6, P8.7, P8.8, and P8.10 done; P8.2 prepared up to the owner; P8.9's soak harness built and tested locally; P8.3, P8.4, P8.5, and P8.9's three-day run need the owner's Azure subscription, domain, RPC providers, and licence decision (O2) |
-| 9 Evidence, agent, audit | In progress (started 2026-11-15 with the owner's agreement, while Phase 8 waits on the owner): P9.1 to P9.6 done; scenario S7 passes end to end |
+| 9 Evidence, agent, audit | Done 2026-11-17 (started 2026-11-15 with the owner's agreement, while Phase 8 waits on the owner): S7 passes end to end, and a COA verifies by replay with the records chain never read |
 | 10 Hardening | Not started |
 | 11 Launch | Not started |
 | 12 State mode and transparency | Not started |

@@ -14,6 +14,7 @@ export * from "./link.ts";
 export * from "./merkle.ts";
 export * from "./profiles.ts";
 export * from "./registry.ts";
+export * from "./replay.ts";
 export * from "./scalars.ts";
 export * from "./schemas.ts";
 export * from "./seal.ts";

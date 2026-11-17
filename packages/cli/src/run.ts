@@ -7,14 +7,18 @@ import {
   checkIssuerBinding,
   EFFECTIVE,
   EVENT_TOPICS,
+  type IssuerMetadata,
   IssuerMetadataSchema,
   type IssuerRef,
   KIND,
   normalizeId26,
   PROTOCOL_VERSION,
+  type PublishedSeal,
   parseJsonBytes,
   parseLink,
   recordHash,
+  replayedChainAccess,
+  replaySeals,
   type SealDocument,
   SealDocumentSchema,
   sealRoot,
@@ -31,7 +35,7 @@ import {
 } from "@vcoa/core";
 import { unzipSync } from "fflate";
 import { createPublicClient, http, type PublicClient } from "viem";
-import { formatAudit, formatIssuer, formatResult } from "./format.ts";
+import { formatAudit, formatIssuer, formatReplay, formatResult } from "./format.ts";
 import { joinPath, hashFile as nodeHashFile, listFiles as nodeListFiles } from "./node-io.ts";
 import { type LeafFiles, rehash } from "./rehash.ts";
 
@@ -75,6 +79,7 @@ const USAGE = `Usage:
   coa-verify issuer <domain | base URL> [options]
   coa-verify seal <domain | base URL> --rpc <url> --seal-rpc <url> [--from <block>] [--to <block>]
   coa-verify audit <package.zip | folder> [--files <raw data folder>] [options]
+  coa-verify replay <domain | base URL | seals folder> [bundle.json ...] --seal-rpc <url> [options]
 
 Options:
   --rpc <url>          records-chain RPC endpoint; give two or more, run by different parties
@@ -86,6 +91,9 @@ Options:
   --seal-rpc <url>     seal-chain RPC endpoint (repeatable); --seal-chain <id> (default 1)
   --from, --to <block> seal: check only the seals that cover these records-chain blocks
   --files <folder>     audit: re-hash the lab's raw data in this folder against the evidence
+  --sealer <chain>:<registry>:<issuer>
+                       replay: a sealer to trust (repeatable); by default those the lab's
+                       metadata names. A replay never reads the records chain: no --rpc.
   --json               print the full result as JSON
   --single-rpc         development only: accept one RPC endpoint
   --dev                development only: accept http://localhost verification hosts
@@ -112,6 +120,7 @@ function parse(argv: string[]) {
       "base-url": { type: "string" },
       file: { type: "string" },
       files: { type: "string" },
+      sealer: { type: "string", multiple: true },
       json: { type: "boolean" },
       "single-rpc": { type: "boolean" },
       dev: { type: "boolean" },
@@ -145,10 +154,7 @@ export async function runCli(argv: string[], io: CliIO): Promise<number> {
     if (first === "issuer") return await issuerCommand(rest, values, io);
     if (first === "seal") return await sealCommand(rest, values, io);
     if (first === "audit") return await auditCommand(rest, values, io);
-    if (first === "replay") {
-      io.err("coa-verify replay is not built yet (plan P9.7).");
-      return USAGE_EXIT;
-    }
+    if (first === "replay") return await replayCommand(rest, values, io);
     return await verifyCommand(first as string, values, io);
   } catch (e) {
     if (e instanceof UsageError) {
@@ -452,6 +458,181 @@ function reportAudit(
     io.out(formatAudit(r, verdict, leaves && v.files ? { dir: v.files, leaves } : undefined));
   }
   return AUDIT_EXIT[verdict];
+}
+
+// ---------------------------------------------------------------------------
+
+/** A sealer named on the command line: `<chain id>:<registry>:<issuer id>`. */
+function sealerArg(s: string): IssuerRef {
+  const m = /^([0-9]+):(0x[0-9a-fA-F]{40}):([0-9]+)$/.exec(s);
+  if (m === null) throw new UsageError(`--sealer is <chain id>:<registry>:<issuer id>, not ${s}`);
+  return {
+    chainId: Number(m[1]),
+    registry: (m[2] as string).toLowerCase(),
+    issuerId: Number(m[3]),
+  };
+}
+
+/**
+ * coa-verify replay (spec 8.5, 8.7): rebuild an issuer's state from its published seals and leaf
+ * lists, each checked against the seal chain, and verify bundles against it. The records chain
+ * is never read: a replay is how a COA is still proven if Base is gone.
+ */
+async function replayCommand(rest: string[], v: Options, io: CliIO): Promise<number> {
+  const [source, ...bundles] = rest;
+  if (source === undefined) {
+    throw new UsageError(
+      "coa-verify replay <domain | base URL | seals folder> [bundle.json ...] --seal-rpc <url>",
+    );
+  }
+  if ((v.rpc ?? []).length > 0) {
+    throw new UsageError("a replay reads no records chain: leave out --rpc");
+  }
+  const sealRpcs = v["seal-rpc"] ?? [];
+  if (sealRpcs.length === 0)
+    throw new UsageError("give the seal chain's RPC endpoints with --seal-rpc");
+  if (v.file !== undefined && bundles.length !== 1) {
+    throw new UsageError("--file goes with exactly one bundle");
+  }
+  const sealChainId = Number(v["seal-chain"] ?? 1);
+  const fail = (message: string, code: number) => {
+    io.out(v.json ? JSON.stringify({ error: message }) : message);
+    return code;
+  };
+
+  // A folder of mirrored seals, or the lab's site.
+  let folder: string[] | undefined;
+  if (!/^https?:\/\//i.test(source)) {
+    try {
+      folder = await (io.listFiles ?? nodeListFiles)(source);
+    } catch {
+      folder = undefined;
+    }
+  }
+  const siteUrl =
+    folder === undefined
+      ? (/^https?:\/\//i.test(source) ? source : `https://${source}`).replace(/\/+$/, "")
+      : undefined;
+  const baseUrl = siteUrl ?? v["base-url"]?.replace(/\/+$/, "");
+
+  // Trust: the issuer and its sealers, pinned, or named by the lab's metadata on its domain.
+  let meta: IssuerMetadata | undefined;
+  if (baseUrl !== undefined) {
+    const m = validateDocument(IssuerMetadataSchema, await fetchDocument(baseUrl, io));
+    if (!m.ok) return fail(`${baseUrl} serves no valid issuer metadata`, EXIT.ERROR);
+    meta = m.value;
+  }
+  let issuer = pinnedIssuer(v);
+  const resolvedFromDomain = issuer === undefined;
+  if (issuer === undefined) {
+    const records = meta?.registries.find((r) => r.role === "records");
+    if (records === undefined) {
+      throw new UsageError(
+        "which lab? pin it with --chain, --registry, and --issuer, or give its domain with --base-url",
+      );
+    }
+    issuer = { chainId: records.chainId, registry: records.address, issuerId: records.issuerId };
+  }
+  const sealers = (v.sealer ?? []).map(sealerArg);
+  if (sealers.length === 0) {
+    for (const r of meta?.registries ?? []) {
+      if (r.role === "seal" && r.chainId === sealChainId) {
+        sealers.push({ chainId: r.chainId, registry: r.address, issuerId: r.issuerId });
+      }
+    }
+  }
+  if (sealers.length === 0) {
+    throw new UsageError(
+      "which sealer do you trust? give --sealer <chain id>:<registry>:<issuer id>, or the lab's domain, whose metadata names it",
+    );
+  }
+
+  // The published seals with their leaf lists.
+  const published: PublishedSeal[] = [];
+  try {
+    if (folder !== undefined) {
+      for (const path of folder.filter((p) => p.endsWith(".json") && p !== "issuer.json")) {
+        const entry = safeJson(await io.readFile(joinPath(source, path))) as Partial<PublishedSeal>;
+        published.push({
+          sealHash: String(entry?.sealHash ?? ""),
+          seal: entry?.seal,
+          logs: entry?.logs,
+        });
+      }
+    } else {
+      const listed = (
+        (await getJson(io, `${baseUrl}/public/v1/seals`)) as { seals: { sealHash: string }[] }
+      ).seals;
+      for (const { sealHash } of listed) {
+        const entry = (await getJson(
+          io,
+          `${baseUrl}/public/v1/seals/${sealHash}`,
+        )) as PublishedSeal;
+        published.push({ sealHash, seal: entry.seal, logs: entry.logs });
+      }
+    }
+  } catch (e) {
+    return fail(`could not read the published seals: ${(e as Error).message}`, EXIT.ERROR);
+  }
+
+  // The seal chain alone.
+  const endpoints: Record<number, string[]> = { [sealChainId]: sealRpcs };
+  const single = v["single-rpc"] === true;
+  const sealChain = io.chain
+    ? io.chain(endpoints, single)
+    : new MultiEndpointReader({
+        endpoints: {
+          [sealChainId]: sealRpcs.map(
+            (url) => createPublicClient({ transport: http(url) }) as PublicClient,
+          ),
+        },
+        allowSingleEndpoint: single,
+      });
+  let replayed: Awaited<ReturnType<typeof replaySeals>>;
+  try {
+    replayed = await replaySeals(published, { issuer, sealers, sealChain });
+  } catch (e) {
+    return fail(`could not read the seal chain: ${(e as Error).message}`, EXIT.ERROR);
+  }
+
+  const trust: TrustConfig = {
+    issuer,
+    resolvedFromDomain,
+    sealers,
+    allowDevelopmentHosts: v.dev === true,
+  };
+  const d = deps(io, replayedChainAccess(replayed, issuer, sealChain));
+  const file = v.file !== undefined ? await io.readFile(v.file) : undefined;
+  const results: { path: string; result: VerificationResult }[] = [];
+  for (const path of bundles) {
+    const bundle = safeJson(await io.readFile(path));
+    results.push({
+      path,
+      result: await verify({ mode: "bundle", bundle, ...(file ? { file } : {}) }, trust, d),
+    });
+  }
+  const code = Math.max(
+    replayed.ok ? 0 : EXIT.INVALID,
+    ...results.map((r) => EXIT[r.result.verdict]),
+  );
+  if (v.json) {
+    const { chain: _, ...summary } = replayed;
+    io.out(
+      JSON.stringify(
+        {
+          issuer,
+          sealers,
+          ...summary,
+          bundles: results.map((r) => ({ path: r.path, ...r.result })),
+        },
+        null,
+        2,
+      ),
+    );
+  } else {
+    io.out(formatReplay(issuer, sealChainId, replayed, results));
+  }
+  return code;
 }
 
 // ---------------------------------------------------------------------------

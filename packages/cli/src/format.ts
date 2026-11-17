@@ -9,6 +9,7 @@ import {
   type IssuerRef,
   kindName,
   purposeFromCode,
+  type ReplayResult,
   type VerificationResult,
 } from "@vcoa/core";
 import type { LeafFiles } from "./rehash.ts";
@@ -199,6 +200,47 @@ export function formatAudit(
         );
       }
     }
+  }
+  return lines.join("\n");
+}
+
+/** A replay's report (spec 8.5): each seal, the chain of seals, the state rebuilt, each bundle. */
+export function formatReplay(
+  issuer: IssuerRef,
+  sealChainId: number,
+  r: Omit<ReplayResult, "chain">,
+  bundles: { path: string; result: VerificationResult }[],
+): string {
+  const lines = [
+    `${r.ok ? "Seals: every one checks" : "INVALID: the seals do not check"}`,
+    `  issuer ${issuer.issuerId} on chain ${issuer.chainId}, registry ${issuer.registry}`,
+    `  rebuilt from ${r.seals.length} seal(s) recorded on chain ${sealChainId}; the records chain was not read`,
+    "",
+    "Seals",
+  ];
+  for (const s of r.seals) {
+    const ok = s.problems.length === 0;
+    lines.push(
+      `  ${(ok ? "pass" : "FAIL").padEnd(4)}  ${s.sealHash.slice(0, 12)}...  blocks ${s.fromBlock} to ${s.toBlock}, ${s.count} event(s)${s.sealedAt ? `, sealed ${iso(s.sealedAt)}` : ""}`,
+    );
+    for (const p of s.problems) lines.push(`          ${p}`);
+  }
+  lines.push(
+    "",
+    r.chainProblems.length === 0 ? "Chain of seals: complete" : "Chain of seals: broken",
+    ...r.chainProblems.map((p) => `  ${p}`),
+  );
+  if (r.events > 0 && r.lastEventAt !== undefined) {
+    lines.push(
+      `Rebuilt: ${r.events} event(s), blocks ${r.firstBlock} to ${r.lastBlock}; the issuer's state as of ${iso(r.lastEventAt)}`,
+    );
+  }
+  for (const b of bundles) {
+    lines.push(
+      "",
+      b.path,
+      formatResult(b.result, "checked against the state rebuilt from the seals"),
+    );
   }
   return lines.join("\n");
 }
