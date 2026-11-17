@@ -18,7 +18,7 @@
 | D5 | Batch history shown to the public | Count and status only, to people who hold a COA for that batch. One consequence to know: the chain also shows anyone how many records each unnamed batch has, without saying which batch (6.3). | Owner |
 | D6 | Existing systems | None. Greenfield; no LIMS to integrate with. | Owner |
 | D7 | Business model | A product to operate, license, or sell to testing labs and multi-state operators. It must be clean to hand over and must not lock a lab in. | Owner |
-| D8 | First market | Texas: the consumable-hemp rules in force, and the 2027 legislative session (2.3). Kansas and Missouri next: Kansas has no rule yet, so the opening there is testimony on a 2027 hemp bill (owner, 2026-11-15; [research note](./docs/research/kansas-2027.md)) | Owner |
+| D8 | First market | Texas: the consumable-hemp rules in force, and the 2027 legislative session (2.3). Then, side by side, Missouri for sales and Wisconsin for shaping its 2027 law and rules ([plan](./docs/markets/wisconsin.md)); then Kansas, which has no rule yet, so the opening there is testimony on a 2027 hemp bill (owner, 2026-11-15 and 2026-11-16; research notes: [Kansas](./docs/research/kansas-2027.md), [Wisconsin](./docs/research/wisconsin-2027.md)) | Owner |
 | D9 | Blockchain | Base (an Ethereum layer-2) for records, with every record sealed daily into Ethereum mainnet (section 8) | Owner |
 | D10 | On-chain design | One small purpose-built registry contract, one on-chain record per intake and per COA, Merkle batches for high-volume evidence | Spec |
 | D11 | Document hash | SHA-256 over exact file bytes; canonical JSON (RFC 8785) for structured records | Spec |

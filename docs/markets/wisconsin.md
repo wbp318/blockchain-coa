@@ -16,7 +16,7 @@ Two things, in order:
 1. **Shape the 2027 law and the rules after it.** Get two sentences into whatever passes: the label's QR code must lead to a COA a buyer can confirm is genuine, unchanged, and current; and testing labs must hold ISO/IEC 17025 accreditation. Written so that any vendor can meet them, never naming us or a blockchain.
 2. **Be the obvious choice when labs are licensed.** Two or three Wisconsin labs that know the product before the rules land, so the first licensed labs start with it.
 
-Wisconsin is a rules play in 2027, not revenue. Its money comes from 2028 on; Missouri's is there today (see "The decision for you" below).
+Wisconsin is a rules play in 2027, not revenue. Its money comes from 2028 on; Missouri's is there today (see "The market order" below).
 
 ## The calendar
 
@@ -92,17 +92,15 @@ The second follows the wording several states already use. Have counsel check bo
 
 | When | What |
 |---|---|
-| This month | Decide the market order (below). Approve, or mark up, [the policy explainer](../policy-explainer.md) so a Wisconsin one-pager can be built from it |
+| This month | Approve, or mark up, [the policy explainer](../policy-explainer.md) so a Wisconsin one-pager can be built from it |
 | Before meeting anyone | The lobbying-registration question with counsel, and counsel's read of the two sentences |
 | December 2026 | Emails to the sponsors' offices, asking for 15 minutes and for hearing notices. I can draft them once the one-pager is approved |
 | January to June 2027 | Testimony at hearings; written comments where the trip is not worth it |
 | From late 2027 | Comments on DATCP's rules |
 
-## The decision for you
+## The market order
 
-Today's order (spec D8) is Texas first, then Kansas and Missouri. The research suggests:
+Decided by the owner on 16 November 2026 (spec D8): **Texas first; then, side by side, Missouri for sales and Wisconsin for shaping the 2027 rules; then Kansas.** The reasons:
 
 - **Wisconsin ahead of Kansas on policy.** Kansas still has a Republican Senate supermajority and no bill filed. Wisconsin has a governing party pledged to legalize, and QR-to-COA text from both parties.
 - **Not ahead of Missouri on revenue.** Missouri is a $1.5 billion market with accredited labs that could buy today. Wisconsin's own revenue department projects about $1.1 billion of adult-use sales only by the fourth year, around 2030.
-
-Suggested order: Texas first; then Missouri for sales and Wisconsin for shaping the 2027 rules, side by side; then Kansas. Your call; D8 changes only when you decide.
