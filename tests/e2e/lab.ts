@@ -28,12 +28,14 @@ import {
   coas,
   createOrganization,
   type Database,
+  evidenceBatches,
+  evidenceLeaves,
   organizations,
   seals,
   setSealer,
 } from "@vcoa/db";
 import { AnchorWorker } from "@vcoa/worker";
-import { eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { createWalletClient, type Hex, http } from "viem";
 import type { Role } from "../../apps/api/src/auth/roles.ts";
 import { localBatchAuthority } from "../../apps/api/src/batch-authority.ts";
@@ -819,8 +821,27 @@ export async function startLab(o: LabOptions): Promise<Lab> {
       });
       if (r.status !== 201) throw new Error(JSON.stringify(r.json));
       if (url.searchParams.get("record") === "1") {
+        // The batch closes on the first tick; its root waits out the batch window, then goes.
+        const leafHash = r.json.leafHash as string;
+        const onChain = async () => {
+          const [row] = await env.db.withOrg(env.orgId, (tx) =>
+            tx
+              .select({ state: evidenceBatches.state })
+              .from(evidenceLeaves)
+              .innerJoin(
+                evidenceBatches,
+                and(
+                  eq(evidenceBatches.orgId, evidenceLeaves.orgId),
+                  eq(evidenceBatches.id, evidenceLeaves.batchId),
+                ),
+              )
+              .where(eq(evidenceLeaves.leafHash, leafHash)),
+          );
+          return row?.state === "recorded" || row?.state === "finalized";
+        };
         env.clock.advance(600);
-        await settle();
+        for (let i = 0; i < 8 && !(await onChain()); i++) await settle();
+        if (!(await onChain())) throw new Error(`evidence ${leafHash} was not recorded`);
       }
       return Response.json({ leafHash: r.json.leafHash });
     }

@@ -75,7 +75,7 @@ test("a new lab: set up, record an intake, publish a COA, and verify it", async 
   await page.reload();
   await expect
     .poll(() => navLinks(page))
-    .toEqual(["Dashboard", "Intakes", "COAs", "Audit log", "Settings"]);
+    .toEqual(["Dashboard", "Intakes", "COAs", "Evidence", "Audit log", "Settings"]);
 
   // 4. The sample arrives.
   await page.goto("/intakes/new");
