@@ -406,7 +406,13 @@ async function auditCommand(rest: string[], v: Options, io: CliIO): Promise<numb
 
   let leaves: LeafFiles[] | undefined;
   if (v.files !== undefined && report.verdict !== "ERROR") {
-    leaves = await rehash(report.evidence, v.files, io.hashFile ?? nodeHashFile, joinPath);
+    leaves = await rehash(
+      report.evidence,
+      v.files,
+      io.hashFile ?? nodeHashFile,
+      joinPath,
+      io.listFiles ?? nodeListFiles,
+    );
   }
   const verdict =
     report.verdict === "VALID" && leaves?.some((l) => l.outcome === "fail")

@@ -344,7 +344,7 @@ Started on 2026-11-15 before Phase 8's acceptance checks pass, with the owner's 
 - [x] **P9.3** `coa-agent` (9.6): `watch-coas`; `notarize` with settle time, state file, and offline spool. Packaged to run on a Windows instrument PC with nothing else installed.
 - [x] **P9.4** Link evidence leaves to a COA in the console.
 - [x] **P9.5** Audit package export, and `coa-verify audit` with `--files`.
-- [ ] **P9.6** Tests for threat T8: change any file and the mismatch is reported at the right leaf. A 10,000-leaf batch builds and proves within budget.
+- [x] **P9.6** Tests for threat T8: change any file and the mismatch is reported at the right leaf. A 10,000-leaf batch builds and proves within budget.
 - [ ] **P9.7** `coa-verify replay`: verify records from the published seals and leaf lists alone, with the records chain switched off (spec 8.5). This is the proof that the system survives the loss of Base.
 
 **Done when:** scenario S7 passes end to end, and a COA verifies by replay with no access to the records chain.
@@ -381,6 +381,11 @@ Notes:
   - The console: an Audit package section on the Audit page (one COA, a lab sample, or two dates), and an audit-package link on an issued COA's page for auditors and administrators.
   - Scenario S7 ([scenarios.test.ts](apps/worker/test/scenarios.test.ts)), half of the phase's acceptance check (the other is P9.7's replay), on a local chain: the lab agent notarizes a run of real files, the worker records its root, the COA links the leaf and is recorded, the hourly checkpoint seals the log, an auditor builds the package, and `coa-verify audit --files` gives VALID against the chain; one raw file changed afterwards makes it INVALID, with `run-42/data.raw: content differs`.
   - Tests: core (9), the API (6: scopes, manifest, runs, the skipped leaf, permissions, a byte-for-byte replay), the CLI (4), the console's package download in the browser, and S7.
+- P9.6 (done 2026-11-17):
+  - At the proofs ([evidence-tamper.test.ts](packages/core/test/evidence-tamper.test.ts)): in a batch of five leaves of four files each, changing any entry's path, size, or hash, adding or dropping an entry, or recomputing the leaf's hash to match, breaks that leaf's proof and no other.
+  - At the files ([rehash.test.ts](packages/cli/test/rehash.test.ts)), on disk: for every file of every run (folders, a subfolder, an empty file, and a run that is one file), a changed byte, a grown file, a deleted file, and a renamed file are each reported at exactly that leaf and path, every other leaf passing; a change that keeps the size and modification time, which the agent's cache cannot see, is caught all the same.
+  - Found while writing them: a file added to a run after it was fingerprinted passed silently. `--files` now names such files at their leaf as not in the evidence (added later, or never notarized), as a warning; the operating system's own files are left out as the agent leaves them out. Spec 9.5 and T8 say so.
+  - At scale ([evidence-scale.test.ts](apps/worker/test/evidence-scale.test.ts)): 10,000 leaves of 20 files close into one batch, every proof stored and one root queued, in 3.0 s on PGlite on the development PC, against a budget of 30 s now in spec 11 (a twentieth of the 10-minute interval); all 10,000 proofs verify, in order, with paths of at most 14 hashes, in 1.3 s.
 
 ## Phase 10 — Hardening (L)
 
@@ -494,7 +499,7 @@ Work that is not code and can run alongside the build.
 | 6 Lab console | Done 2026-11-11; owner checkpoint 2 deferred, still open |
 | 7 Batch history | Done 2026-11-12 |
 | 8 Test networks, Ethereum seal, policy demo | In progress: P8.1, P8.6, P8.7, P8.8, and P8.10 done; P8.2 prepared up to the owner; P8.9's soak harness built and tested locally; P8.3, P8.4, P8.5, and P8.9's three-day run need the owner's Azure subscription, domain, RPC providers, and licence decision (O2) |
-| 9 Evidence, agent, audit | In progress (started 2026-11-15 with the owner's agreement, while Phase 8 waits on the owner): P9.1 to P9.5 done; scenario S7 passes end to end |
+| 9 Evidence, agent, audit | In progress (started 2026-11-15 with the owner's agreement, while Phase 8 waits on the owner): P9.1 to P9.6 done; scenario S7 passes end to end |
 | 10 Hardening | Not started |
 | 11 Launch | Not started |
 | 12 State mode and transparency | Not started |

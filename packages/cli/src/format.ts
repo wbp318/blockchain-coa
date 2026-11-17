@@ -193,6 +193,11 @@ export function formatAudit(
         ),
       );
       for (const p of l.problems) lines.push(`          ${p.path}: ${p.problem}`);
+      if (l.unlisted.length > 0) {
+        lines.push(
+          `          not in the evidence (added later, or never notarized): ${l.unlisted.join(", ")}`,
+        );
+      }
     }
   }
   return lines.join("\n");
