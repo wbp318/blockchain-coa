@@ -42,6 +42,7 @@ async function published(env: Env) {
 }
 
 describe("bundles", () => {
+  // T16: public answers tell search engines not to index them.
   test("by coaId, record hash, and file hash: the same bundle, private, for anyone, not indexed", async () => {
     const env = await makeEnv();
     const { coaId, file } = await published(env);

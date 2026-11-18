@@ -81,6 +81,7 @@ describe("the result page", () => {
     });
   }
 
+  // T4: the product, its lot, and the warning to match them, beside the verdict.
   test("a valid COA: who, the product to match, results, batch history", async () => {
     const { progress, env } = await finalProgress("VALID");
     const html = render(progress, env);
@@ -324,6 +325,7 @@ describe("the result page", () => {
     expect(html).toContain("<dd>Comestible</dd>");
   });
 
+  // T17: a COA field carrying markup is shown as text.
   test("text from the COA is rendered as text, never as markup", async () => {
     const { progress, env } = await finalProgress("VALID");
     const bundle = structuredClone(progress.bundle) as NonNullable<Progress["bundle"]>;
@@ -331,5 +333,20 @@ describe("the result page", () => {
     const html = render({ ...progress, bundle }, env);
     expect(html).not.toContain("<img");
     expect(html).toContain("&lt;img");
+  });
+});
+
+describe("T3: a look-alike site", () => {
+  test("a checked verdict names the lab's domain, and links its licence to the regulator's own lookup", async () => {
+    const { progress, env } = await finalProgress("VALID");
+    const p = JSON.parse(JSON.stringify(progress)) as Progress;
+    const meta = p.bundle?.issuerMetadata as NonNullable<Progress["bundle"]>["issuerMetadata"];
+    const lookup = "https://licensing.regulator.example/lookup/DSHS-123";
+    meta.licenses = meta.licenses.map((l) => ({ ...l, lookupUrl: lookup }));
+    const html = render(p, env);
+    // The domain a reader compares with the address bar, and the regulator's page, not the lab's.
+    expect(text(html)).toContain(meta.domain);
+    expect(html).toContain(`href="${lookup}"`);
+    expect(html).toContain('rel="noopener noreferrer"');
   });
 });

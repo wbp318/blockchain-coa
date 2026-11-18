@@ -15,6 +15,8 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 // The BLS signature ciphersuite (spec 6.3): present wherever the BLS code is.
 const BLS = "BLS_SIG_BLS12381G2_XMD:SHA-256_SSWU_RO_NUL_";
 
+// T17: the PDF viewer ships without its scripting sandbox.
+// T18: every chunk carries a subresource integrity hash that matches it.
 test("BLS and the PDF viewer are separate chunks, loaded only when needed", async () => {
   const result = (await build({
     root,
@@ -63,6 +65,7 @@ test("BLS and the PDF viewer are separate chunks, loaded only when needed", asyn
   }
 }, 60_000);
 
+// T18: the verifier builds reproducibly, so a deployment can be checked against its release.
 test("the build is reproducible: two builds, one hash", async () => {
   const hashes: string[] = [];
   for (const n of [1, 2]) {

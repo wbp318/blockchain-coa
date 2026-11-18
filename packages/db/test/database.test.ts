@@ -154,6 +154,7 @@ describe.each(drivers)("%s", (_, open) => {
     }
   });
 
+  // T20: row-level security: one organization neither reads nor writes another's rows.
   test("an organization sees only its own rows, and cannot write another's", async () => {
     const a = await newOrg(db);
     const b = await newOrg(db);

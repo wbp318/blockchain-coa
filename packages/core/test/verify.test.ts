@@ -89,6 +89,7 @@ describe("VALID", () => {
 });
 
 describe("INVALID", () => {
+  // T2: a COA changed by one byte no longer matches its record.
   test("a file that differs by one byte", async () => {
     const w = new World();
     const file = w.file.slice();
@@ -98,6 +99,7 @@ describe("INVALID", () => {
     expect(outcome(r, "file.hash")).toBe("fail");
   });
 
+  // T2: a record changed after it was hashed no longer matches its hash.
   test("a record altered after hashing", async () => {
     const w = new World();
     const b = w.bundle();
@@ -127,6 +129,8 @@ describe("INVALID", () => {
     expect(outcome(r, "record.id")).toBe("fail");
   });
 
+  // T19: a record names its issuer, and is refused under any other.
+  // T22: a verifier that pins the issuer refuses another issuer's record.
   test("a record issued under another issuer than the trusted one", async () => {
     const w = new World();
     const r = await verify(
@@ -353,6 +357,7 @@ describe("file-only mode", () => {
     expect(r.recordHash).toBe(w.coaHash);
   });
 
+  // T1: a file with no record under the lab's issuer is NOT_FOUND.
   test("a re-saved copy is NOT_FOUND", async () => {
     const w = new World();
     const copy = new Uint8Array([...w.file, 0x0a]);
@@ -494,6 +499,7 @@ describe("issuer.binding", () => {
     expect(r.core.find((c) => c.id === "issuer.binding")?.detail).toMatch(/metadataHash/);
   });
 
+  // T3: a look-alike host does not bind to the lab's issuer.
   test("a domain that is not the verification host's parent is inconsistent", async () => {
     const w = new World();
     w.registerWith({ ...w.metadata, domain: "otherlab.com" });
@@ -579,6 +585,8 @@ describe("batch.proof and batch.history", () => {
     expect(outcome(r, "batch.history")).toBe("pass");
   });
 
+  // T6: void records stay in the batch history.
+  // T23: a voided record is never removed, only marked, with the time.
   test("a void record stays in the history, marked with the time its key was invalidated from", async () => {
     const w = new World();
     w.push({ name: "SignerSet", signer: S2, validFrom: ISSUED + 100, validUntil: 0 }, ISSUED + 100);
@@ -763,6 +771,7 @@ describe("intake checks", () => {
 });
 
 describe("timing, finality, consistency, seals", () => {
+  // T7: late recording is flagged; the chain, not the lab, set the time.
   test("recorded two days after issue: time.issue warns", async () => {
     const w = new World();
     w.events.pop();

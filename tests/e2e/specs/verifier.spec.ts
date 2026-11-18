@@ -94,6 +94,7 @@ test.describe("a file", () => {
     await expectClean(page, seen);
   });
 
+  // T1: in the browser, a file no lab recorded is not on record.
   test("a file no lab recorded is NOT_FOUND", async ({ page }) => {
     await drop(page, s.unknownFile);
     await expect(verdict(page, HEADING["NOT_FOUND"] as string)).toBeVisible();

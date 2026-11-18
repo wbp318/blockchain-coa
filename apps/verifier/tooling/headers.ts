@@ -1,6 +1,8 @@
 // The verifier's HTTP headers (spec 9.4; plan P5.7), per deployment: the Content Security Policy
-// lets the page talk only to its own origin (the lab's API and .well-known document), the
-// configured RPC endpoints, and nothing else. Written as a `_headers` file (Netlify, Cloudflare
+// lets the page talk to its own origin (the lab's API and .well-known document), the configured
+// RPC endpoints, and any HTTPS endpoint a visitor adds (T12): those are added to the configured
+// ones and must agree with them, so they can make a check fail but never pass. Scripts stay
+// limited to the page's own, by script-src. Written as a `_headers` file (Netlify, Cloudflare
 // Pages, and others read it); any other host serves the same headers from `securityHeaders()`.
 import type { VerifierConfig } from "../src/config-types.ts";
 
@@ -26,7 +28,8 @@ export function securityHeaders(
     "img-src 'self' data: blob:",
     "font-src 'self' data: blob:",
     "worker-src 'self'",
-    `connect-src ${[...connect].join(" ")}`,
+    // https: for a visitor's own endpoints (9.4, T12; see withVisitorEndpoints).
+    `connect-src ${[...connect].join(" ")} https:`,
     "manifest-src 'self'",
     "base-uri 'none'",
     "form-action 'none'",

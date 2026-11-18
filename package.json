@@ -8,7 +8,7 @@
   },
   "scripts": {
     "build": "pnpm -r --if-present run build",
-    "test": "pnpm -r --if-present run test && node --conditions=source scripts/gen-protocol-doc.ts --check",
+    "test": "pnpm -r --if-present run test && node --conditions=source scripts/gen-protocol-doc.ts --check && node --conditions=source scripts/check-threats.ts --check",
     "lint": "biome check .",
     "format": "biome check --write .",
     "typecheck": "pnpm -r --if-present run typecheck && tsc -p tsconfig.scripts.json",

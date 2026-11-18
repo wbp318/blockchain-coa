@@ -439,6 +439,7 @@ contract CoaRegistryInvariantTest is StdInvariant, Test {
 
     /// I1: once written, a record's kind, purpose, batchRef, fileHash, supersedes, recordedAt,
     /// and signer never change, and no record is ever removed.
+    // T5: an issued record's fields never change and it is never removed.
     function invariant_I1_recordsImmutable() public view {
         uint64[2] memory ids = _issuers();
         for (uint256 a = 0; a < 2; a++) {
@@ -539,6 +540,7 @@ contract CoaRegistryInvariantTest is StdInvariant, Test {
     }
 
     /// I8: nothing an issuer does alters another issuer's state, other than batchIssuers.
+    // T19: one issuer can never alter another's records.
     function invariant_I8_isolation() public view {
         assertEq(handler.i8Violations(), 0);
     }

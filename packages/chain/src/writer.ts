@@ -127,6 +127,11 @@ export class RegistryWriter {
     return this.send("invalidateSigner", [BigInt(issuerId), signer, invalidFrom]);
   }
 
+  /** The first of the two steps that move the issuer's admin (7.3); the new admin accepts. */
+  transferIssuerAdmin(issuerId: number, newAdmin: Address) {
+    return this.send("transferIssuerAdmin", [BigInt(issuerId), newAdmin]);
+  }
+
   record(issuerId: number, input: RecordInput) {
     return this.send("record", [BigInt(issuerId), toAbiInput(input)]);
   }

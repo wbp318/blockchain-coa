@@ -270,6 +270,7 @@ describe("on a real chain", () => {
   }, 120_000);
   afterAll(() => chain?.stop());
 
+  // T9: the signing key lives in a key service, and only signs through it.
   test("a record signed by the key service is accepted by the registry", async () => {
     reset();
     const signer = await KmsSigner.create(service, ARN);

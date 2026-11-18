@@ -55,7 +55,9 @@ import {
   DEFAULT_MONITOR_CONFIG,
   type EndpointCheck,
   type MonitorConfig,
+  recordingVolume,
   sealLag,
+  unusualVolume,
 } from "./monitor.ts";
 import type { SignerFor, WorkerOrg } from "./signers.ts";
 
@@ -371,6 +373,18 @@ export class AnchorWorker {
             });
           }
           for (const a of endpointAlerts.get(chainId) ?? []) await raise(a);
+        }
+        // T9: a surge of records the lab may not have made.
+        const volume = await recordingVolume(tx, now);
+        this.#log("info", "volume", { org: o.slug, ...volume });
+        if (unusualVolume(volume, cfg)) {
+          await raise({
+            kind: "unusual-volume",
+            severity: "warning",
+            message: `${volume.lastHour} intakes and COAs were recorded in the last hour, against ${volume.baselinePerHour.toFixed(1)} an hour over the past week. If the lab did not make them, the signing key may be misused: check the audit log and the records, and if so, have the issuer's admin invalidate the signer.`,
+            data: { ...volume },
+            dedupeKey: `unusual-volume:${day(now)}`,
+          });
         }
         if (o.sealChainId !== null) {
           const lag = await sealLag(tx, o.sealChainId, now);

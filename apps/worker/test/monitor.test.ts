@@ -1,7 +1,7 @@
 // Monitoring and alerts (spec 9.3, 11, R2, R3; plan P8.7): each alert reaches the operator's log
 // once; the worker measures queue depth, confirmation latency, failures, balance, and seal lag, and
-// raises an alert for a stalled queue, slow confirmation, an overdue seal, and an RPC endpoint
-// that disagrees with the primary or lags it. No chain is needed: the outbox, records, and seals
+// raises an alert for a stalled queue, slow confirmation, an overdue seal, an RPC endpoint
+// that disagrees with the primary or lags it, and an unusual surge of records (T9). No chain is needed: the outbox, records, and seals
 // are written as the worker writes them, and the endpoints are stand-ins.
 import { randomBytes } from "node:crypto";
 import { ZERO_HASH } from "@vcoa/core";
@@ -273,5 +273,57 @@ describe("RPC endpoints (R2)", () => {
       tx.select().from(alerts).where(eq(alerts.kind, "rpc-disagreement")),
     );
     expect(row?.message).toMatch(/give different hashes for block 998/);
+  });
+});
+
+describe("T9: an unusual surge of records, as a misused key would make", () => {
+  /** `perHour` intakes recorded every hour of the week before the last hour, and `lastHour` in it. */
+  async function history(s: Awaited<ReturnType<typeof setup>>, perHour: number, lastHour: number) {
+    const rows: number[] = [];
+    for (let h = 1; h <= 7 * 24; h++) {
+      for (let i = 0; i < perHour; i++) rows.push(s.clock.t - (h * 3600 + 60 + i) * 1000);
+    }
+    for (let i = 0; i < lastHour; i++) rows.push(s.clock.t - (60 + i) * 1000);
+    await s.db.withOrg(s.orgId, async (tx) => {
+      for (let i = 0; i < rows.length; i += 500) {
+        await tx.insert(chainRecords).values(
+          rows.slice(i, i + 500).map((at, j) => ({
+            orgId: s.orgId,
+            recordHash: hash(),
+            kind: 1,
+            txHash: `0x${hash()}`,
+            blockNumber: i + j,
+            blockHash: `0x${hash()}`,
+            recordedAt: new Date(at),
+            effective: 1,
+            updatedAt: new Date(at),
+          })),
+        );
+      }
+    });
+  }
+  const volume = (s: Awaited<ReturnType<typeof setup>>) =>
+    s.logs.filter((l) => l.msg === "volume").at(-1)?.data;
+
+  test("sixty records in an hour from a lab that makes one an hour: an alert, once a day", async () => {
+    const s = await setup();
+    await history(s, 1, 60);
+    await s.worker.tick();
+    expect(volume(s)).toMatchObject({ lastHour: 60, baselinePerHour: 1 });
+    expect(await s.kinds()).toEqual([["unusual-volume", "warning"]]);
+    await s.worker.tick();
+    expect(await s.kinds()).toHaveLength(1);
+  });
+
+  test("the same hour from a busy lab, or a small burst from a quiet one, is no alert", async () => {
+    const busy = await setup();
+    await history(busy, 20, 60);
+    await busy.worker.tick();
+    expect(await busy.kinds()).toEqual([]);
+    const small = await setup();
+    await history(small, 0, 30);
+    await small.worker.tick();
+    expect(volume(small)).toMatchObject({ lastHour: 30, baselinePerHour: 0 });
+    expect(await small.kinds()).toEqual([]);
   });
 });

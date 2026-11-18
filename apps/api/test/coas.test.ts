@@ -42,6 +42,7 @@ const coaRow = async (env: Env, coaId: string) =>
   (await env.db.withOrg(env.orgId, (tx) => tx.select().from(coas).where(eq(coas.coaId, coaId))))[0];
 
 describe("publishing a COA (scenario S2)", () => {
+  // T5: once approved, a COA cannot be edited.
   test("reserve, upload, submit, approve: the record is frozen, hashed, and queued", async () => {
     const env = await makeEnv();
     const rx = await signedIn(env, "rx@lab.example", ["receiver"]);

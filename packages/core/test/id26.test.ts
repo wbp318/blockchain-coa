@@ -27,6 +27,7 @@ describe("Id26", () => {
     expect(seen.size).toBe(1000);
   });
 
+  // T16: verification ids carry 128 random bits.
   test("encodes 128 bits big-endian", () => {
     expect(bytesToId26(new Uint8Array(16))).toBe("0".repeat(26));
     expect(bytesToId26(new Uint8Array(16).fill(0xff))).toBe(`7${"Z".repeat(25)}`);

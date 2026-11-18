@@ -96,6 +96,7 @@ describe("a lab's verification host", () => {
     expect(r.headers.get("x-robots-tag")).toBe("noindex, nofollow");
   });
 
+  // T22: the deployed verifier pins the lab's issuer, whatever its domain later serves.
   test("its configuration pins the lab's issuer", async () => {
     const r = await get(LAB, "/verifier.json");
     expect(r.headers.get("content-type")).toBe("application/json");

@@ -22,6 +22,12 @@ export interface MonitorConfig {
   confirmTargetShare: number;
   /** A witness endpoint this many blocks behind the primary is an alert. */
   endpointLagBlocks: number;
+  /**
+   * Unusual signing volume (spec 10.1, T9): an hour with at least `volumeFloorPerHour` intakes
+   * and COAs, and more than `volumeFactor` times the past week's hourly average, is an alert.
+   */
+  volumeFactor: number;
+  volumeFloorPerHour: number;
 }
 
 export const DEFAULT_MONITOR_CONFIG: MonitorConfig = {
@@ -31,6 +37,8 @@ export const DEFAULT_MONITOR_CONFIG: MonitorConfig = {
   confirmTargetSeconds: 60,
   confirmTargetShare: 0.95,
   endpointLagBlocks: 50,
+  volumeFactor: 5,
+  volumeFloorPerHour: 50,
 };
 
 export interface ChainMetrics {
@@ -123,6 +131,40 @@ export async function chainMetrics(
     balanceWei: balance?.balanceWei ?? null,
     daysLeft,
   };
+}
+
+export interface Volume {
+  /** Intakes and COAs recorded under the issuer in the last hour. */
+  lastHour: number;
+  /** Their average an hour over the week before it. */
+  baselinePerHour: number;
+}
+
+/**
+ * How many records the issuer made in the last hour, against its usual rate (spec 10.1, T9). A
+ * key misused through the service itself makes records the foreign-record alert cannot see; a
+ * sudden surge is the sign. Evidence roots and seals are the service's own schedule, so only
+ * intakes and COAs count. Run inside the organization's withOrg transaction.
+ */
+export async function recordingVolume(tx: Tx, now: Date): Promise<Volume> {
+  const hourAgo = new Date(now.getTime() - 3_600_000);
+  const weekBefore = new Date(hourAgo.getTime() - 7 * 86_400_000);
+  const [row] = await tx
+    .select({
+      lastHour: sql<number>`count(*) filter (where ${chainRecords.recordedAt} >= ${hourAgo})`,
+      week: sql<number>`count(*) filter (where ${chainRecords.recordedAt} < ${hourAgo})`,
+    })
+    .from(chainRecords)
+    .where(and(gte(chainRecords.recordedAt, weekBefore), inArray(chainRecords.kind, [1, 2])));
+  return {
+    lastHour: Number(row?.lastHour ?? 0),
+    baselinePerHour: Number(row?.week ?? 0) / (7 * 24),
+  };
+}
+
+/** Whether a volume is unusual by the configured rule. */
+export function unusualVolume(v: Volume, cfg: MonitorConfig): boolean {
+  return v.lastHour >= cfg.volumeFloorPerHour && v.lastHour > cfg.volumeFactor * v.baselinePerHour;
 }
 
 export interface SealLag {

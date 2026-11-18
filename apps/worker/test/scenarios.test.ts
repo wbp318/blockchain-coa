@@ -299,6 +299,8 @@ describe("scenarios", () => {
     expect(r.code).toBe(11);
   });
 
+  // T9: a misused key is invalidated from a chosen time and the genuine records re-attested.
+  // T21: the lab's admin voids the operator's signer from a chosen moment.
   test("S8 key compromise: records after the invalidation are void until a new key re-attests them", async () => {
     const l = await lab();
     const before = await coaFlow(l.env, "approved", "a");
@@ -457,6 +459,7 @@ describe("S7: the audit (plan P9.5)", () => {
 });
 
 describe("failure injection", () => {
+  // T13: issuance never waits on the chain; the queue records everything once it is back.
   test("the chain unreachable, then restored: nothing lost", async () => {
     const l = await lab();
     l.state.down = true;
@@ -687,6 +690,7 @@ describe("threats T6 and T15: the batch reference (plan P7.4)", () => {
 });
 
 describe("the Ethereum seal (plan P8.6)", () => {
+  // T14: every record is sealed into the seal chain daily, and the seals can be checked.
   test("sealed daily into the seal chain, proven in the bundle, honest by coa-verify seal; an altered stored log is caught", async () => {
     const l = await lab({ seal: true });
     const { coaId } = await coaFlow(l.env, "approved");
@@ -750,6 +754,7 @@ describe("the Ethereum seal (plan P8.6)", () => {
     }
   }, 180_000);
 
+  // T14: a COA verifies from the seals alone, with the records chain never read.
   test("replay (plan P9.7): a COA verifies from the seals alone, the records chain never read", async () => {
     const l = await lab({ seal: true });
     const { coaId } = await coaFlow(l.env, "approved", "replay");

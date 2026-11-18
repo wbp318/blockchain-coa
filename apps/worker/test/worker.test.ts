@@ -367,6 +367,7 @@ describe("failures", () => {
     expect((await s.onChain(h))?.kind).toBe(1);
   });
 
+  // T13: a transaction the chain does not take is resent until it is, and recorded once.
   test("not mined in time: resent with the same nonce and a higher fee; recorded once", async () => {
     const s = await setup();
     await chain.automine(false);
@@ -477,6 +478,19 @@ describe("revocation, balance, foreign events, isolation", () => {
     await chain.setBalance(s.signer.address, 10n ** 19n);
   });
 
+  test("T10: an admin transfer the service did not request is a critical alert", async () => {
+    const s = await setup();
+    await s.w.tick();
+    // A thief with the admin key starts moving the issuer to an address of their own.
+    await s.admin.transferIssuerAdmin(s.issuerId, LocalKeySigner.random().address);
+    await s.w.tick();
+    const changed = (await s.rows()).alerts.filter((a) => a.kind === "admin-changed");
+    expect(changed).toHaveLength(1);
+    expect(changed[0]?.severity).toBe("critical");
+    expect(changed[0]?.message).toMatch(/IssuerAdminTransferStarted/);
+  });
+
+  // T10: a signer the service did not authorize is an alert; T9: the service's own records are not.
   test("registry changes the service did not make are alerts; its own records are not", async () => {
     const s = await setup();
     await s.intake();

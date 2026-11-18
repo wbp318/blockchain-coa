@@ -233,6 +233,7 @@ contract CoaRegistryTest is Test {
         reg.setSigner(id, s1, 0, 0);
     }
 
+    // T21: only the issuer's admin invalidates a signer; the signer cannot.
     function test_invalidateSigner_rules() public {
         vm.warp(T0 + 100);
         vm.expectRevert(CoaRegistry.UnknownSigner.selector);
@@ -495,6 +496,7 @@ contract CoaRegistryTest is Test {
 
     // -------------------------------------------------------------- rules 6, 7, 8
 
+    // T7: a record's time is the block's, not the lab's.
     function test_rules6to8_storeIndexEmit() public {
         vm.expectEmit(address(reg));
         emit CoaRegistry.Recorded(id, H1, BATCH, CoaRegistry.Kind.Coa, 1, FILE, 0, s1);
@@ -694,6 +696,8 @@ contract CoaRegistryTest is Test {
         assertEq(uint8(effective(H1)), uint8(CoaRegistry.Effective.Active));
     }
 
+    // T9: invalidating a key voids its records only from the chosen time.
+    // T23: a voided record stays in the indexes, marked void.
     function test_effective_invalidationVoidsOnlyFromItsTime() public {
         rec(s1, coa(H1, FILE, 0));
         vm.warp(T0 + 10);

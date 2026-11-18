@@ -104,6 +104,7 @@ const reader = (
 ) => new MultiEndpointReader({ endpoints: { 8453: clients }, ...more });
 
 describe("MultiEndpointReader", () => {
+  // T12: at least two endpoints, unless one is explicitly allowed.
   test("requires two endpoints unless a single one is allowed", () => {
     const one = endpoint({ block: 5n, answers }).client;
     expect(() => new MultiEndpointReader({ endpoints: { 8453: [one] } })).toThrow(ChainReadError);
@@ -156,6 +157,7 @@ describe("MultiEndpointReader", () => {
     expect(new Set([...a.blocks, ...b.blocks])).toEqual(new Set(["0x64"]));
   });
 
+  // T12: endpoints that disagree give an error, never an answer.
   test("disagreement is an error, never an answer", async () => {
     const a = endpoint({ block: 100n, answers });
     const b = endpoint({

@@ -19,6 +19,7 @@ const pdf = (tag: string) =>
     `%PDF-1.4\n% COA ${tag}\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n`,
   );
 
+// T4: the reader sees "Match it to your product" with the product and its lot.
 test("from intake to an authentic COA, using only the console and the verifier", async ({
   browser,
   request,

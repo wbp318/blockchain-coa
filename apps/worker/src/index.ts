@@ -24,8 +24,11 @@ export {
   DEFAULT_MONITOR_CONFIG,
   type EndpointCheck,
   type MonitorConfig,
+  recordingVolume,
   type SealLag,
   sealLag,
+  unusualVolume,
+  type Volume,
 } from "./monitor.ts";
 export { queueReattestation } from "./operator.ts";
 export {

@@ -395,7 +395,9 @@ Notes:
 
 ## Phase 10 — Hardening (L)
 
-- [ ] **P10.1** A test for every threat in spec 10.1 that has a defence.
+Started on 2026-11-17, once Phase 9's checks passed, with Phase 8 still waiting for the owner's accounts (P8.2 to P8.5 and P8.9's run): the same exception to ground rule 2 as Phase 9, which the owner continued with ("let's continue", after Phase 10 was named as next).
+
+- [x] **P10.1** A test for every threat in spec 10.1 that has a defence.
 - [ ] **P10.2** Complete [tools/pyverify](tools/pyverify), begun in P3.5: it reaches the same verdict as `core` on every vector, including batch proofs, seal proofs, and replay. If any part cannot be written from [docs/protocol.md](docs/protocol.md) alone, the document is incomplete; fix the document.
 - [ ] **P10.3** Security checklist, dependency audit, and secret scanning in CI.
 - [ ] **P10.4** Contract: final static analysis. **[OWNER]** commission an independent review. Fix what it finds; if the contract changes, update the vectors and both implementations with it.
@@ -407,6 +409,16 @@ Notes:
 - [ ] **P10.10** Re-read every rule cited in the spec and in each shipped profile, and update citations.
 
 **Done when:** all threat tests pass, `pyverify` agrees on every vector, and CI produces the validation pack.
+
+Notes:
+
+- P10.1 (done 2026-11-17):
+  - Every threat in spec 10.1 with a defence has a test that names it (`T<n>:` at the start of a title, or of a comment on the test), and [scripts/check-threats.ts](scripts/check-threats.ts), now the last step of `pnpm test`, fails if one has none or a test names a threat the table does not have. All 23 are covered. The existing tests were mapped first (a search across every package), then labelled; the gaps got new tests.
+  - New tests: core ([threats.test.ts](packages/core/test/threats.test.ts)): a file another issuer recorded as its own is not found under the lab (T1, T19); a change to a number, an array, or an object breaks a record, not only to text (T2); identical records hash apart, and one guessed in every field but its nonce is not found (T15); a pinned verifier keeps its verdict whatever a hijacked domain serves (T22); a voided COA stays in its batch's history and its original entry in the seal (T23, T14). The API ([threats.test.ts](apps/api/test/threats.test.ts)): a correction needs a reason (T5); guessing ids, record hashes, or files is rate-limited (T16); nothing of one lab's appears in anything another lab's staff can read, nor can they reach it by id (T20). The verifier: the lab's domain and its licence's regulator lookup beside a checked verdict (T3); the policy keeps scripts, plugins, frames, and forms out (T17). The contract ([CoaRegistry.multisig.t.sol](packages/contracts/test/CoaRegistry.multisig.t.sol)): a 2-of-3 wallet as the issuer's admin, one stolen key authorizing nothing, one lost key not stopping the other two, two lost freezing signer management while records stay valid (T10, T11). The worker: an admin transfer the service did not request is a critical alert (T10; `transferIssuerAdmin` added to the registry client).
+  - Two defences the code did not have, found by asking for their tests:
+    - T12: the verifier let `?rpc=` replace the lab's endpoints with a visitor's, which would let a link pass a forged COA on the lab's own page through two lying endpoints; only the Content Security Policy, blocking every other host, kept it from working at all. Now a visitor's endpoints are added to the configured ones and must agree with them, so they can make a check fail but never pass, and the policy lets the page reach them (spec 9.4).
+    - T9: "volume and anomaly alerts" had only the alert on records the service did not make. A key misused through the service itself now shows as an `unusual-volume` alert: an hour with at least 50 intakes and COAs and more than five times the past week's hourly rate (spec 9.3).
+  - Left to later tasks: forced inclusion through Ethereum (T13) is the runbook rehearsal in P10.7; the dependency audit in CI (T18) is P10.3; the console prepares no call to end or invalidate the operator's signer (T21), which the lab's admin makes from their own wallet, as the contract test shows.
 
 ## Phase 11 — Launch (M, owner in the loop throughout)
 
@@ -506,6 +518,6 @@ Work that is not code and can run alongside the build.
 | 7 Batch history | Done 2026-11-12 |
 | 8 Test networks, Ethereum seal, policy demo | In progress: P8.1, P8.6, P8.7, P8.8, and P8.10 done; P8.2 prepared up to the owner; P8.9's soak harness built and tested locally; P8.3, P8.4, P8.5, and P8.9's three-day run need the owner's Azure subscription, domain, RPC providers, and licence decision (O2) |
 | 9 Evidence, agent, audit | Done 2026-11-17 (started 2026-11-15 with the owner's agreement, while Phase 8 waits on the owner): S7 passes end to end, and a COA verifies by replay with the records chain never read |
-| 10 Hardening | Not started |
+| 10 Hardening | In progress (started 2026-11-17, Phase 8 still waiting on the owner): P10.1 done |
 | 11 Launch | Not started |
 | 12 State mode and transparency | Not started |
