@@ -1,0 +1,51 @@
+{
+  "$comment": "Slither results that are not defects, each by detector and the element it names, with why; SLITHER.md has the full reasoning. scripts/check-slither.ts fails on any result not listed here.",
+  "slither": "0.11.6",
+  "accepted": [
+    {
+      "check": "uninitialized-state",
+      "element": "_batchIndex",
+      "reason": "False positive: written through a storage reference, which the detector does not follow (invariant I4)."
+    },
+    {
+      "check": "timestamp",
+      "element": "_canWrite",
+      "reason": "By design: signer windows are block time (spec 7.3)."
+    },
+    {
+      "check": "timestamp",
+      "element": "_isVoidRecord",
+      "reason": "By design: void actions are defined in block time (spec 7.3)."
+    },
+    {
+      "check": "timestamp",
+      "element": "_isVoidAction",
+      "reason": "By design: void actions are defined in block time (spec 7.3)."
+    },
+    {
+      "check": "timestamp",
+      "element": "setSigner",
+      "reason": "By design: signer windows are block time (spec 7.3)."
+    },
+    {
+      "check": "timestamp",
+      "element": "invalidateSigner",
+      "reason": "By design: an invalidation takes effect from a block time (spec 7.3)."
+    },
+    {
+      "check": "timestamp",
+      "element": "revoke",
+      "reason": "By design: whether the caller may write now is decided in block time (spec 7.3)."
+    },
+    {
+      "check": "cyclomatic-complexity",
+      "element": "_record",
+      "reason": "The eight ordered rules of spec 7.4, kept in order so the function reads against the spec."
+    },
+    {
+      "check": "naming-convention",
+      "element": "VERSION",
+      "reason": "The name spec 7.4 gives the version getter."
+    }
+  ]
+}

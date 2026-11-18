@@ -1,6 +1,7 @@
 name: Security
 
-# The dependency audit and the secret scan (plan P10.3; spec 10.1, T18; spec 13). An audit's
+# The dependency audit, the secret scan, and the contract's static analysis (plans P10.3 and
+# P10.4; spec 7.6, 10.1, 13). An audit's
 # answer can change with no change here, when an advisory is published against a dependency we
 # already use, so besides every push and pull request this runs weekly. Kept apart from CI so
 # that an outage of the npm registry cannot fail a build.
@@ -50,3 +51,19 @@ jobs:
           path: ~/.cache/vcoa
           key: vcoa-tools-${{ runner.os }}-gitleaks-8.30.1
       - run: node scripts/check-secrets.ts
+
+  slither:
+    name: Contract static analysis
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      # Pinned like the contract's compiler; a tool for this job, not a dependency of the repository.
+      - run: pip install slither-analyzer==0.11.6 solc-select==1.2.0
+      - run: solc-select install 0.8.38 && solc-select use 0.8.38
+      - run: node scripts/check-slither.ts

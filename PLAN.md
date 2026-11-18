@@ -433,6 +433,10 @@ Notes:
   - Gaps fixed: sign-in is limited per account, per address, and per user's second factor, and an unknown account costs the same scrypt as a wrong password (spec 9.1); the session token is replaced when the second factor is confirmed; the public rate limit keyed on the first `X-Forwarded-For` entry, which a client writes, and now keys on the proxy's; API answers carry `nosniff`, `no-referrer`, a do-nothing CSP for JSON, and `no-store` under `/api/`, and every route has a body limit (spec 9.2); `coa-agent` refuses a plain-HTTP API except on localhost (spec 9.6).
   - Left open, each with where it will be settled, in the checklist: TOTP secrets unencrypted at rest, keys without expiry, no password reset or passkeys, staging's database login and public network access, base images by tag, per-instance rate limits, static analysis outside CI (P10.4).
 
+- P10.4 (in progress 2026-11-17; the independent review waits for the owner):
+  - Final static analysis: Slither 0.11.6 with solc 0.8.38 gives the same 9 results as in P2.5 (the contract has changed since only in its licence comment), each accepted in [slither-accepted.json](packages/contracts/slither-accepted.json) with the reasoning in [SLITHER.md](packages/contracts/SLITHER.md). [scripts/check-slither.ts](scripts/check-slither.ts) (`pnpm check:slither`) runs it with Hardhat's compiler settings and fails on any other result; the Security workflow runs it on every push and weekly.
+  - **[OWNER]** The independent review: [packages/contracts/REVIEW-BRIEF.md](packages/contracts/REVIEW-BRIEF.md) is the brief to send a reviewing firm (scope, what matters most, what exists, what is wanted). P10.4 is ticked when its findings are fixed or answered.
+
 ## Phase 11 — Launch (M, owner in the loop throughout)
 
 - [ ] **P11.1** **[OWNER]** Company name, product name, and production domain (spec section 15). Confirm the protocol is ready to freeze (ground rule 4).

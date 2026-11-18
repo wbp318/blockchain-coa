@@ -89,7 +89,8 @@ flowchart LR
 | Only an issuer's admin manages its signers; admin transfer takes two steps | [CoaRegistry.sol](../packages/contracts/contracts/CoaRegistry.sol) | [CoaRegistry.t.sol](../packages/contracts/test/CoaRegistry.t.sol) |
 | No external calls and no value held, so no reentrancy | [CoaRegistry.sol](../packages/contracts/contracts/CoaRegistry.sol) | invariant I9, [CoaRegistry.invariant.t.sol](../packages/contracts/test/CoaRegistry.invariant.t.sol) |
 | Records are immutable and issuers isolated, under fuzzing | invariants I1 to I9 | [CoaRegistry.invariant.t.sol](../packages/contracts/test/CoaRegistry.invariant.t.sol) |
-| Static analysis | [SLITHER.md](../packages/contracts/SLITHER.md) | run by hand; final analysis and an independent review are P10.4 |
+| Static analysis: Slither, every result fixed or accepted with its reason; CI fails on any other | [SLITHER.md](../packages/contracts/SLITHER.md), [slither-accepted.json](../packages/contracts/slither-accepted.json), [security.yml](../.github/workflows/security.yml) | [check-slither.test.ts](../scripts/check-slither.test.ts); the Security workflow |
+| An independent review before mainnet | [REVIEW-BRIEF.md](../packages/contracts/REVIEW-BRIEF.md) | open: the owner commissions it (P10.4) |
 
 ## Open items
 
@@ -105,13 +106,12 @@ alter, or hide a record; those defences are the ones above.
 | Key Vault, storage, and Postgres accept public network traffic (Postgres from Azure services) | Staging only; production uses private endpoints | Phase 11 deployment |
 | Container base images are pinned by tag, not digest | Images are rebuilt by CI from the lockfile | before launch |
 | Rate limits are counted per API instance, in memory | Enough to slow guessing at one instance; a shared store when there are several | when scaled out |
-| Static analysis does not run in CI | Run by hand so far | P10.4 |
 | An unexpected error is logged whole | Errors carry no secrets today; review when logging is shipped elsewhere | before launch |
 
 ## Before a release
 
 1. CI and the Security workflow are green on the commit to be tagged.
-2. `pnpm check:secrets` passes, and `pnpm check:audit` passes, and no acceptance in [audit-policy.json](../audit-policy.json) is within a month of its review date without having been looked at again.
+2. `pnpm check:secrets`, `pnpm check:slither`, and `pnpm check:audit` pass, and no acceptance in [audit-policy.json](../audit-policy.json) is within a month of its review date without having been looked at again.
 3. Any new dependency, GitHub Action, or Docker base image was looked at: who publishes it, how recently it was released (at least two weeks), and what it can reach.
 4. The open items above are still open for the reasons given, or closed and moved up.
 5. The release notes carry the verifier's reproducible build hash.

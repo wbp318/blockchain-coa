@@ -10,8 +10,17 @@ slither contracts/CoaRegistry.sol --solc-args "--optimize --optimize-runs 200 --
 ```
 
 Slither is a Python tool and is not a dependency of the repository. Install it in a virtualenv
-(`pip install slither-analyzer`, then `solc-select install 0.8.38 && solc-select use 0.8.38`).
-P10.3 adds it to CI.
+(`pip install slither-analyzer==0.11.6 solc-select==1.2.0`, then
+`solc-select install 0.8.38 && solc-select use 0.8.38`). `pnpm check:slither`
+([scripts/check-slither.ts](../../scripts/check-slither.ts)) runs it with Hardhat's settings and fails on any result not
+accepted, by detector and element, in [slither-accepted.json](slither-accepted.json); the Security workflow runs it on
+every push and weekly (plan P10.4).
+
+## 2026-11-17, final analysis (plan P10.4)
+
+The same Slither 0.11.6 and solc 0.8.38. The contract has changed since 2026-11-10 only in its
+licence comment. The same 9 results in the same 4 detectors, each accepted as below; no new
+result. From now on CI fails on any result not in [slither-accepted.json](slither-accepted.json).
 
 ## 2026-11-10, against the Phase 2 contract
 
