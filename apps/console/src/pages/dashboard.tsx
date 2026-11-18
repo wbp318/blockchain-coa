@@ -5,7 +5,7 @@ import type { Api } from "../api.ts";
 import { when } from "../labels.ts";
 import { can } from "../roles.ts";
 import type { Me } from "../session.tsx";
-import { ErrorNote, Link, Page, useLoad } from "../ui.tsx";
+import { ErrorNote, Hash, Link, Page, useLoad } from "../ui.tsx";
 
 interface Dashboard {
   chainOps: Record<string, number>;
@@ -224,18 +224,22 @@ export function DashboardPage({ api, me }: { api: Api; me: Me }) {
                     <tr key={s.chainId}>
                       <td>{CHAINS[s.chainId] ?? `Chain ${s.chainId}`}</td>
                       <td>
-                        <code className="hash" title={s.address}>
-                          {s.address.slice(0, 8)}…{s.address.slice(-6)}
-                        </code>
+                        <Hash value={s.address} />
                       </td>
                       <td>{ether(s.balanceWei)}</td>
                       <td>
                         {s.daysLeft === null ? (
                           <span className="muted">no spend in the last week to go by</span>
                         ) : (
+                          // Said in words, not only by colour (WCAG 1.4.1).
                           <span
                             className={`badge tone-${s.daysLeft < 3 ? "bad" : s.daysLeft < 14 ? "warn" : "ok"}`}
                           >
+                            {s.daysLeft < 3
+                              ? "Top up now: "
+                              : s.daysLeft < 14
+                                ? "Top up soon: "
+                                : ""}
                             about {s.daysLeft} days
                           </span>
                         )}

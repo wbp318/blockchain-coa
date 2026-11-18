@@ -59,6 +59,7 @@ export default function PdfViewer({ bytes }: { bytes: Uint8Array }) {
         <p className="note">{t.document.truncated(pages[0], pages[1])}</p>
       )}
       {error && <p className="warn">{t.document.unreadable}</p>}
+      {!error && <p className="visually-hidden">{t.document.imageNote}</p>}
       <div className="pdf" ref={host} />
     </>
   );

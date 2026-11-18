@@ -1,9 +1,9 @@
 // The public verifier (spec 9.4): a static single-page application. Every check runs here.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { accentColor, loadConfig, type VerifierConfig } from "./config.ts";
 import { type Lang, LangContext, pickLang, STRINGS } from "./i18n.ts";
-import { About, Home, Independent, Missing, Verify } from "./pages.tsx";
-import { navigate, parseRoute, usePath } from "./router.ts";
+import { About, Home, Independent, Link, Missing, Verify } from "./pages.tsx";
+import { parseRoute, usePath } from "./router.ts";
 import { browserEnv, type Env } from "./verify.ts";
 
 export function App({ env: given }: { env?: Env }) {
@@ -25,6 +25,22 @@ export function App({ env: given }: { env?: Env }) {
     document.documentElement.lang = lang;
   }, [lang]);
 
+  // A new page without a reload: start at its top, with focus on its heading, as a page load
+  // would (WCAG 2.4.3); a screen reader then reads where the reader is. Not on the first load.
+  const loaded = useRef(false);
+  useEffect(() => {
+    if (!loaded.current) {
+      loaded.current = true;
+      return;
+    }
+    window.scrollTo(0, 0);
+    const h = document.querySelector<HTMLElement>("main h1");
+    if (h) {
+      h.tabIndex = -1;
+      h.focus({ preventScroll: true });
+    }
+  }, [path]);
+
   useEffect(() => {
     const c = config && accentColor(config);
     if (c) document.documentElement.style.setProperty("--brand", c);
@@ -38,25 +54,16 @@ export function App({ env: given }: { env?: Env }) {
   };
   const t = STRINGS[lang];
 
-  const link = (to: string, label: string) => (
-    <a
-      href={to}
-      onClick={(e) => {
-        e.preventDefault();
-        navigate(to);
-      }}
-    >
-      {label}
-    </a>
-  );
-
   return (
     <LangContext.Provider value={{ lang, t, setLang }}>
+      <a className="skip" href="#main">
+        {t.skip}
+      </a>
       <header>
-        <nav aria-label="main">
-          {link("/", t.nav.home)}
-          {link("/about", t.nav.about)}
-          {link("/independent", t.nav.independent)}
+        <nav aria-label={t.nav.label}>
+          <Link to="/">{t.nav.home}</Link>
+          <Link to="/about">{t.nav.about}</Link>
+          <Link to="/independent">{t.nav.independent}</Link>
         </nav>
         <button
           type="button"
@@ -67,8 +74,12 @@ export function App({ env: given }: { env?: Env }) {
           {t.otherLanguage}
         </button>
       </header>
-      <main>
-        {configError && <p className="warn">{configError}</p>}
+      <main id="main" tabIndex={-1}>
+        {configError && (
+          <p className="warn" role="alert">
+            {configError}
+          </p>
+        )}
         {route.name === "about" && <About />}
         {route.name === "independent" && <Independent />}
         {route.name === "missing" && <Missing />}

@@ -1,6 +1,7 @@
 // The lab console (spec 9.1): sign in, then the sections the user's roles work in.
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type Api, ApiError, createApi } from "./api.ts";
+import { focusPageHeading, keepFocus } from "./focus.ts";
 import { AuditPage } from "./pages/audit.tsx";
 import { CoaList, CoaPage, NewCoa } from "./pages/coas.tsx";
 import { DashboardPage } from "./pages/dashboard.tsx";
@@ -9,14 +10,18 @@ import { IntakeDetail, IntakeList, NewIntake } from "./pages/intakes.tsx";
 import { SettingsPage } from "./pages/settings.tsx";
 import { ROLE_NAMES, sectionsFor } from "./roles.ts";
 import { type Route, sectionOf, useRoute } from "./router.ts";
-import { type Me, SignIn, StepUpProvider } from "./session.tsx";
+import { type Me, SignIn, SignInAgain, StepUpProvider } from "./session.tsx";
 import { ErrorNote, Link, Page } from "./ui.tsx";
 
 export function App({ api: given }: { api?: Api }) {
   const [me, setMe] = useState<Me | null>();
   const [failure, setFailure] = useState<unknown>();
-  // An API call that finds the session over sends the user back to sign in.
-  const api = useMemo(() => given ?? createApi({ onUnauthorized: () => setMe(null) }), [given]);
+  // An API call that finds the session over asks the user to sign in again, over the page.
+  const [expired, setExpired] = useState(false);
+  const api = useMemo(
+    () => given ?? createApi({ onUnauthorized: () => setExpired(true) }),
+    [given],
+  );
   const load = useCallback(() => {
     setFailure(undefined);
     api.get<Me>("/api/v1/auth/me").then(setMe, (e: unknown) => {
@@ -42,9 +47,31 @@ export function App({ api: given }: { api?: Api }) {
   }
   if (me === undefined) return <p className="loading">Loading…</p>;
   if (me === null) return <SignIn api={api} onSignedIn={load} />;
+  const signedOut = () => {
+    setExpired(false);
+    setMe(null);
+  };
   return (
     <StepUpProvider api={api}>
-      <Shell api={api} me={me} route={route} onSignedOut={() => setMe(null)} onChanged={load} />
+      {/* Another user signing in over an expired session gets a fresh console. */}
+      <Shell
+        key={me.userId}
+        api={api}
+        me={me}
+        route={route}
+        onSignedOut={signedOut}
+        onChanged={load}
+      />
+      {expired && (
+        <SignInAgain
+          api={api}
+          onSignedIn={() => {
+            setExpired(false);
+            load();
+          }}
+          onSignOut={signedOut}
+        />
+      )}
     </StepUpProvider>
   );
 }
@@ -65,6 +92,18 @@ export function Shell({
 }) {
   const sections = sectionsFor(me.roles);
   const current = sectionOf(route);
+  const main = useRef<HTMLElement>(null);
+  useEffect(() => (main.current ? keepFocus(main.current) : undefined), []);
+  // A new page: focus its heading (not on the first load, where the browser starts at the top).
+  const shown = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the page changes
+  useLayoutEffect(() => {
+    if (!shown.current) {
+      shown.current = true;
+      return;
+    }
+    if (main.current) focusPageHeading(main.current);
+  }, [route]);
   const signOut = async () => {
     try {
       await api.post("/api/v1/auth/logout");
@@ -106,7 +145,7 @@ export function Shell({
           ))}
         </ul>
       </nav>
-      <main id="main" className="content">
+      <main id="main" className="content" ref={main} tabIndex={-1}>
         <Content api={api} me={me} route={route} onChanged={onChanged} />
       </main>
     </div>

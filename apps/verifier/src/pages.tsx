@@ -1,10 +1,33 @@
 // The pages: home (drop a file or a saved proof bundle, or type an id), the verification landing,
 // about, independent.
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useT } from "./i18n.ts";
-import { Result } from "./Result.tsx";
+import { Result, Status, verdictTitle } from "./Result.tsx";
 import { idFromInput, navigate } from "./router.ts";
 import { type Env, type Progress, verifyBundle, verifyFile, verifyLink } from "./verify.ts";
+
+/** The tab's title: the page's, then the site's (WCAG 2.4.2), in the reader's language. */
+export function useTitle(page: string | undefined) {
+  const { t } = useT();
+  useEffect(() => {
+    document.title = page ? `${page} · ${t.appTitle}` : t.appTitle;
+  }, [page, t]);
+}
+
+/** A link within the verifier that changes the page without reloading it. */
+export function Link({ to, children }: { to: string; children: ReactNode }) {
+  return (
+    <a
+      href={to}
+      onClick={(e) => {
+        e.preventDefault();
+        navigate(to);
+      }}
+    >
+      {children}
+    </a>
+  );
+}
 
 const isBundle = (f: File) => f.type === "application/json" || /\.json$/i.test(f.name);
 
@@ -16,6 +39,7 @@ export function Home({ env }: { env: Env }) {
   const [progress, setProgress] = useState<Progress>();
   const [fileName, setFileName] = useState("");
   const input = useRef<HTMLInputElement>(null);
+  useTitle(progress && verdictTitle(t, progress));
 
   /** A COA file, or a saved proof bundle with the COA's file if the reader drops both. */
   const check = async (list: FileList | null | undefined) => {
@@ -82,18 +106,27 @@ export function Home({ env }: { env: Env }) {
             onChange={(e) => setText(e.target.value)}
             autoComplete="off"
             spellCheck={false}
+            aria-invalid={bad || undefined}
+            aria-describedby={bad ? "coa-id-error" : undefined}
           />
           <button type="submit">{t.home.idSubmit}</button>
         </div>
-        {bad && <p className="warn">{t.home.badId}</p>}
+        {bad && (
+          <p className="warn" id="coa-id-error" role="alert">
+            {t.home.badId}
+          </p>
+        )}
       </form>
+      <Status progress={progress} />
       {progress && <Result progress={progress} env={env} target={fileName || "coa.pdf"} />}
     </>
   );
 }
 
 export function Verify({ env, id }: { env: Env; id: string }) {
+  const { t } = useT();
   const [progress, setProgress] = useState<Progress>({ stage: "resolving" });
+  useTitle(verdictTitle(t, progress));
   useEffect(() => {
     let live = true;
     setProgress({ stage: "resolving" });
@@ -104,11 +137,20 @@ export function Verify({ env, id }: { env: Env; id: string }) {
       live = false;
     };
   }, [env, id]);
-  return <Result progress={progress} env={env} target={`${env.base}/v/${id}`} />;
+  // The verdict is the page's first visible heading, at the second level, so it reads the same
+  // here and below the home page's form; screen readers get the page's own first-level heading.
+  return (
+    <>
+      <h1 className="visually-hidden">{t.verify.title}</h1>
+      <Status progress={progress} />
+      <Result progress={progress} env={env} target={`${env.base}/v/${id}`} />
+    </>
+  );
 }
 
 export function About() {
   const { t } = useT();
+  useTitle(t.about.title);
   return (
     <>
       <h1>{t.about.title}</h1>
@@ -121,6 +163,7 @@ export function About() {
 
 export function Independent() {
   const { t } = useT();
+  useTitle(t.independent.title);
   const [hash, setHash] = useState<string | null>();
   useEffect(() => {
     let live = true;
@@ -161,5 +204,13 @@ export function Independent() {
 
 export function Missing() {
   const { t } = useT();
-  return <p>{t.notFoundPage}</p>;
+  useTitle(t.notFound.title);
+  return (
+    <>
+      <h1>{t.notFound.title}</h1>
+      <p>
+        {t.notFound.body} <Link to="/">{t.notFound.home}</Link>
+      </p>
+    </>
+  );
 }

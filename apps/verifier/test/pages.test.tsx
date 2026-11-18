@@ -3,7 +3,8 @@ import type { HistoryEntry } from "@vcoa/core";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
 import { type Lang, LangContext, pickLang, STRINGS } from "../src/i18n.ts";
-import { Result } from "../src/Result.tsx";
+import { Missing, Verify } from "../src/pages.tsx";
+import { Result, Status } from "../src/Result.tsx";
 import { idFromInput, parseRoute } from "../src/router.ts";
 import { type Progress, verifyFile, verifyLink } from "../src/verify.ts";
 import { envFor, hex, vectors } from "./vectors.ts";
@@ -169,8 +170,8 @@ describe("the result page", () => {
     );
     expect(en).toContain(STRINGS.en.history.lostKey);
     const es = read(render(withProof("warn", history), env, "es"));
-    expect(es).toContain("De ellos: 1 reemplazado, 1 retirado, 1 anulado.");
-    expect(es).toContain("Muestra recibida · reanálisis · retirado");
+    expect(es).toContain("De estos registros: 1 reemplazado, 1 retirado, 1 anulado.");
+    expect(es).toContain("Muestra recibida · reanálisis · retirada");
     expect(es).toContain(STRINGS.es.history.lostKey);
 
     // A missing or invalid proof: a warning in place of the timeline, never silence (6.7).
@@ -348,5 +349,87 @@ describe("T3: a look-alike site", () => {
     expect(text(html)).toContain(meta.domain);
     expect(html).toContain(`href="${lookup}"`);
     expect(html).toContain('rel="noopener noreferrer"');
+  });
+});
+
+// P10.5: what the automated accessibility checks in the browser tests cannot see.
+describe("accessibility", () => {
+  const inLang = (node: React.ReactNode, lang: Lang = "en") =>
+    renderToStaticMarkup(
+      <LangContext.Provider value={{ lang, t: STRINGS[lang], setLang: () => {} }}>
+        {node}
+      </LangContext.Provider>,
+    );
+  const statuses = (html: string) =>
+    [...html.matchAll(/<p role="status"[^>]*>(.*?)<\/p>/g)].map((m) => text(m[1] as string));
+
+  test("the status regions exist, empty, before there is anything to say (WCAG 4.1.3)", () => {
+    expect(statuses(inLang(<Status progress={undefined} />))).toEqual(["", ""]);
+    expect(statuses(inLang(<Status progress={{ stage: "hashing" }} />))).toEqual([
+      STRINGS.en.verify.checking,
+      "",
+    ]);
+  });
+
+  for (const lang of ["en", "es"] as const) {
+    for (const v of vectors) {
+      test(`${v.name} (${lang}): a screen reader hears the verdict, then how many warnings`, async () => {
+        const { progress, env } = await finalProgress(v.name);
+        const t = STRINGS[lang];
+        const verdict = (progress.full ?? progress.core)?.verdict as keyof typeof t.verdict;
+        const [said, warned] = statuses(inLang(<Status progress={progress} />, lang));
+        expect(said).toBe(`${t.verdict[verdict][0]}. ${t.verdict[verdict][1]}`);
+        // As many warnings as the page lists beside the verdict.
+        const page = inLang(<Result progress={progress} env={env} target="x" />, lang);
+        const listed = /<div class="warnings">.*?<\/div>/s.exec(page)?.[0] ?? "";
+        const n = (listed.match(/<li>/g) ?? []).length;
+        expect(warned).toBe(n === 0 ? "" : t.warningCount(n));
+      });
+    }
+  }
+
+  test("every link that opens a new tab says so to a screen reader", async () => {
+    const { progress, env } = await finalProgress("VALID");
+    const bundle = progress.bundle as NonNullable<Progress["bundle"]>;
+    const withLinks = {
+      ...progress,
+      bundle: {
+        ...bundle,
+        anchor: bundle.anchor,
+        issuerMetadata: {
+          ...bundle.issuerMetadata,
+          licenses: [
+            {
+              jurisdiction: "US-TX",
+              authority: "TDLR",
+              number: "L-1",
+              lookupUrl: "https://example.org/l",
+            },
+          ],
+        },
+      },
+    } as Progress;
+    const explorers = { [String(bundle.anchor?.chainId)]: "https://explorer.example/tx/" };
+    const html = inLang(
+      <Result
+        progress={withLinks}
+        env={{ ...env, config: { ...env.config, explorers } }}
+        target="x"
+      />,
+    );
+    const blank = [...html.matchAll(/<a [^>]*target="_blank"[^>]*>(.*?)<\/a>/gs)];
+    expect(blank.length).toBeGreaterThanOrEqual(2);
+    for (const [, inner] of blank) expect(text(inner as string)).toContain(STRINGS.en.newTab);
+  });
+
+  test("every page has a first-level heading: the QR landing and the missing page too", async () => {
+    const { env } = await finalProgress("VALID");
+    for (const lang of ["en", "es"] as const) {
+      const landing = inLang(<Verify env={env} id={ID} />, lang);
+      expect(landing).toContain(`<h1 class="visually-hidden">${STRINGS[lang].verify.title}</h1>`);
+      const missing = inLang(<Missing />, lang);
+      expect(missing).toContain(`<h1>${STRINGS[lang].notFound.title}</h1>`);
+      expect(missing).toContain('href="/"');
+    }
   });
 });

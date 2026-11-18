@@ -69,6 +69,74 @@ function CodeField({ id }: { id: string }) {
 
 export function SignIn({ api, onSignedIn }: { api: Api; onSignedIn: () => void }) {
   usePageTitle("Sign in");
+  return (
+    <main className="sign-in" id="main">
+      <div className="sign-in-card">
+        <p className="brand">
+          <span className="mark" aria-hidden="true">
+            ◆
+          </span>{" "}
+          Lab console
+        </p>
+        <SignInSteps api={api} onSignedIn={onSignedIn} />
+      </div>
+    </main>
+  );
+}
+
+/**
+ * The session ended (it lasts a fixed number of hours) while the user was working: sign in again
+ * over the page, which stays as it was, unsaved changes included (WCAG 2.2.1). A different user
+ * signing in gets a fresh console.
+ */
+export function SignInAgain({
+  api,
+  onSignedIn,
+  onSignOut,
+}: {
+  api: Api;
+  onSignedIn: () => void;
+  onSignOut: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = dialog.current;
+    if (d && !d.open) d.showModal();
+  }, []);
+  return (
+    <dialog
+      ref={dialog}
+      className="step-up sign-in-again"
+      aria-labelledby="again-title"
+      onCancel={(e) => e.preventDefault()}
+    >
+      <h2 id="again-title">Your session has ended</h2>
+      <p>
+        Sign in again to carry on. This page stays as it is, with anything you have not saved yet;
+        then repeat what you were doing.
+      </p>
+      <SignInSteps api={api} onSignedIn={onSignedIn} again />
+      <p>
+        <button type="button" className="secondary small" onClick={onSignOut}>
+          Sign out instead
+        </button>
+      </p>
+    </dialog>
+  );
+}
+
+function SignInSteps({
+  api,
+  onSignedIn,
+  again = false,
+}: {
+  api: Api;
+  onSignedIn: () => void;
+  /** In the dialog over a page: headings one level down, and ids that cannot clash. */
+  again?: boolean;
+}) {
+  const H = again ? "h3" : "h1";
+  const id = (name: string) => (again ? `again-${name}` : name);
   const [step, setStep] = useState<Step>({ kind: "password" });
   const [error, setError] = useState<unknown>();
   const [busy, setBusy] = useState(false);
@@ -124,82 +192,73 @@ export function SignIn({ api, onSignedIn }: { api: Api; onSignedIn: () => void }
   };
 
   return (
-    <main className="sign-in" id="main">
-      <div className="sign-in-card">
-        <p className="brand">
-          <span className="mark" aria-hidden="true">
-            ◆
-          </span>{" "}
-          Lab console
-        </p>
-        {step.kind === "password" && (
-          <form onSubmit={password}>
-            <h1>Sign in</h1>
-            <label htmlFor="organization">Organization ID</label>
-            <input
-              id="organization"
-              name="organization"
-              autoComplete="organization"
-              defaultValue={remembered()}
-              required
-            />
-            <label htmlFor="email">Email</label>
-            <input id="email" name="email" type="email" autoComplete="username" required />
-            <label htmlFor="password">Password</label>
-            <input
-              id="password"
-              name="password"
-              type="password"
-              autoComplete="current-password"
-              required
-            />
-            <ErrorNote error={error} />
-            <button type="submit" disabled={busy}>
-              {busy ? "Signing in…" : "Continue"}
-            </button>
-          </form>
-        )}
-        {step.kind === "code" && (
-          <form onSubmit={code}>
-            <h1>Enter your code</h1>
-            <p>Open your authenticator app and enter the 6-digit code for this console.</p>
-            <label htmlFor="code">Code</label>
-            <CodeField id="code" />
-            <ErrorNote error={error} />
-            <button type="submit" disabled={busy}>
-              {busy ? "Checking…" : "Sign in"}
-            </button>
-          </form>
-        )}
-        {step.kind === "enrol" && (
-          <form onSubmit={code}>
-            <h1>Set up your second factor</h1>
-            <p>
-              Signing in needs a code from an authenticator app as well as your password. Scan this
-              QR code with the app (for example Google Authenticator, Microsoft Authenticator, or
-              1Password), or type the key into it. Then enter the code it shows.
-            </p>
-            <img
-              className="qr"
-              src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(step.qrSvg)}`}
-              alt="QR code that adds this console to an authenticator app"
-              width={200}
-              height={200}
-            />
-            <p className="key">
-              Key:{" "}
-              <code data-testid="totp-secret">{step.secret.replace(/(.{4})(?=.)/g, "$1 ")}</code>
-            </p>
-            <label htmlFor="code">Code from the app</label>
-            <CodeField id="code" />
-            <ErrorNote error={error} />
-            <button type="submit" disabled={busy}>
-              {busy ? "Checking…" : "Confirm and sign in"}
-            </button>
-          </form>
-        )}
-      </div>
-    </main>
+    <>
+      {step.kind === "password" && (
+        <form onSubmit={password}>
+          <H>Sign in</H>
+          <label htmlFor={id("organization")}>Organization ID</label>
+          <input
+            id={id("organization")}
+            name="organization"
+            autoComplete="organization"
+            defaultValue={remembered()}
+            required
+          />
+          <label htmlFor={id("email")}>Email</label>
+          <input id={id("email")} name="email" type="email" autoComplete="username" required />
+          <label htmlFor={id("password")}>Password</label>
+          <input
+            id={id("password")}
+            name="password"
+            type="password"
+            autoComplete="current-password"
+            required
+          />
+          <ErrorNote error={error} />
+          <button type="submit" disabled={busy}>
+            {busy ? "Signing in…" : "Continue"}
+          </button>
+        </form>
+      )}
+      {step.kind === "code" && (
+        <form onSubmit={code}>
+          <H>Enter your code</H>
+          <p>Open your authenticator app and enter the 6-digit code for this console.</p>
+          <label htmlFor={id("code")}>Code</label>
+          <CodeField id={id("code")} />
+          <ErrorNote error={error} />
+          <button type="submit" disabled={busy}>
+            {busy ? "Checking…" : "Sign in"}
+          </button>
+        </form>
+      )}
+      {step.kind === "enrol" && (
+        <form onSubmit={code}>
+          <H>Set up your second factor</H>
+          <p>
+            Signing in needs a code from an authenticator app as well as your password. Scan this QR
+            code with the app (for example Google Authenticator, Microsoft Authenticator, or
+            1Password), or type the key into it. Then enter the code it shows.
+          </p>
+          <img
+            className="qr"
+            src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(step.qrSvg)}`}
+            alt="QR code that adds this console to an authenticator app"
+            width={200}
+            height={200}
+          />
+          <p className="key">
+            Key: <code data-testid="totp-secret">{step.secret.replace(/(.{4})(?=.)/g, "$1 ")}</code>
+          </p>
+          <label htmlFor={id("code")}>Code from the app</label>
+          <CodeField id={id("code")} />
+          <ErrorNote error={error} />
+          <button type="submit" disabled={busy}>
+            {busy ? "Checking…" : "Confirm and sign in"}
+          </button>
+        </form>
+      )}
+    </>
   );
 }
 
@@ -227,6 +286,18 @@ export async function withStepUp<T>(
   }
 }
 
+/** Focus `el` once it can take it, unless focus has gone somewhere else meanwhile. */
+function returnFocus(el: HTMLElement, frames = 120) {
+  const active = document.activeElement;
+  if (active !== null && active !== document.body) return;
+  if (!el.isConnected) return;
+  if (el.matches(":disabled")) {
+    if (frames > 0) requestAnimationFrame(() => returnFocus(el, frames - 1));
+    return;
+  }
+  el.focus();
+}
+
 const StepUpContext = createContext<<T>(action: () => Promise<T>) => Promise<T>>((action) =>
   action(),
 );
@@ -240,6 +311,9 @@ export function StepUpProvider({ api, children }: { api: Api; children: ReactNod
   const [busy, setBusy] = useState(false);
   const resolver = useRef<(ok: boolean) => void>(undefined);
   const dialog = useRef<HTMLDialogElement>(null);
+  // The control that ran the action: focus goes back to it when the prompt closes (WCAG 2.4.3).
+  // It is usually disabled while its action runs, so the browser cannot do that itself.
+  const opener = useRef<Element | null>(null);
 
   useEffect(() => {
     const d = dialog.current;
@@ -251,6 +325,7 @@ export function StepUpProvider({ api, children }: { api: Api; children: ReactNod
   const confirm = useCallback(
     () =>
       new Promise<boolean>((resolve) => {
+        opener.current = document.activeElement;
         resolver.current = resolve;
         setError(undefined);
         setOpen(true);
@@ -262,7 +337,15 @@ export function StepUpProvider({ api, children }: { api: Api; children: ReactNod
     resolver.current?.(ok);
     resolver.current = undefined;
   };
-  const run = useCallback(<T,>(action: () => Promise<T>) => withStepUp(action, confirm), [confirm]);
+  const run = useCallback(
+    <T,>(action: () => Promise<T>) =>
+      withStepUp(action, confirm).finally(() => {
+        const el = opener.current;
+        opener.current = null;
+        if (el instanceof HTMLElement) returnFocus(el);
+      }),
+    [confirm],
+  );
 
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();

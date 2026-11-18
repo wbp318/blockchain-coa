@@ -8,7 +8,7 @@ import { PURPOSE_LABELS, when } from "../labels.ts";
 import { can } from "../roles.ts";
 import { navigate } from "../router.ts";
 import type { Me } from "../session.tsx";
-import { ErrorNote, Hash, Link, Page, StateBadge, useLoad } from "../ui.tsx";
+import { ErrorNote, Hash, Link, Page, Shown, StateBadge, useLoad } from "../ui.tsx";
 import { CoaEditor } from "./coa-editor.tsx";
 import { CoaIssued } from "./coa-issued.tsx";
 
@@ -146,6 +146,7 @@ export function CoaList({ api, me }: { api: Api; me: Me }) {
         </form>
       </search>
       <ErrorNote error={first.error} />
+      <Shown loading={first.loading} count={items.length} noun={["COA", "COAs"]} />
       {first.loading && items.length === 0 ? (
         <p className="muted">Loading…</p>
       ) : items.length === 0 ? (
@@ -401,9 +402,11 @@ export function NewCoa({ api, me }: { api: Api; me: Me }) {
                   </li>
                 ))}
               </ul>
-              {intakes.data && intakes.data.items.filter(usable).length === 0 && (
-                <p className="muted">No intakes match.</p>
-              )}
+              <p role="status" className="muted">
+                {intakes.data && intakes.data.items.filter(usable).length === 0
+                  ? "No intakes match."
+                  : ""}
+              </p>
               <p>
                 <button type="button" className="link" onClick={() => setIntakeId(null)}>
                   This sample has no intake

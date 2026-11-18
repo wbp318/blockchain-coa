@@ -245,6 +245,9 @@ button:disabled {
   padding: 1.5rem 2rem 3rem;
   max-width: 72rem;
   width: 100%;
+  /* A grid item: without this a wide table sets the column's width, and the page scrolls
+     sideways on a phone (WCAG 1.4.10). */
+  min-width: 0;
 }
 .page-head {
   display: flex;
@@ -443,6 +446,10 @@ table.list tr:last-child td {
 .hash {
   font-size: 0.85rem;
 }
+/* Shown, not copied: a selection takes the whole value beside it. */
+.hash .short {
+  user-select: none;
+}
 
 /* Record forms */
 .record-form {
@@ -511,7 +518,8 @@ label.check input {
 }
 .columns {
   display: grid;
-  grid-template-columns: 3fr 2fr;
+  /* Columns that can shrink below their longest word, such as a verification link. */
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   gap: 1.5rem;
 }
 dl.facts {
@@ -560,7 +568,7 @@ details.technical pre {
 @media (max-width: 48rem) {
   .filters,
   .columns {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   table.list {
     display: block;
@@ -975,4 +983,39 @@ table.list.audit pre {
   font-size: 0.8rem;
   max-width: 28rem;
   white-space: pre-wrap;
+}
+
+/* Narrow screens (WCAG 1.4.10): these filter rows are set after the general rule above, so they
+   collapse here too; a wide edit table scrolls inside itself rather than widening the page. */
+@media (max-width: 48rem) {
+  .filters.two,
+  .filters.audit-filters {
+    grid-template-columns: 1fr;
+  }
+  table.rows {
+    display: block;
+    overflow-x: auto;
+  }
+}
+
+/* Tables that scroll on their own hold their screen-reader-only text too: that text is
+   positioned absolutely, and would otherwise sit past the table's edge and widen the page. */
+table.list,
+table.rows {
+  position: relative;
+}
+
+/* A link, a hash, or a value with no spaces breaks rather than widen the page (WCAG 1.4.10). */
+.content :is(a, dd, p, li) {
+  overflow-wrap: break-word;
+}
+
+/* A second question before something that cannot be undone. */
+.confirm p {
+  margin: 0 0 0.3rem;
+  font-size: 0.85rem;
+}
+/* A status region with nothing to say takes no room. */
+p[role="status"]:empty {
+  margin: 0;
 }

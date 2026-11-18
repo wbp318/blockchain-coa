@@ -17,6 +17,7 @@ import { RecordPreview } from "@vcoa/verifier/record-view";
 import {
   type ChangeEvent,
   createContext,
+  type MouseEvent,
   type ReactNode,
   useContext,
   useMemo,
@@ -87,6 +88,56 @@ const Ctx = createContext<DraftContext | null>(null);
 const useDraft = () => useContext(Ctx) as DraftContext;
 const str = (v: unknown) => (v === undefined || v === null ? "" : String(v));
 const idOf = (path: string) => `f-${path.replace(/\./g, "-")}`;
+const hintId = (path: string) => `${idOf(path)}-hint`;
+/** The id of the `i`th message about exactly `path`, in the order findings list them. */
+const noteId = (path: string, i: number) => `${idOf(path)}-m${i}`;
+
+/** A control's error state, and the hint and messages that describe it (WCAG 1.3.1, 3.3.1). */
+function described(findings: Finding[], path: string, hint = false) {
+  const mine = findings.filter((f) => f.path === path);
+  const ids = [...(hint ? [hintId(path)] : []), ...mine.map((_, i) => noteId(path, i))];
+  return {
+    "aria-invalid": mine.some((f) => f.severity === "error") || undefined,
+    "aria-describedby": ids.length > 0 ? ids.join(" ") : undefined,
+  };
+}
+
+/** A finding in words, with its id for the control it describes. An error and a warning differ
+ * in words as well as colour (WCAG 1.4.1). */
+function Note({
+  finding,
+  findings,
+  prefix,
+}: {
+  finding: Finding;
+  findings: Finding[];
+  /** Which row or part of the field it is about, when the field has several. */
+  prefix?: string | undefined;
+}) {
+  const error = finding.severity === "error";
+  const same = findings.filter((f) => f.path === finding.path);
+  return (
+    <p
+      id={noteId(finding.path, same.indexOf(finding))}
+      className={error ? "problem" : "warning-note"}
+    >
+      <strong>{error ? "Error" : "Warning"}:</strong> {prefix ? `${prefix}: ` : ""}
+      {sentence(finding.message)}
+    </p>
+  );
+}
+
+/** A path as the form numbers it: rows from 1. */
+const shownPath = (path: string) =>
+  path.replace(/(^|\.)(\d+)(?=\.|$)/g, (_, dot: string, n: string) => `${dot}${Number(n) + 1}`);
+
+/** "Row 2, Name" for `1.name` under a list whose columns name their keys. */
+function rowPart(rest: string, columns: { key: string; label: string }[]): string {
+  const [row, key, ...more] = rest.split(".");
+  if (row === undefined || !/^\d+$/.test(row)) return shownPath(rest);
+  const label = columns.find((c) => c.key === key)?.label ?? key;
+  return [`Row ${Number(row) + 1}`, ...(label ? [label] : []), ...more].join(", ");
+}
 
 function FieldShell({
   path,
@@ -107,12 +158,14 @@ function FieldShell({
         {label}
         {required(path) ? "" : <span className="optional"> (optional)</span>}
       </label>
-      {hint && <p className="hint">{hint}</p>}
+      {hint && (
+        <p className="hint" id={hintId(path)}>
+          {hint}
+        </p>
+      )}
       {children}
       {mine.map((f) => (
-        <p key={f.message} className={f.severity === "error" ? "problem" : "warning-note"}>
-          {sentence(f.message)}
-        </p>
+        <Note key={f.message} finding={f} findings={findings} />
       ))}
     </div>
   );
@@ -129,11 +182,12 @@ function DText({
   hint?: ReactNode;
   type?: "text" | "date";
 }) {
-  const { draft, update, disabled } = useDraft();
+  const { draft, update, disabled, findings } = useDraft();
   return (
     <FieldShell path={path} label={label} hint={hint}>
       <input
         id={idOf(path)}
+        {...described(findings, path, hint !== undefined)}
         type={type}
         disabled={disabled}
         value={str(getPath(draft, path))}
@@ -145,12 +199,13 @@ function DText({
 
 /** A protocol timestamp, edited in local time. */
 function DTime({ path, label, hint }: { path: string; label: string; hint?: ReactNode }) {
-  const { draft, update, disabled } = useDraft();
+  const { draft, update, disabled, findings } = useDraft();
   const v = str(getPath(draft, path));
   return (
     <FieldShell path={path} label={label} hint={hint}>
       <input
         id={idOf(path)}
+        {...described(findings, path, hint !== undefined)}
         type="datetime-local"
         disabled={disabled}
         value={v ? localNow(new Date(v)) : ""}
@@ -171,11 +226,12 @@ function DSelect({
   options: readonly (readonly [string, string])[];
   blank?: string;
 }) {
-  const { draft, update, disabled } = useDraft();
+  const { draft, update, disabled, findings } = useDraft();
   return (
     <FieldShell path={path} label={label}>
       <select
         id={idOf(path)}
+        {...described(findings, path)}
         disabled={disabled}
         value={str(getPath(draft, path))}
         onChange={(e) => update(path, e.currentTarget.value || undefined)}
@@ -193,17 +249,17 @@ function DSelect({
 
 /** A quantity: a decimal value and its unit; clearing the value removes the quantity. */
 function DQuantity({ path, label, unit = "%" }: { path: string; label: string; unit?: string }) {
-  const { draft, update, disabled } = useDraft();
+  const { draft, update, disabled, findings } = useDraft();
   const q = (getPath(draft, path) as Obj | undefined) ?? {};
   return (
     <FieldShell path={path} label={label}>
       <div className="quantity">
         <input
           id={idOf(path)}
+          {...described(findings, path)}
           inputMode="decimal"
           disabled={disabled}
           value={str(q["value"])}
-          aria-label={`${label} value`}
           onChange={(e) => {
             const value = e.currentTarget.value.trim();
             update(path, value === "" ? undefined : { value, unit: str(q["unit"]) || unit });
@@ -246,13 +302,21 @@ function DList({
   const mine = findings.filter((f) => f.path === path || f.path.startsWith(`${path}.`));
   return (
     <div className="field list-field">
-      <p className="label">
+      <p className="label" id={`${idOf(path)}-label`}>
         {label}
         {required(path) ? "" : <span className="optional"> (optional)</span>}
       </p>
-      {hint && <p className="hint">{hint}</p>}
+      {hint && (
+        <p className="hint" id={hintId(path)}>
+          {hint}
+        </p>
+      )}
       {rows.length > 0 && (
-        <table className="rows">
+        <table
+          className="rows"
+          aria-labelledby={`${idOf(path)}-label`}
+          aria-describedby={hint ? hintId(path) : undefined}
+        >
           <thead>
             <tr>
               {columns.map((c) => (
@@ -273,6 +337,8 @@ function DList({
                   <td key={c.key}>
                     {c.options ? (
                       <select
+                        id={idOf(`${path}.${i}.${c.key}`)}
+                        {...described(findings, `${path}.${i}.${c.key}`)}
                         aria-label={`${c.label}, row ${i + 1}`}
                         disabled={disabled}
                         value={str(row[c.key])}
@@ -287,6 +353,8 @@ function DList({
                       </select>
                     ) : (
                       <input
+                        id={idOf(`${path}.${i}.${c.key}`)}
+                        {...described(findings, `${path}.${i}.${c.key}`)}
                         aria-label={`${c.label}, row ${i + 1}`}
                         disabled={disabled}
                         value={str(row[c.key])}
@@ -324,13 +392,12 @@ function DList({
         </button>
       )}
       {mine.map((f) => (
-        <p
+        <Note
           key={`${f.path}${f.message}`}
-          className={f.severity === "error" ? "problem" : "warning-note"}
-        >
-          {f.path === path ? "" : `${f.path.slice(path.length + 1)}: `}
-          {sentence(f.message)}
-        </p>
+          finding={f}
+          findings={findings}
+          prefix={f.path === path ? undefined : rowPart(f.path.slice(path.length + 1), columns)}
+        />
       ))}
     </div>
   );
@@ -373,7 +440,7 @@ const SUMMARY = [
 // ---------------------------------------------------------------- results
 
 function Analytes({ path }: { path: string }) {
-  const { draft, update, disabled } = useDraft();
+  const { draft, update, disabled, findings } = useDraft();
   const rows = (getPath(draft, path) as Obj[] | undefined) ?? [];
   const [importing, setImporting] = useState(false);
   const [text, setText] = useState("");
@@ -402,11 +469,11 @@ function Analytes({ path }: { path: string }) {
   };
   return (
     <div className="analytes">
-      <p className="label">
+      <p className="label" id={`${idOf(path)}-label`}>
         Analytes <span className="optional">(optional)</span>
       </p>
       {rows.length > 0 && (
-        <table className="rows analyte-table">
+        <table className="rows analyte-table" aria-labelledby={`${idOf(path)}-label`}>
           <thead>
             <tr>
               <th scope="col">Analyte</th>
@@ -428,6 +495,8 @@ function Analytes({ path }: { path: string }) {
               <tr key={i}>
                 <td>
                   <input
+                    id={idOf(`${path}.${i}.name`)}
+                    {...described(findings, `${path}.${i}.name`)}
                     aria-label={`Analyte, row ${i + 1}`}
                     disabled={disabled}
                     value={str(a["name"])}
@@ -436,6 +505,8 @@ function Analytes({ path }: { path: string }) {
                 </td>
                 <td>
                   <select
+                    id={idOf(`${path}.${i}.qualifier`)}
+                    {...described(findings, `${path}.${i}.qualifier`)}
                     aria-label={`Qualifier, row ${i + 1}`}
                     disabled={disabled}
                     value={str(a["qualifier"])}
@@ -451,6 +522,8 @@ function Analytes({ path }: { path: string }) {
                 {cols.slice(1).map(([k, l]) => (
                   <td key={k}>
                     <input
+                      id={idOf(`${path}.${i}.${k}`)}
+                      {...described(findings, `${path}.${i}.${k}`)}
                       aria-label={`${l}, row ${i + 1}`}
                       className={k === "unit" ? "unit" : "num"}
                       disabled={disabled}
@@ -461,6 +534,8 @@ function Analytes({ path }: { path: string }) {
                 ))}
                 <td>
                   <select
+                    id={idOf(`${path}.${i}.status`)}
+                    {...described(findings, `${path}.${i}.status`)}
                     aria-label={`Status, row ${i + 1}`}
                     disabled={disabled}
                     value={str(a["status"])}
@@ -492,6 +567,20 @@ function Analytes({ path }: { path: string }) {
           </tbody>
         </table>
       )}
+      {findings
+        .filter((f) => f.path.startsWith(`${path}.`))
+        .map((f) => (
+          <Note
+            key={`${f.path}${f.message}`}
+            finding={f}
+            findings={findings}
+            prefix={rowPart(f.path.slice(path.length + 1), [
+              ...cols.map(([key, label]) => ({ key, label })),
+              { key: "qualifier", label: "Qualifier" },
+              { key: "status", label: "Status" },
+            ])}
+          />
+        ))}
       {!disabled && (
         <div className="buttons">
           <button
@@ -501,7 +590,12 @@ function Analytes({ path }: { path: string }) {
           >
             Add an analyte
           </button>
-          <button type="button" className="secondary small" onClick={() => setImporting((v) => !v)}>
+          <button
+            type="button"
+            className="secondary small"
+            aria-expanded={importing}
+            onClick={() => setImporting((v) => !v)}
+          >
             Import from CSV or JSON…
           </button>
         </div>
@@ -534,7 +628,7 @@ function Analytes({ path }: { path: string }) {
             </button>
           </div>
           {problems.length > 0 && (
-            <ul className="problems" aria-label="Rows not imported">
+            <ul className="problems" aria-label="Rows not imported" role="alert">
               {problems.map((p) => (
                 <li key={p}>{p}</li>
               ))}
@@ -594,12 +688,12 @@ function Panels() {
                   !/\.(code|status|analyzedAt|method\.technique|subcontractedTo)$/.test(f.path),
               )
               .map((f) => (
-                <p
+                <Note
                   key={`${f.path}${f.message}`}
-                  className={f.severity === "error" ? "problem" : "warning-note"}
-                >
-                  {f.path.slice(base.length + 1) || "Panel"}: {sentence(f.message)}
-                </p>
+                  finding={f}
+                  findings={findings}
+                  prefix={shownPath(f.path.slice(base.length + 1)) || "Panel"}
+                />
               ))}
           </section>
         );
@@ -648,6 +742,25 @@ export function Preview({
   );
 }
 
+/** A finding's path, as a link that takes the focus to its field, or the nearest one there is. */
+function FieldLink({ path }: { path: string }) {
+  const go = (e: MouseEvent<HTMLAnchorElement>) => {
+    e.preventDefault();
+    for (let p = path; p !== ""; p = p.includes(".") ? p.slice(0, p.lastIndexOf(".")) : "") {
+      const el = document.getElementById(idOf(p));
+      if (el) {
+        el.focus();
+        return;
+      }
+    }
+  };
+  return (
+    <a href={`#${idOf(path)}`} onClick={go}>
+      <code className="path">{shownPath(path)}</code>
+    </a>
+  );
+}
+
 // ---------------------------------------------------------------- a correction
 
 /** What a correcting draft corrects, and why; the profile's checks on it appear with the rest. */
@@ -693,6 +806,7 @@ function Correction({
           <label htmlFor="cor-reason">What is being corrected, and why</label>
           <input
             id="cor-reason"
+            {...described(findings, "report.supersedes.reason")}
             disabled={disabled}
             value={str(value["reason"])}
             onChange={(e) => set("reason", e.currentTarget.value)}
@@ -712,6 +826,7 @@ function Correction({
               <label htmlFor={`cor-${k}`}>{l}</label>
               <input
                 id={`cor-${k}`}
+                {...described(findings, `report.supersedes.authorization.${k}`)}
                 type={t}
                 disabled={disabled}
                 value={str(auth?.[k])}
@@ -722,12 +837,7 @@ function Correction({
         </div>
       )}
       {mine.map((f) => (
-        <p
-          key={`${f.path}${f.message}`}
-          className={f.severity === "error" ? "problem" : "warning-note"}
-        >
-          {sentence(f.message)}
-        </p>
+        <Note key={`${f.path}${f.message}`} finding={f} findings={findings} />
       ))}
     </fieldset>
   );
@@ -1047,6 +1157,9 @@ export function CoaEditor({
                       accept="application/pdf,.pdf"
                       onChange={replaceFile}
                     />
+                    <p role="status" className="muted">
+                      {busy === "file" ? "Uploading the PDF…" : ""}
+                    </p>
                     <label htmlFor="replace-stamp">The QR code on the new PDF</label>
                     <select
                       id="replace-stamp"
@@ -1068,21 +1181,20 @@ export function CoaEditor({
           <aside className="editor-side" aria-label="Checks and actions">
             <div className="panel sticky">
               <h2>Checks</h2>
-              {dirty ? (
-                <p className="muted">Unsaved changes. Save to check them.</p>
-              ) : errors.length === 0 ? (
-                <p className="ok-note">No errors: ready to submit.</p>
-              ) : (
-                <p>
-                  {errors.length} {errors.length === 1 ? "error" : "errors"} to fix before
-                  submitting.
-                </p>
-              )}
+              {dirty && <p className="muted">Unsaved changes. Save to check them.</p>}
+              {/* Said again after each save (WCAG 4.1.3). */}
+              <p role="status" className={!dirty && errors.length === 0 ? "ok-note" : undefined}>
+                {dirty
+                  ? ""
+                  : errors.length === 0
+                    ? "No errors: ready to submit."
+                    : `${errors.length} ${errors.length === 1 ? "error" : "errors"} to fix before submitting.`}
+              </p>
               {errors.length > 0 && (
                 <ul className="findings" aria-label="Errors">
                   {errors.map((f) => (
                     <li key={`${f.path}${f.message}`} className="problem">
-                      {f.path && <code className="path">{f.path}</code>} {sentence(f.message)}
+                      {f.path && <FieldLink path={f.path} />} {sentence(f.message)}
                       {f.citation && <span className="citation"> ({f.citation})</span>}
                     </li>
                   ))}

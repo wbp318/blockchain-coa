@@ -2,8 +2,8 @@
 // checks finish; extended results fill in beside it, and a failed or warning one is shown as a
 // warning, never left out. Everything from the COA is untrusted input and is rendered as text.
 import type { Check, CoaBundle, HistoryEntry, VerificationResult } from "@vcoa/core";
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
-import { useT } from "./i18n.ts";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { type Strings, useT } from "./i18n.ts";
 import { Match, Results } from "./record-view.tsx";
 import { type Env, type Progress, recordedFile } from "./verify.ts";
 
@@ -23,6 +23,54 @@ const ICON: Record<string, string> = {
 /** Verdicts whose bundle details were checked against the chain, or reported as pending. */
 const SHOWS_DETAILS = new Set(["VALID", "VALID_SUPERSEDED", "REVOKED", "PENDING"]);
 
+/** Whether the result page shows the COA's details, and the warnings beside the verdict. */
+function shown(progress: Progress) {
+  const result = progress.full ?? progress.core;
+  const details =
+    result !== undefined &&
+    SHOWS_DETAILS.has(result.verdict) &&
+    progress.bundle?.record !== undefined;
+  // A record not yet final is valid, with a note beside its recording time (spec 8.6) rather than
+  // a warning: on Base that is every record's first 20 minutes or so.
+  const noted = (c: Check) => details && c.id === "chain.finality" && c.outcome === "warn";
+  const warnings = (progress.full?.extended ?? []).filter(
+    (c) => (c.outcome === "fail" || c.outcome === "warn") && !noted(c),
+  );
+  return { result, details, warnings };
+}
+
+/** The page's title while it checks, then the verdict's (WCAG 2.4.2). */
+export const verdictTitle = (t: Strings, progress: Progress) => {
+  const result = progress.full ?? progress.core;
+  return result ? t.verdict[result.verdict][0] : t.verify.checking;
+};
+
+/**
+ * What a screen reader hears (WCAG 4.1.3): that the check started, then the verdict, then how many
+ * warnings. Always rendered, empty until there is something to say, so the regions exist before
+ * their text changes; the verdict and the warnings are separate so the second does not repeat
+ * the first.
+ */
+export function Status({ progress }: { progress: Progress | undefined }) {
+  const { t } = useT();
+  const s = progress && shown(progress);
+  const verdict = s?.result
+    ? t.verdict[s.result.verdict].join(". ")
+    : progress
+      ? t.verify.checking
+      : "";
+  return (
+    <>
+      <p role="status" className="visually-hidden">
+        {verdict}
+      </p>
+      <p role="status" className="visually-hidden">
+        {s && s.warnings.length > 0 ? t.warningCount(s.warnings.length) : ""}
+      </p>
+    </>
+  );
+}
+
 const day = (iso: string | undefined) => (iso ? iso.slice(0, 10) : "");
 const fromUnix = (s: number) =>
   `${new Date(s * 1000).toISOString().replace("T", " ").slice(0, 16)} UTC`;
@@ -37,22 +85,15 @@ export function Result({
   target: string;
 }) {
   const { t } = useT();
-  const result = progress.full ?? progress.core;
+  const { result, details, warnings } = shown(progress);
   if (result === undefined) {
     return (
-      <section className="verdict pending" aria-live="polite">
+      <section className="verdict pending">
         <p className="stage">{t.stage[progress.stage === "done" ? "checking" : progress.stage]}</p>
       </section>
     );
   }
   const bundle = progress.bundle;
-  const details = SHOWS_DETAILS.has(result.verdict) && bundle?.record !== undefined;
-  // A record not yet final is valid, with a note beside its recording time (spec 8.6) rather than
-  // a warning: on Base that is every record's first 20 minutes or so.
-  const noted = (c: Check) => details && c.id === "chain.finality" && c.outcome === "warn";
-  const warnings = (progress.full?.extended ?? []).filter(
-    (c) => (c.outcome === "fail" || c.outcome === "warn") && !noted(c),
-  );
   return (
     <>
       <Verdict result={result} progress={progress} warnings={warnings} env={env} />
@@ -92,7 +133,7 @@ function Verdict({
   );
   const [title, body] = t.verdict[result.verdict];
   return (
-    <section className={`verdict v-${result.verdict.toLowerCase()}`} aria-live="polite">
+    <section className={`verdict v-${result.verdict.toLowerCase()}`}>
       <h2>
         <span className="icon" aria-hidden="true">
           {ICON[result.verdict]}
@@ -119,7 +160,7 @@ function Verdict({
       {result.verdict === "ERROR" && result.error && <p className="error-detail">{result.error}</p>}
       {progress.stage !== "done" && <p className="stage">{t.stage[progress.stage]}</p>}
       {warnings.length > 0 && (
-        <div className="warnings" role="alert">
+        <div className="warnings">
           <h3>{t.warningsTitle}</h3>
           <ul>
             {warnings.map((w) => (
@@ -162,7 +203,7 @@ function WhoWhen({ bundle, result }: { bundle: CoaBundle; result: VerificationRe
                     {l.authority} {l.number}{" "}
                     {l.lookupUrl && (
                       <a href={l.lookupUrl} rel="noopener noreferrer" target="_blank">
-                        ({t.who.lookup})
+                        ({t.who.lookup})<NewTab t={t} />
                       </a>
                     )}
                   </li>
@@ -181,7 +222,7 @@ function WhoWhen({ bundle, result }: { bundle: CoaBundle; result: VerificationRe
                     {a.standard}, {a.body} {a.certificate}{" "}
                     {a.lookupUrl && (
                       <a href={a.lookupUrl} rel="noopener noreferrer" target="_blank">
-                        ({t.who.lookup})
+                        ({t.who.lookup})<NewTab t={t} />
                       </a>
                     )}
                   </li>
@@ -253,11 +294,7 @@ function History({
     <section>
       <h2>{t.history.title}</h2>
       {proof?.outcome === "skip" && <p>{t.history.noTracking}</p>}
-      {proof?.outcome === "fail" && (
-        <p className="warn" role="alert">
-          {t.history.proofFailed}
-        </p>
-      )}
+      {proof?.outcome === "fail" && <p className="warn">{t.history.proofFailed}</p>}
       {proof?.outcome === "warn" && <p className="warn">{t.history.lostKey}</p>}
       {history.length > 0 && (
         <>
@@ -292,7 +329,7 @@ function History({
               .sort((a, b) => a.recordedAt - b.recordedAt)
               .map((h) => {
                 const purpose = t.history.purpose[h.purpose];
-                const status = t.history.status[h.status];
+                const status = (h.kind === 1 ? t.history.sampleStatus : t.history.status)[h.status];
                 return (
                   <li key={h.recordHash} className={h.status === "void" ? "void" : ""}>
                     {date(h.recordedAt)} ·{" "}
@@ -330,8 +367,11 @@ function Document({
   const [open, setOpen] = useState(false);
   const [bytes, setBytes] = useState<Uint8Array>();
   const [problem, setProblem] = useState<"noFile" | "mismatch">();
+  const download = useRef<HTMLAnchorElement>(null);
   const href = `${env.base}/public/v1/coas/${bundle.record.coaId}/file`;
   const show = async () => {
+    // The button goes once pressed: focus moves to the link beside it, not to the page's start.
+    download.current?.focus();
     setOpen(true);
     if (file) {
       setBytes(file);
@@ -350,7 +390,7 @@ function Document({
             {t.document.view}
           </button>
         )}{" "}
-        <a href={href} download={bundle.record.file.name} rel="noopener noreferrer">
+        <a ref={download} href={href} download={bundle.record.file.name} rel="noopener noreferrer">
           {t.document.download}
         </a>{" "}
         ({bundle.record.file.name})
@@ -389,6 +429,9 @@ function Limits() {
     </section>
   );
 }
+
+/** Said, not shown: the link leaves this tab (an advisory technique for WCAG 3.2.5). */
+const NewTab = ({ t }: { t: Strings }) => <span className="visually-hidden"> {t.newTab}</span>;
 
 function CheckList({ checks }: { checks: Check[] }) {
   const { t } = useT();
@@ -466,6 +509,7 @@ function Technical({
               {explorer ? (
                 <a href={`${explorer}${anchor.txHash}`} rel="noopener noreferrer" target="_blank">
                   <code>{anchor.txHash}</code>
+                  <NewTab t={t} />
                 </a>
               ) : (
                 <code>{anchor.txHash}</code>

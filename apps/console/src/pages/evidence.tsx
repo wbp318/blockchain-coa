@@ -11,7 +11,7 @@ import {
   withoutEvidence,
 } from "../coa-draft.ts";
 import { EVIDENCE_KIND_LABELS, when } from "../labels.ts";
-import { ErrorNote, Hash, Link, Page, StateBadge, useLoad } from "../ui.tsx";
+import { ErrorNote, Hash, Link, Page, Shown, StateBadge, useLoad } from "../ui.tsx";
 
 export interface LeafRow {
   leafHash: string;
@@ -173,6 +173,11 @@ export function EvidenceList({ api }: { api: Api }) {
         </p>
       )}
       <ErrorNote error={first.error} />
+      <Shown
+        loading={first.loading}
+        count={items.length}
+        noun={["evidence leaf", "evidence leaves"]}
+      />
       {first.loading && items.length === 0 ? (
         <p className="muted">Loading…</p>
       ) : items.length === 0 ? (

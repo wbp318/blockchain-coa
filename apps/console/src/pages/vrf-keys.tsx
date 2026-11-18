@@ -4,11 +4,11 @@
 // unencrypted: the service encrypts it under the passphrase typed here, and the browser saves the
 // file it returns. A key change prepares new lab details, which the admin sets on-chain from their
 // wallet in the section above; a new key starts making references only then.
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 import { type Api, ApiError, CSRF_HEADER } from "../api.ts";
 import { when } from "../labels.ts";
 import { Cancelled, useStepUp } from "../session.tsx";
-import { ErrorNote, useLoad } from "../ui.tsx";
+import { ErrorNote, useFocusOnMount, useLoad } from "../ui.tsx";
 
 export interface VrfKey {
   keyId: string;
@@ -65,6 +65,17 @@ export function VrfKeys({
 }) {
   const keys = useLoad(() => api.get<{ keys: VrfKey[] }>("/api/v1/settings/vrf-keys"), [version]);
   const [open, setOpen] = useState<Open>();
+  // A form opens below the table with focus on its heading; closing it gives focus back to the
+  // button that opened it (WCAG 2.4.3).
+  const opener = useRef<Element | null>(null);
+  const openForm = (o: Open) => {
+    opener.current = document.activeElement;
+    setOpen(o);
+  };
+  const close = () => {
+    setOpen(undefined);
+    if (opener.current instanceof HTMLElement) opener.current.focus();
+  };
   const [saved, setSaved] = useState<string>();
   const list = keys.data?.keys ?? [];
   const waiting = list.find((k) => k.status === "pending");
@@ -79,7 +90,11 @@ export function VrfKeys({
         <h2 id="vrf-title">Batch reference keys</h2>
         <div className="actions">
           {!waiting && list.some((k) => k.status === "active") && open?.kind !== "rotate" && (
-            <button type="button" className="secondary" onClick={() => setOpen({ kind: "rotate" })}>
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => openForm({ kind: "rotate" })}
+            >
               Replace the key in use
             </button>
           )}
@@ -139,7 +154,7 @@ export function VrfKeys({
                       aria-label={`Download a backup of key ${k.keyId}`}
                       onClick={() => {
                         setSaved(undefined);
-                        setOpen({ kind: "backup", keyId: k.keyId });
+                        openForm({ kind: "backup", keyId: k.keyId });
                       }}
                     >
                       Download a backup
@@ -148,7 +163,7 @@ export function VrfKeys({
                       type="button"
                       className="secondary small"
                       aria-label={`Declare lost: key ${k.keyId}`}
-                      onClick={() => setOpen({ kind: "lost", keyId: k.keyId })}
+                      onClick={() => openForm({ kind: "lost", keyId: k.keyId })}
                     >
                       Declare lost
                     </button>
@@ -163,22 +178,20 @@ export function VrfKeys({
         <BackupForm
           keyId={open.keyId}
           onSaved={(name) => {
-            setOpen(undefined);
+            close();
             setSaved(name);
           }}
-          onCancel={() => setOpen(undefined)}
+          onCancel={close}
         />
       )}
-      {open?.kind === "rotate" && (
-        <RotateForm api={api} onDone={changed} onCancel={() => setOpen(undefined)} />
-      )}
+      {open?.kind === "rotate" && <RotateForm api={api} onDone={changed} onCancel={close} />}
       {open?.kind === "lost" && (
         <LostForm
           api={api}
           keyId={open.keyId}
           inUse={list.find((k) => k.keyId === open.keyId)?.status === "active"}
           onDone={changed}
-          onCancel={() => setOpen(undefined)}
+          onCancel={close}
         />
       )}
     </section>
@@ -216,6 +229,7 @@ function RotateForm({
     () => api.post("/api/v1/settings/vrf-keys/rotate"),
     onDone,
   );
+  const heading = useFocusOnMount<HTMLHeadingElement>();
   return (
     <form
       className="panel"
@@ -225,7 +239,7 @@ function RotateForm({
         go();
       }}
     >
-      <h3>Replace the key in use</h3>
+      <h3 ref={heading}>Replace the key in use</h3>
       <p>
         A new key is made for batches seen from now on. Batches already seen keep their reference,
         and every COA's proof covers both keys, so no batch's history splits. The service keeps the
@@ -262,6 +276,7 @@ function LostForm({
   onCancel: () => void;
 }) {
   const [typed, setTyped] = useState("");
+  const lostHeading = useFocusOnMount<HTMLHeadingElement>();
   const { busy, failure, go } = useKeyChange(
     () =>
       api.post(`/api/v1/settings/vrf-keys/${encodeURIComponent(keyId)}/lost`, { confirm: typed }),
@@ -276,7 +291,7 @@ function LostForm({
         go();
       }}
     >
-      <h3>
+      <h3 ref={lostHeading}>
         Declare key <code>{keyId}</code> lost
       </h3>
       <p>
@@ -325,6 +340,7 @@ function BackupForm({
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<unknown>();
   const [mismatch, setMismatch] = useState(false);
+  const backupHeading = useFocusOnMount<HTMLHeadingElement>();
 
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -347,7 +363,7 @@ function BackupForm({
 
   return (
     <form className="panel" onSubmit={submit} aria-label={`Backup of key ${keyId}`}>
-      <h3>
+      <h3 ref={backupHeading}>
         A backup of key <code>{keyId}</code>
       </h3>
       <p className="hint">
@@ -376,7 +392,7 @@ function BackupForm({
         aria-describedby={mismatch ? "backup-mismatch" : undefined}
       />
       {mismatch && (
-        <p id="backup-mismatch" className="problem">
+        <p id="backup-mismatch" className="problem" role="alert">
           The two passphrases differ.
         </p>
       )}

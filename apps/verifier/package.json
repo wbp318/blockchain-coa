@@ -21,7 +21,8 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
     "test": "vitest run",
-    "headers": "node scripts/deploy-headers.ts"
+    "headers": "node scripts/deploy-headers.ts",
+    "gen:spanish-review": "node scripts/gen-spanish-review.ts"
   },
   "dependencies": {
     "@vcoa/chain": "workspace:*",

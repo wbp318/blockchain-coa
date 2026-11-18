@@ -6,7 +6,7 @@ import {
   REVOCATION_REASON_CODES,
   SUPERSESSION_REASONS,
 } from "@vcoa/core";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { type Api, ApiError } from "../api.ts";
 import { evidenceOf, getPath, type Obj } from "../coa-draft.ts";
 import { EVIDENCE_KIND_LABELS, REVOCATION_LABELS, SUPERSESSION_LABELS, when } from "../labels.ts";
@@ -244,6 +244,20 @@ function CorrectOrWithdraw({
   const profile = getProfile(me.org.profile);
   const run = useStepUp();
   const [open, setOpen] = useState<"correct" | "withdraw">();
+  // Cancel gives focus back to the button that opened the form, not just the first of the two
+  // that come back in its place (WCAG 2.4.3).
+  const correctButton = useRef<HTMLButtonElement>(null);
+  const withdrawButton = useRef<HTMLButtonElement>(null);
+  const [back, setBack] = useState<"correct" | "withdraw">();
+  useEffect(() => {
+    if (open !== undefined || back === undefined) return;
+    (back === "correct" ? correctButton : withdrawButton).current?.focus();
+    setBack(undefined);
+  }, [open, back]);
+  const cancel = () => {
+    setBack(open);
+    setOpen(undefined);
+  };
   const [reasonCode, setReasonCode] = useState("");
   const [error, setError] = useState<unknown>();
   const [busy, setBusy] = useState(false);
@@ -306,10 +320,20 @@ function CorrectOrWithdraw({
   if (open === undefined) {
     return (
       <div className="buttons actions-row">
-        <button type="button" className="secondary" onClick={() => setOpen("correct")}>
+        <button
+          ref={correctButton}
+          type="button"
+          className="secondary"
+          onClick={() => setOpen("correct")}
+        >
           Correct this COA…
         </button>
-        <button type="button" className="danger secondary" onClick={() => setOpen("withdraw")}>
+        <button
+          ref={withdrawButton}
+          type="button"
+          className="danger secondary"
+          onClick={() => setOpen("withdraw")}
+        >
           Withdraw this COA…
         </button>
       </div>
@@ -365,7 +389,7 @@ function CorrectOrWithdraw({
           <button type="submit" disabled={busy || forbidden}>
             {busy ? "Starting…" : "Start the correction"}
           </button>
-          <button type="button" className="secondary" onClick={() => setOpen(undefined)}>
+          <button type="button" className="secondary" onClick={cancel}>
             Cancel
           </button>
         </div>
@@ -397,7 +421,7 @@ function CorrectOrWithdraw({
         <button type="submit" className="danger" disabled={busy}>
           {busy ? "Withdrawing…" : "Withdraw the COA"}
         </button>
-        <button type="button" className="secondary" onClick={() => setOpen(undefined)}>
+        <button type="button" className="secondary" onClick={cancel}>
           Cancel
         </button>
       </div>

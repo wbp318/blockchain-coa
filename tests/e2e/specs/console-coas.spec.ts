@@ -68,7 +68,8 @@ test("from intake to an authentic COA, using only the console and the verifier",
   await p.getByRole("button", { name: "Add a signatory" }).click();
   await p.getByLabel("Name, row 1").fill("Dana Ruiz");
   await p.getByLabel("Title, row 1").fill("Laboratory Director");
-  await p.getByLabel("Delta-9 THC value", { exact: true }).fill("0.21");
+  // Named by its visible label, "(optional)" included (P10.5).
+  await p.getByRole("textbox", { name: /^Delta-9 THC( \(optional\))?$/ }).fill("0.21");
   await p.getByRole("button", { name: "Import from CSV or JSON…" }).click();
   await p
     .getByLabel("Paste what your LIMS exports, or choose the file")

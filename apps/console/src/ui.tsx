@@ -5,6 +5,7 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useRef,
   useState,
 } from "react";
 import { ApiError } from "./api.ts";
@@ -106,13 +107,54 @@ export function StateBadge({ state }: { state: string }) {
   );
 }
 
-/** A hash or address, shortened for reading, whole for copying. */
+/**
+ * A hash or address, shortened for reading, whole for copying and for screen readers: the short
+ * form is shown and cannot be selected, the whole value is read out and is what a selection
+ * copies (WCAG 1.3.1). The tooltip has it too, for a mouse.
+ */
 export function Hash({ value }: { value: string | null | undefined }) {
   if (!value) return null;
-  const short = value.length > 20 ? `${value.slice(0, 10)}…${value.slice(-8)}` : value;
+  if (value.length <= 20) return <code className="hash">{value}</code>;
   return (
     <code className="hash" title={value}>
-      {short}
+      <span className="short" aria-hidden="true">
+        {value.slice(0, 10)}…{value.slice(-8)}
+      </span>
+      <span className="visually-hidden">{value}</span>
     </code>
   );
+}
+
+/** How many rows a list shows, said when it changes, as after a search (WCAG 4.1.3). */
+export function Shown({
+  loading,
+  count,
+  noun,
+}: {
+  loading: boolean;
+  count: number;
+  /** Singular and plural. */
+  noun: readonly [string, string];
+}) {
+  return (
+    <p role="status" className="visually-hidden">
+      {loading
+        ? ""
+        : count === 0
+          ? `No ${noun[1]} shown.`
+          : `Showing ${count} ${count === 1 ? noun[0] : noun[1]}.`}
+    </p>
+  );
+}
+
+/** A ref that takes the focus when its element appears: the heading of a form just opened. */
+export function useFocusOnMount<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (el.tabIndex < 0 && !el.hasAttribute("tabindex")) el.tabIndex = -1;
+    el.focus();
+  }, []);
+  return ref;
 }

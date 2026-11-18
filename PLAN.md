@@ -437,6 +437,33 @@ Notes:
   - Final static analysis: Slither 0.11.6 with solc 0.8.38 gives the same 9 results as in P2.5 (the contract has changed since only in its licence comment), each accepted in [slither-accepted.json](packages/contracts/slither-accepted.json) with the reasoning in [SLITHER.md](packages/contracts/SLITHER.md). [scripts/check-slither.ts](scripts/check-slither.ts) (`pnpm check:slither`) runs it with Hardhat's compiler settings and fails on any other result; the Security workflow runs it on every push and weekly.
   - **[OWNER]** The independent review: [packages/contracts/REVIEW-BRIEF.md](packages/contracts/REVIEW-BRIEF.md) is the brief to send a reviewing firm (scope, what matters most, what exists, what is wanted). P10.4 is ticked when its findings are fixed or answered.
 
+- P10.5 (in progress 2026-11-18; the Spanish review waits for the owner):
+  - The accessibility audit is [docs/accessibility.md](docs/accessibility.md): WCAG 2.2 AA for the verifier (spec 9.4) and, by the same criteria, the console. It has every A and AA success criterion with its result and evidence, what was found and fixed, and what is open. Method: the axe scan every page already had, browser tests for what a scan cannot see ([verifier-a11y.spec.ts](tests/e2e/specs/verifier-a11y.spec.ts), [console-a11y.spec.ts](tests/e2e/specs/console-a11y.spec.ts)), and a read of every component against each criterion, the console's by a second reader too.
+  - Verifier fixes:
+    - a title per page, in the reader's language;
+    - a first-level heading on every page;
+    - the verdict and its warnings announced through status regions that exist before they speak;
+    - focus on a new page's heading, and kept when "View the PDF" goes;
+    - a mistyped ID's error tied to its field;
+    - a skip link and a stronger focus ring;
+    - long hashes that wrap;
+    - new-tab links that say so;
+    - a note to screen readers that the PDF preview is images.
+  - Console fixes:
+    - focus kept when the control that had it is replaced or disabled, in one place ([focus.ts](apps/console/src/focus.ts)) rather than at twenty-odd call sites;
+    - focus on a new page's heading;
+    - the editor's errors and warnings tied to their fields, named in words, rows numbered from 1, each item in the checks list a link to its field;
+    - a session that ends mid-work signed into again over the page, keeping unsaved work;
+    - status messages announced;
+    - reflow at 320 pixels (a grid column that would not shrink, and filter rows that never collapsed);
+    - revoking an API key asked twice;
+    - gas urgency in words;
+    - full hashes for screen readers and copying.
+  - Spanish:
+    - [docs/spanish-review.md](docs/spanish-review.md) has every string a reader sees, in both languages, with ten questions for the reviewer. It is generated from [apps/verifier/src/strings.ts](apps/verifier/src/strings.ts), split out of i18n.ts so Node can read it, and the verifier's tests fail when it is stale.
+    - Grammar fixes made before the review: the subjunctive in two "does not prove" sentences, *la blockchain* used throughout, a redundant plural, and gender agreement for a sample in the batch history (*retirada*, *De estos registros*, *Sin validez*).
+  - **[OWNER]** A fluent speaker reviews [docs/spanish-review.md](docs/spanish-review.md); P10.5 is ticked when their changes are made. A screen reader pass (about an hour, the script is in the audit) is recommended before launch.
+
 ## Phase 11 — Launch (M, owner in the loop throughout)
 
 - [ ] **P11.1** **[OWNER]** Company name, product name, and production domain (spec section 15). Confirm the protocol is ready to freeze (ground rule 4).
@@ -535,6 +562,6 @@ Work that is not code and can run alongside the build.
 | 7 Batch history | Done 2026-11-12 |
 | 8 Test networks, Ethereum seal, policy demo | In progress: P8.1, P8.6, P8.7, P8.8, and P8.10 done; P8.2 prepared up to the owner; P8.9's soak harness built and tested locally; P8.3, P8.4, P8.5, and P8.9's three-day run need the owner's Azure subscription, domain, RPC providers, and licence decision (O2) |
 | 9 Evidence, agent, audit | Done 2026-11-17 (started 2026-11-15 with the owner's agreement, while Phase 8 waits on the owner): S7 passes end to end, and a COA verifies by replay with the records chain never read |
-| 10 Hardening | In progress (started 2026-11-17, Phase 8 still waiting on the owner): P10.1 to P10.3 done |
+| 10 Hardening | In progress (started 2026-11-17, Phase 8 still waiting on the owner): P10.1 to P10.3 done; P10.4 and P10.5 done up to the owner (the contract's independent review, the Spanish review) |
 | 11 Launch | Not started |
 | 12 State mode and transparency | Not started |

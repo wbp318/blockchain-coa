@@ -25,7 +25,7 @@ import {
 import { can } from "../roles.ts";
 import { navigate } from "../router.ts";
 import { Cancelled, type Me, useStepUp } from "../session.tsx";
-import { ErrorNote, Hash, Link, Page, StateBadge, useLoad } from "../ui.tsx";
+import { ErrorNote, Hash, Link, Page, Shown, StateBadge, useLoad } from "../ui.tsx";
 
 interface IntakeRow {
   intakeId: string;
@@ -166,6 +166,7 @@ export function IntakeList({ api, me }: { api: Api; me: Me }) {
         </form>
       </search>
       <ErrorNote error={first.error} />
+      <Shown loading={first.loading} count={items.length} noun={["intake", "intakes"]} />
       {first.loading && items.length === 0 ? (
         <p className="muted">Loading…</p>
       ) : items.length === 0 ? (

@@ -18,17 +18,21 @@ function Copyable({ label, value }: { label: string; value: string }) {
       <dt>{label}</dt>
       <dd>
         <code data-testid={`tx-${label.toLowerCase()}`}>{value}</code>
+        {/* The name starts with the words shown, whichever they are (WCAG 2.5.3). */}
         <button
           type="button"
           className="secondary small"
-          aria-label={`Copy the ${label.toLowerCase()}`}
           onClick={() => {
             void navigator.clipboard?.writeText(value);
             setCopied(true);
           }}
         >
           {copied ? "Copied" : "Copy"}
+          <span className="visually-hidden"> the {label} field</span>
         </button>
+        <span aria-live="polite" className="visually-hidden">
+          {copied ? `${label} copied.` : ""}
+        </span>
       </dd>
     </div>
   );

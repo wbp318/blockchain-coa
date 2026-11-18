@@ -2,7 +2,7 @@
 // (its details, edited here, then set on-chain by the issuer admin's wallet), the service's
 // signer (authorized by that wallet), and the VRF keys. What the chain holds comes from the anchor
 // worker, the only part of the service that reads it.
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import type { Api } from "../api.ts";
 import { when } from "../labels.ts";
 import { Cancelled, useStepUp } from "../session.tsx";
@@ -73,8 +73,19 @@ export function LabSettings({ api }: { api: Api }) {
     return () => clearInterval(t);
   }, [waiting, meta.reload, signer.reload]);
 
+  // The prepared transaction's section goes once the chain has it: say so (WCAG 4.1.3).
+  const wasWaiting = useRef(false);
+  const [done, setDone] = useState(false);
+  useEffect(() => {
+    setDone(wasWaiting.current && !waiting);
+    wasWaiting.current = waiting;
+  }, [waiting]);
+
   return (
     <>
+      <p role="status" className="ok-note">
+        {done ? "Done: the blockchain has it, and this page shows the change." : ""}
+      </p>
       <IssuerDocument api={api} data={meta.data} error={meta.error} onPrepared={meta.reload} />
       <section aria-labelledby="signer-title">
         <h2 id="signer-title">The service's signer</h2>

@@ -395,6 +395,7 @@ function Keys({ api }: { api: Api }) {
       list.reload();
     });
   };
+  const [confirming, setConfirming] = useState<string>();
   const revoke = (k: Key) =>
     act(async () => {
       await api.send("DELETE", `/api/v1/api-keys/${k.id}`);
@@ -488,16 +489,44 @@ function Keys({ api }: { api: Api }) {
                 <td>{k.lastUsedAt ? when(k.lastUsedAt) : "Never"}</td>
                 <td>{k.revokedAt ? `Revoked ${when(k.revokedAt)}` : "Active"}</td>
                 <td>
-                  {!k.revokedAt && (
+                  {/* Asked twice: a revoked key cannot be restored (WCAG 3.3.4). */}
+                  {!k.revokedAt && confirming !== k.id && (
                     <button
                       type="button"
                       className="danger secondary small"
                       disabled={busy}
-                      onClick={() => revoke(k)}
+                      onClick={() => setConfirming(k.id)}
                       aria-label={`Revoke the key for ${k.name}`}
                     >
                       Revoke
                     </button>
+                  )}
+                  {!k.revokedAt && confirming === k.id && (
+                    <div className="confirm">
+                      <p>
+                        Revoke it? Anything using this key stops working, and it cannot be undone.
+                      </p>
+                      <div className="buttons">
+                        <button
+                          type="button"
+                          className="danger small"
+                          disabled={busy}
+                          onClick={() => {
+                            setConfirming(undefined);
+                            revoke(k);
+                          }}
+                        >
+                          Revoke the key for {k.name}
+                        </button>
+                        <button
+                          type="button"
+                          className="secondary small"
+                          onClick={() => setConfirming(undefined)}
+                        >
+                          Keep it
+                        </button>
+                      </div>
+                    </div>
                   )}
                 </td>
               </tr>
@@ -525,7 +554,8 @@ interface OrgSettings {
 function Organization({ api, onChanged }: { api: Api; onChanged: () => void }) {
   const org = useLoad(() => api.get<OrgSettings>("/api/v1/settings/organization"), []);
   const { act, error, busy } = useAction();
-  const [saved, setSaved] = useState(false);
+  // What the last save did, in an always-present status region so each one is said (WCAG 4.1.3).
+  const [saved, setSaved] = useState<"" | "Saved." | "Nothing to save: no setting changed.">("");
   const [accent, setAccent] = useState<string>();
   const o = org.data;
   if (!o) return <ErrorNote error={org.error} />;
@@ -544,14 +574,14 @@ function Organization({ api, onChanged }: { api: Api; onChanged: () => void }) {
     if (colour !== (o.branding.accentColor ?? "")) {
       change["branding"] = colour ? { accentColor: colour } : {};
     }
-    setSaved(false);
+    setSaved("");
     if (Object.keys(change).length === 0) {
-      setSaved(true);
+      setSaved("Nothing to save: no setting changed.");
       return;
     }
     void act(async () => {
       await api.send("PUT", "/api/v1/settings/organization", change);
-      setSaved(true);
+      setSaved("Saved.");
       setAccent(undefined);
       org.reload();
       onChanged();
@@ -628,11 +658,9 @@ function Organization({ api, onChanged }: { api: Api; onChanged: () => void }) {
           </div>
         </fieldset>
         <ErrorNote error={error} />
-        {saved && (
-          <p className="ok-note" role="status">
-            Saved.
-          </p>
-        )}
+        <p className="ok-note" role="status">
+          {saved}
+        </p>
         <div className="buttons">
           <button type="submit" disabled={busy}>
             {busy ? "Saving…" : "Save"}

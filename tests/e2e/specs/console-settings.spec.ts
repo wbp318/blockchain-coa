@@ -98,6 +98,9 @@ test("an API key, shown once, works for a LIMS until it is revoked", async ({
 
   // Revoking asks for a fresh code once the last one is five minutes old.
   await advance(request, 301);
+  // Asked twice: revoking cannot be undone (WCAG 3.3.4).
+  await page.getByRole("button", { name: "Revoke the key for LIMS export" }).click();
+  await expect(page.getByText("Anything using this key stops working")).toBeVisible();
   await page.getByRole("button", { name: "Revoke the key for LIMS export" }).click();
   const dialog = page.getByRole("dialog", { name: "Confirm it's you" });
   await dialog.getByLabel("Code").fill(await code(request, secret));
