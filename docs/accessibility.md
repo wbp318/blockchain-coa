@@ -1,6 +1,6 @@
 # Accessibility audit
 
-The audit for plan P10.5, held to WCAG 2.2 level AA. Spec 9.4 requires that level of the public verifier, in English and Spanish. The spec says nothing about the lab console, which was audited against the same criteria anyway, because the labs that buy this employ people who use assistive technology, and a state regulator buying state mode (spec 14.1) will ask for a conformance report.
+The audit for plan P10.5, held to WCAG 2.2 level AA. Spec 9.4 requires that level of the public verifier, in English and Spanish, and spec 9.1 of the lab console, in English. The console's requirement was added on 2026-11-18, after this audit found it met it. Labs that buy this employ people who use assistive technology, and a state regulator buying state mode (spec 14.1) will ask for a conformance report.
 
 - **Date:** 2026-11-18.
 - **Scope:** the public verifier ([apps/verifier](../apps/verifier)) in both languages, and the lab console ([apps/console](../apps/console)), in Chromium at a phone and a desktop size.

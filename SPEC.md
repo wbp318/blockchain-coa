@@ -1043,6 +1043,8 @@ A web application for the lab's staff.
 - Stamped mode (6.8) offers a verification page at the end of the PDF, or the QR code in the bottom-right corner of the first page, which the lab's QA checks before approval since it lands on the COA itself. It refuses a locked (encrypted) PDF, which stamping would unlock, and a digitally signed one, whose signature any change breaks, and says what to do instead: publish the file as it is with the QR code delivered alongside, or reserve the link and have the report tool print the code.
 - The console never holds the issuer admin key. For actions that need it (authorizing or invalidating a signer, changing metadata, transferring admin) the console prepares the transaction and shows it for the admin to execute from their own wallet.
 
+**Accessibility.** WCAG 2.2 AA, as for the verifier (9.4), in English (owner, 2026-11-18). A session ends a fixed time after sign-in; when it ends mid-work, the console asks the user to sign in again over the page, which keeps its unsaved work. The audit and how it is kept are in [docs/accessibility.md](./docs/accessibility.md).
+
 **Automatic publishing.** Off by default. When an organization enables it, an API key with the `coa:publish` scope may approve a COA without a person. This is for a lab whose LIMS already enforces approval. The audit log records the key as the approver.
 
 ### 9.2 API
