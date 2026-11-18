@@ -1,8 +1,9 @@
 name: Security
 
-# Checks whose answer can change without any change here (plan P10.3; spec 10.1, T18): a new
-# advisory against a dependency we already use. So besides every push and pull request, it runs
-# weekly. Kept apart from CI so that an outage of the npm registry cannot fail a build.
+# The dependency audit and the secret scan (plan P10.3; spec 10.1, T18; spec 13). An audit's
+# answer can change with no change here, when an advisory is published against a dependency we
+# already use, so besides every push and pull request this runs weekly. Kept apart from CI so
+# that an outage of the npm registry cannot fail a build.
 
 on:
   push:
@@ -31,3 +32,21 @@ jobs:
       - run: corepack enable
       # pnpm audit reads the lockfile; nothing needs installing.
       - run: pnpm run check:audit
+
+  secrets:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    steps:
+      # Every commit, not only the latest: a secret removed later is still in the history.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      # The pinned gitleaks, checked by hash (scripts/check-secrets.ts).
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/vcoa
+          key: vcoa-tools-${{ runner.os }}-gitleaks-8.30.1
+      - run: node scripts/check-secrets.ts

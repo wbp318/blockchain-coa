@@ -27,7 +27,8 @@ flowchart LR
 | Secrets the service holds (VRF keys) are encrypted with AES-256-GCM under `SECRETS_MASTER_KEY` | [packages/db/src/secrets.ts](../packages/db/src/secrets.ts) | [secrets.test.ts](../packages/db/test/secrets.test.ts) |
 | Deployed secrets reach the apps as Key Vault references read through managed identities; none is in the template or an image | [tools/infra/main.bicep](../tools/infra/main.bicep) | [main.test.ts](../tools/infra/test/main.test.ts) |
 | `.env*`, `*.key`, `*.pem`, and local data are never committed | [.gitignore](../.gitignore) | review |
-| The only key material in the repository is test material, published as such: the test vectors' BLS key; development chains use keys made at random for each run | [packages/core/test-vectors/README.md](../packages/core/test-vectors/README.md) | review; secret scanning is an open item below |
+| The only key material in the repository is test material, published as such: the test vectors' BLS key; development chains use keys made at random for each run | [packages/core/test-vectors/README.md](../packages/core/test-vectors/README.md) | [check-secrets.test.ts](../scripts/check-secrets.test.ts) |
+| No secret in any commit, the staged changes, or a changed or new file: gitleaks 8.30.1 (pinned, checked by SHA-256) with its own rules and one for hexadecimal private keys; a public value that looks like a secret is allowed only by its exact value, with why. CI scans the whole history on every push and weekly | [.gitleaks.toml](../.gitleaks.toml), [scripts/check-secrets.ts](../scripts/check-secrets.ts), [security.yml](../.github/workflows/security.yml) | [check-secrets.test.ts](../scripts/check-secrets.test.ts): planted secrets found in each place and never printed; the allowed values pass and a real key beside them does not |
 | The issuer admin is a 2-of-3 wallet with one key offline (spec 10.2) | owner's wallet | [CoaRegistry.multisig.t.sol](../packages/contracts/test/CoaRegistry.multisig.t.sol) |
 
 ## Dependencies and the build
@@ -97,7 +98,6 @@ alter, or hide a record; those defences are the ones above.
 
 | Item | Why it is open | Settled by |
 |---|---|---|
-| Secret scanning of the repository and its history | Waiting for the owner's choice of scanner | P10.3 |
 | TOTP secrets are stored unencrypted in the database | Row-level security and the database's own encryption at rest protect them; encrypting them under `SECRETS_MASTER_KEY` like VRF keys is better | before launch |
 | API keys do not expire; sessions end after 12 hours, not after idleness | A product choice: labs' agents run unattended | owner, before launch |
 | No password change or reset; no passkeys (spec 9.1 allows passkey or TOTP; TOTP is built) | Admins can disable a user and create a new one | before launch |
@@ -111,7 +111,7 @@ alter, or hide a record; those defences are the ones above.
 ## Before a release
 
 1. CI and the Security workflow are green on the commit to be tagged.
-2. `pnpm check:audit` passes, and no acceptance in [audit-policy.json](../audit-policy.json) is within a month of its review date without having been looked at again.
+2. `pnpm check:secrets` passes, and `pnpm check:audit` passes, and no acceptance in [audit-policy.json](../audit-policy.json) is within a month of its review date without having been looked at again.
 3. Any new dependency, GitHub Action, or Docker base image was looked at: who publishes it, how recently it was released (at least two weeks), and what it can reach.
 4. The open items above are still open for the reasons given, or closed and moved up.
 5. The release notes carry the verifier's reproducible build hash.

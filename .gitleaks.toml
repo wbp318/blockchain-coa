@@ -1,0 +1,34 @@
+# Secret scanning (plan P10.3; spec 13, "no secret in the repository"): gitleaks' own rules, one
+# for this project's likeliest leak, and the public values that only look like secrets.
+# Run: pnpm check:secrets (scripts/check-secrets.ts), which pins and checks the gitleaks binary.
+
+title = "Verified COA"
+
+[extend]
+useDefault = true
+
+# An EVM signer or deployer key, or any 32-byte key written in hexadecimal under a name that says
+# it is private: gitleaks' generic rule needs high entropy and misses some spellings.
+[[rules]]
+id = "hex-private-key"
+description = "A 32-byte hexadecimal key named as private, secret, a signer's, a deployer's, or a wallet's"
+regex = '''(?i)(?:private|secret|signer|deployer|wallet)[\w-]*?(?:key|seed)(?:[_-]?hex)?["']?\s*[:=]\s*["']?((?:0x)?[0-9a-f]{64})\b'''
+secretGroup = 1
+keywords = ["private", "secret", "signer", "deployer", "wallet"]
+
+# Public values that look like secrets. Each is listed by its exact value, never by file, so a
+# real secret in the same file is still found.
+[[allowlists]]
+description = "Azure built-in role definition IDs, published in Microsoft's documentation (tools/infra)"
+regexTarget = "secret"
+regexes = [
+  '''^7f951dda-4ed3-4680-a7ca-43fe172d538d$''', # AcrPull
+  '''^4633458b-17de-408a-b874-0445c86b69e6$''', # Key Vault Secrets User
+  '''^12338af0-0e69-4776-bea7-57ae8d297424$''', # Key Vault Crypto User
+  '''^ba92f5b4-2d11-453d-a403-e96b0029c9fe$''', # Storage Blob Data Contributor
+]
+
+[[allowlists]]
+description = "The test vectors' BLS secret key, published as test-only (packages/core/test-vectors/README.md)"
+regexTarget = "secret"
+regexes = ['''^263dbd792f5b1be47ed85f8938c0f29586af0d3ac7b977f21c278fe1462040e3$''']

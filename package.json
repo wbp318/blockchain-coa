@@ -18,7 +18,8 @@
     "gen:protocol-doc": "node --conditions=source scripts/gen-protocol-doc.ts",
     "present": "pnpm --filter @vcoa/e2e run present",
     "soak": "pnpm --filter @vcoa/soak run soak",
-    "check:audit": "node scripts/check-audit.ts"
+    "check:audit": "node scripts/check-audit.ts",
+    "check:secrets": "node scripts/check-secrets.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.6",

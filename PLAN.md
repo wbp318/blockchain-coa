@@ -399,7 +399,7 @@ Started on 2026-11-17, once Phase 9's checks passed, with Phase 8 still waiting 
 
 - [x] **P10.1** A test for every threat in spec 10.1 that has a defence.
 - [x] **P10.2** Complete [tools/pyverify](tools/pyverify), begun in P3.5: it reaches the same verdict as `core` on every vector, including batch proofs, seal proofs, and replay. If any part cannot be written from [docs/protocol.md](docs/protocol.md) alone, the document is incomplete; fix the document.
-- [ ] **P10.3** Security checklist, dependency audit, and secret scanning in CI.
+- [x] **P10.3** Security checklist, dependency audit, and secret scanning in CI.
 - [ ] **P10.4** Contract: final static analysis. **[OWNER]** commission an independent review. Fix what it finds; if the contract changes, update the vectors and both implementations with it.
 - [ ] **P10.5** Accessibility audit. Review of the Spanish text by a fluent speaker.
 - [ ] **P10.6** Validation pack (spec section 13): requirements traced to tests, the qualification script and its report, procedure templates, change log.
@@ -425,12 +425,13 @@ Notes:
   - pyverify was then run beside `core` on 180 scenarios (every one its tests verify, and variants of every verdict vector). They differed on 44, all on paths no vector covered, where pyverify had followed the document's gaps: an issuer resolved from its domain, PENDING with a failed off-chain check or within clock skew, extended checks after a core failure, an absent revocation notice. pyverify now agrees on all of them, and seven verdict vectors pin those paths (`VALID-domain`, `VALID-stale-metadata`, `REVOKED-no-notice`, `PENDING-clock-skew`, `INVALID-wrong-link`, `INVALID-file`, `ERROR-domain`); the existing vectors are unchanged byte for byte. The verifier app's vector harness now runs a domain-resolved vector unpinned, as the app does in production.
   - Two were defects in `core`, fixed with the document (ground rule 4; the owner is told): `chain.finality` read "earlier than" the finalized block, so a record in that block, and in replay the last sealed record, was reported as not final, and is now "not later than"; and with a pinned issuer, `batch.proof` ignored the verification host's document when the bundle carried stale metadata, though 6.7 said to use it.
 
-- P10.3 (in progress, 2026-11-17):
+- P10.3 (done 2026-11-17):
   - The security checklist is [docs/security.md](docs/security.md): every control, where it is enforced, and the test that proves it, the open items with where each will be settled, and the review before a release. It was drawn from an inventory of the code, which also found the gaps fixed below.
   - Dependency audit: [scripts/check-audit.ts](scripts/check-audit.ts) (`pnpm check:audit`) fails on any high or critical advisory unless [audit-policy.json](audit-policy.json) accepts it with a reason and a review date, and fails a development-only acceptance once its package reaches production. It runs in a new [Security workflow](.github/workflows/security.yml) on every push and weekly, apart from CI so a registry outage cannot fail a build. The production dependencies are clean; two development-only advisories with no fix are accepted until 2027-02-17 (zod 3 inside Hardhat, picomatch inside Vite).
+  - Secret scanning: [scripts/check-secrets.ts](scripts/check-secrets.ts) (`pnpm check:secrets`) runs gitleaks 8.30.1, pinned and checked by SHA-256 like the Bicep compiler (the owner approved running it here), with [.gitleaks.toml](.gitleaks.toml): gitleaks' rules plus one for hexadecimal private keys, and public look-alikes (Azure's built-in role IDs, the test vectors' BLS key) allowed by exact value. It scans every commit, the staged changes, and each changed or new file; gitleaks' own unstaged mode missed changes in a scratch repository, so those files are scanned whole. The Security workflow scans the whole history. The repository's 110 commits had no finding beyond the role IDs.
   - Every GitHub Action is pinned to its release's commit SHA, and [scripts/workflows.test.ts](scripts/workflows.test.ts) keeps it so, with read-only tokens and no `pull_request_target`.
   - Gaps fixed: sign-in is limited per account, per address, and per user's second factor, and an unknown account costs the same scrypt as a wrong password (spec 9.1); the session token is replaced when the second factor is confirmed; the public rate limit keyed on the first `X-Forwarded-For` entry, which a client writes, and now keys on the proxy's; API answers carry `nosniff`, `no-referrer`, a do-nothing CSP for JSON, and `no-store` under `/api/`, and every route has a body limit (spec 9.2); `coa-agent` refuses a plain-HTTP API except on localhost (spec 9.6).
-  - Waiting: secret scanning. The plan was gitleaks, pinned and checked by SHA-256 like the Bicep compiler; downloading and running it on this machine needs the owner's approval.
+  - Left open, each with where it will be settled, in the checklist: TOTP secrets unencrypted at rest, keys without expiry, no password reset or passkeys, staging's database login and public network access, base images by tag, per-instance rate limits, static analysis outside CI (P10.4).
 
 ## Phase 11 — Launch (M, owner in the loop throughout)
 
@@ -530,6 +531,6 @@ Work that is not code and can run alongside the build.
 | 7 Batch history | Done 2026-11-12 |
 | 8 Test networks, Ethereum seal, policy demo | In progress: P8.1, P8.6, P8.7, P8.8, and P8.10 done; P8.2 prepared up to the owner; P8.9's soak harness built and tested locally; P8.3, P8.4, P8.5, and P8.9's three-day run need the owner's Azure subscription, domain, RPC providers, and licence decision (O2) |
 | 9 Evidence, agent, audit | Done 2026-11-17 (started 2026-11-15 with the owner's agreement, while Phase 8 waits on the owner): S7 passes end to end, and a COA verifies by replay with the records chain never read |
-| 10 Hardening | In progress (started 2026-11-17, Phase 8 still waiting on the owner): P10.1 and P10.2 done |
+| 10 Hardening | In progress (started 2026-11-17, Phase 8 still waiting on the owner): P10.1 to P10.3 done |
 | 11 Launch | Not started |
 | 12 State mode and transparency | Not started |

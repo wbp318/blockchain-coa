@@ -35,6 +35,7 @@ Run from the repository root.
 | `pnpm build` | Build every package (`tsc` for libraries, Vite for the two web apps, Hardhat for contracts) |
 | `pnpm --filter @vcoa/e2e browsers` | Once per machine: download the Chromium the verifier's browser tests use ([tests/e2e](tests/e2e)) |
 | `pnpm check:licenses` | Fail if any dependency's licence is not allowed by [license-policy.json](license-policy.json) |
+| `pnpm check:secrets` | Fail if gitleaks finds a secret in any commit, the staged changes, or a changed or new file ([.gitleaks.toml](.gitleaks.toml); downloads a pinned, hash-checked gitleaks once; CI runs it over the whole history in [security.yml](.github/workflows/security.yml)) |
 | `pnpm check:audit` | Fail on a high or critical security advisory against any dependency unless [audit-policy.json](audit-policy.json) accepts it with a reason and a review date (needs the npm registry; CI runs it weekly too, in [security.yml](.github/workflows/security.yml)) |
 | `pnpm dev` | Dev servers (the web apps for now) |
 | `pnpm demo` | The walking skeleton: a local chain, the registry, a fictional lab, and `coa-verify` through every change of state. Fails if any verdict is unexpected. Output in `demo-output/`. |
@@ -92,4 +93,5 @@ Package names are `@vcoa/<dir>`. Everything is proprietary, all rights reserved 
 
 - `corepack enable` with no options fails without administrator rights, because it writes into `C:\Program Files\nodejs`. Install the shims into a user directory already on `PATH` instead: `corepack enable --install-directory "$env:APPDATA\npm" pnpm` (PowerShell). Alternatively prefix commands with `corepack`, e.g. `corepack pnpm install`.
 - Hardhat downloads the solc compiler on first use; it needs network access once.
+- `pnpm check:secrets` and its test download a pinned gitleaks once (about 7 MB) into `~/.cache/vcoa`, checked against its published SHA-256; Windows' own `tar.exe` unpacks it.
 - The staging template's tests ([tools/infra](tools/infra)) download a pinned Bicep compiler once (about 125 MB) into `~/.cache/vcoa`, checked against its published SHA-256. Container images are built only by CI.
