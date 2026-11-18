@@ -819,7 +819,7 @@ usual.
 
 From the system specification, section 9.2.
 
-**Public endpoints**, under `/public/v1` on the verification host, that is at `<verifyBaseUrl>/public/v1`, so anything holding a verification link can find its bundle on the same host it already trusts for the issuer document (6.5): no authentication, rate-limited, `Access-Control-Allow-Origin: *`. A bundle can contain names as printed on the COA (approvers, samplers), so responses carry `Cache-Control: private` and are reachable only by someone who holds the link, the record hash, or the file.
+**Public endpoints**, under `/public/v1` on the verification host, that is at `<verifyBaseUrl>/public/v1`, so anything holding a verification link can find its bundle on the same host it already trusts for the issuer document (6.5): no authentication, rate-limited per client address (behind a reverse proxy, the address it appends to `X-Forwarded-For`, the last entry, since a client can write anything before it), `Access-Control-Allow-Origin: *`. A bundle can contain names as printed on the COA (approvers, samplers), so responses carry `Cache-Control: private` and are reachable only by someone who holds the link, the record hash, or the file.
 
 | Method and path | Returns |
 |---|---|

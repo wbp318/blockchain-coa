@@ -2,18 +2,33 @@
 import { randomUUID } from "node:crypto";
 import { memberships, organizations, sessions, users } from "@vcoa/db";
 import { eq } from "drizzle-orm";
+import type { Context } from "hono";
 import { deleteCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import type { Ctx } from "../app.ts";
-import { verifyPassword } from "../auth/password.ts";
+import { verifyNobody, verifyPassword } from "../auth/password.ts";
 import { SESSION_COOKIE } from "../auth/principal.ts";
 import { newToken, tokenHash } from "../auth/tokens.ts";
 import { base32Decode, newTotpSecret, otpauthUri, verifyTotp } from "../auth/totp.ts";
-import { Problem } from "../http.ts";
+import { clientAddress } from "../client.ts";
+import { type Env, Problem, problemResponse } from "../http.ts";
 import { qrSvg } from "../qr.ts";
+import { RateLimiter } from "../rate-limit.ts";
 
 export function authRoutes(ctx: Ctx): void {
   const { app, registry, db, now, config } = ctx;
+
+  // Failed attempts are counted per account, per client address, and per user's second factor;
+  // a key that has used its allowance is refused, wrong or right, until its window ends.
+  const limits = config.signInLimits;
+  const perAccount = new RateLimiter(limits.perAccount, limits.windowSeconds, now);
+  const perAddress = new RateLimiter(limits.perAddress, limits.windowSeconds, now);
+  const perUser = new RateLimiter(limits.secondFactor, limits.windowSeconds, now);
+  const tooMany = (c: Context<Env>, wait: number) => {
+    const res = problemResponse(c, new Problem(429, "Too many attempts", `try again in ${wait} s`));
+    res.headers.set("retry-after", String(wait));
+    return res;
+  };
 
   registry.add(
     app,
@@ -27,25 +42,35 @@ export function authRoutes(ctx: Ctx): void {
       body: z.object({ organization: z.string(), email: z.string(), password: z.string() }),
     },
     async (c, body) => {
+      const email = body.email.trim().toLowerCase();
+      const account = `${body.organization}\n${email}`;
+      const address = clientAddress(c, config.trustProxy);
+      const wait = perAccount.blocked(account) ?? perAddress.blocked(address);
+      if (wait !== undefined) return tooMany(c, wait);
       const [org] = await db.asSystem((tx) =>
         tx
           .select({ id: organizations.id })
           .from(organizations)
           .where(eq(organizations.slug, body.organization)),
       );
-      // The same answer for an unknown organization, user, or password.
-      const refuse = () =>
-        new Problem(401, "Unauthorized", "wrong organization, email, or password");
-      if (org === undefined) throw refuse();
-      const email = body.email.trim().toLowerCase();
+      // The same answer, after the same work, for an unknown organization, user, or password.
+      const refuse = () => {
+        perAccount.hit(account);
+        perAddress.hit(address);
+        return new Problem(401, "Unauthorized", "wrong organization, email, or password");
+      };
+      if (org === undefined) {
+        await verifyNobody(body.password);
+        throw refuse();
+      }
       const outcome = await ctx.mutate(
         org.id,
         async (tx, audit) => {
           const [u] = await tx.select().from(users).where(eq(users.email, email));
           const ok =
-            u !== undefined &&
-            u.disabledAt === null &&
-            (await verifyPassword(body.password, u.passwordHash));
+            u !== undefined && u.disabledAt === null
+              ? await verifyPassword(body.password, u.passwordHash)
+              : await verifyNobody(body.password);
           if (!ok || u === undefined) {
             await audit({ action: "auth.login.failed", subject: `email:${email}` });
             return undefined;
@@ -126,7 +151,12 @@ export function authRoutes(ctx: Ctx): void {
     async (c, body) => {
       const p = ctx.principal(c);
       if (p.kind !== "user") throw new Problem(403, "Forbidden");
+      const wait = perUser.blocked(p.userId);
+      if (wait !== undefined) return tooMany(c, wait);
       const at = now();
+      // A new token once the second factor is confirmed: one seen before it, on a shared
+      // machine or in a log, does not become a signed-in session.
+      const token = newToken();
       const ok = await ctx.mutate(p.orgId, async (tx, audit) => {
         const [u] = await tx.select().from(users).where(eq(users.id, p.userId));
         const step =
@@ -150,7 +180,10 @@ export function authRoutes(ctx: Ctx): void {
           .update(users)
           .set({ totpLastStep: step, ...(u?.totpConfirmedAt ? {} : { totpConfirmedAt: at }) })
           .where(eq(users.id, p.userId));
-        await tx.update(sessions).set({ secondFactorAt: at }).where(eq(sessions.id, p.sessionId));
+        await tx
+          .update(sessions)
+          .set({ secondFactorAt: at, tokenHash: tokenHash(token) })
+          .where(eq(sessions.id, p.sessionId));
         await audit({
           actor: `user:${p.userId}`,
           action: "auth.second-factor",
@@ -158,7 +191,23 @@ export function authRoutes(ctx: Ctx): void {
         });
         return true;
       });
-      if (!ok) throw new Problem(401, "Unauthorized", "wrong or reused code");
+      if (!ok) {
+        perUser.hit(p.userId);
+        throw new Problem(401, "Unauthorized", "wrong or reused code");
+      }
+      const [s] = await db.withOrg(p.orgId, (tx) =>
+        tx
+          .select({ expiresAt: sessions.expiresAt })
+          .from(sessions)
+          .where(eq(sessions.id, p.sessionId)),
+      );
+      setCookie(c, SESSION_COOKIE, token, {
+        httpOnly: true,
+        secure: config.secureCookies,
+        sameSite: "Strict",
+        path: "/",
+        maxAge: Math.max(0, Math.floor(((s?.expiresAt.getTime() ?? 0) - at.getTime()) / 1000)),
+      });
       return c.json({ ok: true });
     },
   );

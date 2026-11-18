@@ -72,6 +72,24 @@ const OPTIONS = {
   help: { type: "boolean", short: "h" },
 } as const;
 
+/**
+ * The key goes with every request, so the API is reached over HTTPS; plain HTTP only to this
+ * computer, as in development (spec 9.6).
+ */
+function checkApiAddress(base: string): void {
+  let url: URL;
+  try {
+    url = new URL(base);
+  } catch {
+    throw new UsageError(`--api is not a URL: ${base}`);
+  }
+  const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+  if (url.protocol === "https:" || (url.protocol === "http:" && local)) return;
+  throw new UsageError(
+    `the API must be https:// (plain http:// only to this computer), so the key never crosses a network in the clear: ${base}`,
+  );
+}
+
 function seconds(v: string | undefined, fallback: number, name: string): number {
   if (v === undefined) return fallback;
   const n = Number(v);
@@ -149,6 +167,7 @@ async function run(argv: string[], io: Io): Promise<number> {
   if (!dryRun) {
     const base = v.api ?? io.env["COA_AGENT_API"];
     if (!base) throw new UsageError("say where the API is: --api <url> or COA_AGENT_API");
+    checkApiAddress(base);
     let key = io.env["COA_AGENT_KEY"];
     if (v["key-file"] !== undefined) {
       key = (

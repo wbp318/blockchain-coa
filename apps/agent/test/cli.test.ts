@@ -51,6 +51,12 @@ describe("usage", () => {
       [["notarize", dir], { COA_AGENT_KEY: "k" }, /say where the API is/],
       [["notarize", dir], { COA_AGENT_API: BASE }, /no API key/],
       [["notarize", dir, "--key-file", join(dir, "missing")], env, /cannot read the key file/],
+      [
+        ["notarize", dir],
+        { ...env, COA_AGENT_API: "http://api.lab.example" },
+        /must be https:\/\//,
+      ],
+      [["notarize", dir, "--api", "lab.example"], env, /is not a URL/],
     ];
     for (const [argv, e, said] of cases) {
       const r = io(undefined, e);
@@ -61,6 +67,19 @@ describe("usage", () => {
 });
 
 describe("running", () => {
+  test("plain http only to this computer, where pnpm present runs the API", async () => {
+    const dir = tempDir("local");
+    for (const api of ["http://localhost:8801", "http://127.0.0.1:8801", "http://[::1]:8801"]) {
+      const r = io(undefined, { COA_AGENT_API: api, COA_AGENT_KEY: "k" });
+      // Past the address check: it fails later, reaching nothing, not as a usage error.
+      const offline = async (): Promise<Response> => {
+        throw new Error("offline");
+      };
+      await main(["notarize", dir, "--settle", "0"], { ...r.o, fetch: offline });
+      expect(r.err.join(" "), api).not.toMatch(/must be https/);
+    }
+  });
+
   test("watch-coas --once with the key in a file", async () => {
     const l = await lab();
     const key = await l.key(["coa:write"]);

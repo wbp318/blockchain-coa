@@ -1,4 +1,4 @@
-// The agent against the real API, in memory: requests to http://lab.test go to the API's app, and
+// The agent against the real API, in memory: requests to https://lab.test go to the API's app, and
 // a switch makes the network fail, or lose the answer after the API has acted.
 import { mkdtempSync } from "node:fs";
 import { readdir, stat, utimes } from "node:fs/promises";
@@ -8,7 +8,7 @@ import { type Env, keyClient, makeEnv } from "../../api/test/helpers.ts";
 import { AgentApi } from "../src/api.ts";
 import type { Log } from "../src/log.ts";
 
-export const BASE = "http://lab.test";
+export const BASE = "https://lab.test";
 
 export interface Lab {
   env: Env;

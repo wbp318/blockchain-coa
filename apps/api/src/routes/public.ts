@@ -2,13 +2,13 @@
 // authentication, rate-limited, Access-Control-Allow-Origin: *. A bundle can carry names as
 // printed on the COA, so COA responses are Cache-Control: private and reachable only by whoever
 // holds the link, the record hash, or the file; and none of it is for search engines (T16).
-import { getConnInfo } from "@hono/node-server/conninfo";
 import { HASH_RE, normalizeId26 } from "@vcoa/core";
 import { coas, organizations, type Tx } from "@vcoa/db";
 import { and, desc, eq, inArray, type SQL, sql } from "drizzle-orm";
 import type { Context } from "hono";
 import { cors } from "hono/cors";
 import type { Ctx } from "../app.ts";
+import { clientAddress } from "../client.ts";
 import { coaBundle } from "../coas/bundle.ts";
 import { type Env, Problem, problemResponse } from "../http.ts";
 import { publishedIssuerMetadata } from "../issuer.ts";
@@ -35,17 +35,7 @@ export function publicRoutes(ctx: Ctx): void {
     now,
   );
 
-  const first = (v: string | undefined) => v?.split(",")[0]?.trim() || undefined;
-
-  const clientKey = (c: Context<Env>): string => {
-    const forwarded = config.trustProxy ? first(c.req.header("x-forwarded-for")) : undefined;
-    if (forwarded) return forwarded;
-    try {
-      return getConnInfo(c).remote.address ?? "unknown";
-    } catch {
-      return "unknown"; // not behind the Node server, as in tests
-    }
-  };
+  const clientKey = (c: Context<Env>): string => clientAddress(c, config.trustProxy);
 
   for (const path of ["/public/*", "/.well-known/*"]) {
     app.use(path, cors({ origin: "*", allowMethods: ["GET", "HEAD", "OPTIONS"], maxAge: 86400 }));
@@ -66,6 +56,9 @@ export function publicRoutes(ctx: Ctx): void {
       c.res.headers.set("x-robots-tag", "noindex");
     });
   }
+
+  // The host only chooses whose public data is served, which anyone may ask for by that host.
+  const first = (v: string | undefined) => v?.split(",")[0]?.trim() || undefined;
 
   /** The organization this verification host serves (one per host in version 1). */
   const orgFor = async (c: Context<Env>): Promise<Org> => {

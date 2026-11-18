@@ -49,3 +49,16 @@ export async function verifyPassword(password: string, encoded: string): Promise
   );
   return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
+
+/** A hash of a password nobody knows, made once: the cost of a sign-in for no such account. */
+let nobody: Promise<string> | undefined;
+
+/**
+ * Spend the same scrypt as a real check, then refuse: a sign-in for an unknown organization or
+ * user takes as long as a wrong password, so the time taken does not tell which accounts exist.
+ */
+export async function verifyNobody(password: string): Promise<false> {
+  nobody ??= hashPassword(randomBytes(24).toString("base64url"));
+  await verifyPassword(password, await nobody);
+  return false;
+}

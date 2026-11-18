@@ -1,0 +1,22 @@
+{
+  "$comment": "Known security advisories in dependencies (spec 10.1, T18). `pnpm check:audit` fails on any advisory at failAt or above that is not accepted here, on an acceptance past its reviewBy date, and on a dev-scope acceptance whose package now reaches production code. Accept only what cannot be fixed by an update or an override, and say why it cannot be exploited here.",
+  "failAt": "high",
+  "accepted": [
+    {
+      "advisory": "GHSA-mrhx-c7xc-m3w5",
+      "package": "zod",
+      "versions": "3.25.76",
+      "scope": "dev",
+      "reason": "Memory exhaustion validating oversized constrained collections. Fixed only in zod 4.6.6; this 3.x copy is Hardhat's own (hardhat-zod-utils), used to validate Hardhat's configuration, never untrusted input. Our code uses zod 4.6.7, which is fixed.",
+      "reviewBy": "2027-02-17"
+    },
+    {
+      "advisory": "GHSA-fc5q-39xc-vjpf",
+      "package": "picomatch",
+      "versions": "4.0.7",
+      "scope": "dev",
+      "reason": "ReDoS through crafted extglob patterns. No fixed release exists. It reaches us only through Vite's file globbing (tinyglobby), at build time, on patterns we write; no untrusted pattern is ever matched.",
+      "reviewBy": "2027-02-17"
+    }
+  ]
+}

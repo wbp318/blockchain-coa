@@ -30,7 +30,6 @@ import {
 } from "@vcoa/db";
 import { and, asc, desc, eq, inArray, ne, type SQL, sql } from "drizzle-orm";
 import type { Context } from "hono";
-import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import type { Ctx } from "../app.ts";
 import { actorOf } from "../auth/principal.ts";
@@ -53,7 +52,7 @@ import {
   type StampMode,
   stampPdf,
 } from "../coas/stamp.ts";
-import { type Env, Problem, problemResponse } from "../http.ts";
+import { type Env, Problem } from "../http.ts";
 import { type OrgContext, orgContext } from "../org.ts";
 import { decodeCursor, LimitSchema, page, parseQuery } from "../paging.ts";
 import { qrContent, qrPng, qrSvg } from "../qr.ts";
@@ -429,18 +428,7 @@ const safeFilename = (name: string) => name.replace(/[^\x20-\x7e]|["\\]/g, "_");
 // ---------------------------------------------------------------- routes
 
 export function coaRoutes(ctx: Ctx): void {
-  const { app, registry, db, now, storage, config } = ctx;
-
-  const limit = bodyLimit({
-    maxSize: config.maxUploadBytes,
-    onError: (c) =>
-      problemResponse(
-        c,
-        new Problem(413, "Too large", `the limit is ${config.maxUploadBytes} bytes`),
-      ),
-  });
-  app.use("/api/v1/coas", limit);
-  app.use("/api/v1/coas/*", limit);
+  const { app, registry, db, now, storage } = ctx;
 
   /** Where the organization's COA links point, for the link a stamped PDF carries. */
   const verifyBaseOf = async (orgId: string) =>

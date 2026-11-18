@@ -1022,6 +1022,8 @@ A web application for the lab's staff.
 
 **Roles.** `receiver` (create intakes), `publisher` (create and submit COAs), `approver` (approve, supersede, revoke), `admin` (users, API keys, settings), `auditor` (read-only, exports). A user may hold several. Sign-in requires a second factor (passkey or TOTP). Approval, supersession, revocation, and any settings change require a fresh second-factor check.
 
+**Sign-in limits.** A refusal says the same thing, after the same password-hashing work, whether the organization, the user, or the password was wrong, so neither the answer nor its timing tells which accounts exist. Failed attempts are counted in 15-minute windows: 10 per account (organization and email), 50 per client address, and 5 second-factor codes per user. Past any of them, sign-in answers `429` with `Retry-After` until the window ends, even for the right password or code. Confirming the second factor replaces the session token, so a token seen before it, on a shared machine or in a log, never becomes a signed-in session.
+
 | Area | What it does |
 |---|---|
 | Dashboard | Records queued, confirmed, finalized; signer gas balance and days remaining; alerts; recent activity |
@@ -1046,6 +1048,8 @@ A web application for the lab's staff.
 ### 9.2 API
 
 REST over HTTPS, JSON, versioned under `/api/v1`. Errors use `application/problem+json` (RFC 9457). Every write accepts an `Idempotency-Key` header: a repeat of the same request with the same key gets the first answer instead of acting twice. A key belongs to one caller and lasts 24 hours; the same key with a different request is a `422`, and a repeat while the first is still running is a `409`. A `5xx` answer is not kept, so the client can retry. Every request is scoped to one organization by the session or the API key. The API serves an OpenAPI document generated from its route declarations at `/api/v1/openapi.json`.
+
+Every answer carries `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`; a JSON answer also carries `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`, so it can do nothing if opened as a page; and nothing under `/api/` may be cached (`Cache-Control: no-store`). A request body may be at most 1 MiB, except a COA upload and an evidence leaf, whose manifest may list many files: those may be up to 50 MiB. A larger body is a `413`.
 
 **Authentication.** Staff: session cookie. Machines: `Authorization: Bearer <key>`. Keys are shown once, stored only as a SHA-256 hash, and carry scopes: `intake:write`, `coa:write`, `coa:publish`, `evidence:write`, `read`.
 
@@ -1072,7 +1076,7 @@ REST over HTTPS, JSON, versioned under `/api/v1`. Errors use `application/proble
 | `GET /status` | Queue depth, last confirmation, signer balance |
 | `/users`, `/api-keys`, `/settings`, `/organization` | Administration |
 
-**Public endpoints**, under `/public/v1` on the verification host, that is at `<verifyBaseUrl>/public/v1`, so anything holding a verification link can find its bundle on the same host it already trusts for the issuer document (6.5): no authentication, rate-limited, `Access-Control-Allow-Origin: *`. A bundle can contain names as printed on the COA (approvers, samplers), so responses carry `Cache-Control: private` and are reachable only by someone who holds the link, the record hash, or the file.
+**Public endpoints**, under `/public/v1` on the verification host, that is at `<verifyBaseUrl>/public/v1`, so anything holding a verification link can find its bundle on the same host it already trusts for the issuer document (6.5): no authentication, rate-limited per client address (behind a reverse proxy, the address it appends to `X-Forwarded-For`, the last entry, since a client can write anything before it), `Access-Control-Allow-Origin: *`. A bundle can contain names as printed on the COA (approvers, samplers), so responses carry `Cache-Control: private` and are reachable only by someone who holds the link, the record hash, or the file.
 
 | Method and path | Returns |
 |---|---|
@@ -1178,6 +1182,8 @@ An optional program for a lab workstation or instrument PC. It is the bridge to 
 |---|---|
 | `coa-agent watch-coas <dir>` | Uploads each new PDF with its same-named JSON sidecar as a draft, then moves it to `processed/` |
 | `coa-agent notarize <dir> [--watch] [--kind] [--instrument]` | Walks an instrument data folder, builds a manifest of path, size, and SHA-256, and submits it as an evidence leaf |
+
+The API is reached over HTTPS: the key goes with every request, so `coa-agent` refuses a plain `http://` address except to the same computer (`localhost`, `127.0.0.1`, `[::1]`), as in development.
 
 `notarize` never uploads file contents. It waits until a run folder has been unchanged for a settle time (default 10 minutes), keeps a local state file so unchanged data is not re-hashed, and spools submissions to disk when the network is down. It runs on Windows without extra software, since instrument PCs are almost all Windows.
 

@@ -34,6 +34,7 @@ const TEST_DIRS = [
   /^apps\/[^/]+\/test$/,
   /^tests\/e2e\/specs$/,
   /^tools\/[^/]+\/tests?$/,
+  /^scripts$/,
 ];
 const TEST_FILE = /\.(test|spec)\.tsx?$|\.t\.sol$|^test_.*\.py$/;
 const SKIP = new Set(["node_modules", "dist", "vendor", ".git", "artifacts", "cache"]);
@@ -50,7 +51,7 @@ function* walk(dir: string): Generator<string> {
 /** Every test file, by its path relative to the repository. */
 export function testFiles(base = root): string[] {
   const out: string[] = [];
-  for (const top of ["packages", "apps", "tests", "tools"]) {
+  for (const top of ["packages", "apps", "tests", "tools", "scripts"]) {
     for (const p of walk(join(base, top))) {
       const rel = relative(base, p).split("\\").join("/");
       const dir = rel.slice(0, rel.lastIndexOf("/"));

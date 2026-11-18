@@ -6,6 +6,7 @@ import type { JsonObject } from "@vcoa/core";
 import type { SecretStore } from "@vcoa/db";
 import { type AuditInput, appendAudit, type Database, type Storage, type Tx } from "@vcoa/db";
 import { type Context, Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { getCookie } from "hono/cookie";
 import {
   actorOf,
@@ -45,6 +46,19 @@ export interface AppConfig {
   /** Requests per client per window on the public endpoints (spec 9.2, threat T16). */
   publicRateLimit: { max: number; windowSeconds: number };
   /**
+   * Failed sign-ins allowed per window (spec 9.1): per account (organization and email), per
+   * client address, and second-factor codes per user. Past one, sign-in answers 429 until the
+   * window ends.
+   */
+  signInLimits: {
+    perAccount: number;
+    perAddress: number;
+    secondFactor: number;
+    windowSeconds: number;
+  };
+  /** The largest request body any other API route accepts. */
+  maxBodyBytes: number;
+  /**
    * Behind a reverse proxy: take the client address from X-Forwarded-For and the host from
    * X-Forwarded-Host. Off unless a proxy in front sets them, since a client could forge them.
    */
@@ -60,6 +74,8 @@ export const DEFAULT_CONFIG: AppConfig = {
   totpIssuer: "Verified COA",
   maxUploadBytes: 50 * 1024 * 1024,
   publicRateLimit: { max: 120, windowSeconds: 60 },
+  signInLimits: { perAccount: 10, perAddress: 50, secondFactor: 5, windowSeconds: 900 },
+  maxBodyBytes: 1024 * 1024,
   trustProxy: false,
   rpcHints: {},
 };
@@ -120,6 +136,34 @@ export function createApp(deps: AppDeps): { app: Hono<Env>; routes: RouteInfo[];
   app.notFound((c) =>
     problemResponse(c, new Problem(404, "Not found", `no route ${c.req.method} ${c.req.path}`)),
   );
+
+  // Every API response: no type sniffing and no referrer; a JSON answer gets a policy that lets
+  // it do nothing if opened as a page; and nothing under /api/ is kept by a browser or a cache.
+  // The console's and the verifier's pages carry their own headers (their tooling/headers.ts).
+  app.use("*", async (c, next) => {
+    await next();
+    const h = c.res.headers;
+    if (!h.has("x-content-type-options")) h.set("x-content-type-options", "nosniff");
+    if (!h.has("referrer-policy")) h.set("referrer-policy", "no-referrer");
+    if (/\bjson\b/.test(h.get("content-type") ?? "") && !h.has("content-security-policy"))
+      h.set("content-security-policy", "default-src 'none'; frame-ancestors 'none'");
+    if (c.req.path.startsWith("/api/") && !h.has("cache-control"))
+      h.set("cache-control", "no-store");
+  });
+
+  // Request bodies: a COA upload and an evidence leaf, whose manifest may list many files, up to
+  // maxUploadBytes; anything else up to maxBodyBytes.
+  const limitTo = (max: number) =>
+    bodyLimit({
+      maxSize: max,
+      onError: (c) =>
+        problemResponse(c, new Problem(413, "Too large", `the limit is ${max} bytes`)),
+    });
+  const uploads = limitTo(config.maxUploadBytes);
+  const others = limitTo(config.maxBodyBytes);
+  const isUpload = (p: string) =>
+    p === "/api/v1/coas" || p.startsWith("/api/v1/coas/") || p === "/api/v1/evidence";
+  app.use("/api/*", (c, next) => (isUpload(c.req.path) ? uploads : others)(c, next));
 
   // Authenticate: an API key (Bearer) or a session cookie.
   app.use("*", async (c, next) => {
