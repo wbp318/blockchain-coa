@@ -280,7 +280,7 @@ A hash is always computed over the canonical form of the parsed value, so two te
 | `Date` | `YYYY-MM-DD` |
 | `Id26` | 26 characters of Crockford Base32, uppercase, encoding 128 random bits (the leading character is `0`–`7`). Parsers accept lowercase and map `I`, `L` to `1` and `O` to `0`. |
 | `Nonce` | `^[0-9a-f]{32}$`, 128 random bits |
-| `Jurisdiction` | ISO 3166-2 code such as `US-CA`, or ISO 3166-1 alpha-2 |
+| `Jurisdiction` | ISO 3166-2 code such as `US-CA`, or ISO 3166-1 alpha-2: `^[A-Z]{2}(-[A-Z0-9]{1,3})?$` |
 
 Random values MUST come from a cryptographically secure generator.
 
@@ -427,7 +427,7 @@ The batch reference links every record about one batch, so that anyone holding o
 
 - Curve and scheme: BLS12-381, public key in G1 (48 bytes compressed), signature in G2 (96 bytes compressed), ciphersuite `BLS_SIG_BLS12381G2_XMD:SHA-256_SSWU_RO_NUL_` (the IETF "basic" scheme).
 - Tracking key: `scheme`, `jurisdiction`, and `id` from `sample.tracking`. `id` is normalized in three steps: apply Unicode NFKC; reject the id if any character outside ASCII remains; then convert `a`–`z` to uppercase and delete every character that is not `A`–`Z`, `0`–`9`, or `|`. The result MUST be non-empty. In the `lot` scheme it MUST contain exactly one `|` with characters on both sides; in every other scheme it MUST contain none.
-- Encodings: `sigma` is the 96-byte compressed G2 point written as 192 lowercase hexadecimal characters; a public key is the 48-byte compressed G1 point written as 96; a key id matches `^[a-z0-9-]{1,32}$`.
+- Encodings: `sigma` is the 96-byte compressed G2 point written as 192 lowercase hexadecimal characters; a public key is the 48-byte compressed G1 point written as 96; a key id matches `^[a-z0-9-]{1,32}$`. Points use the compressed serialization that draft-irtf-cfrg-bls-signature specifies for BLS12-381 (the ZCash format): coordinates big-endian; the three most significant bits of the first byte are the compression flag (always 1), the infinity flag, and the sign flag, set when y is the lexicographically larger of y and −y. A G2 x-coordinate x0 + x1·u is written x1 then x0, and y is compared by y1 first, then by y0 when y1 is 0.
 - Message: `"coa-batchref-v1" ‖ 0x00 ‖ scheme ‖ 0x00 ‖ jurisdiction ‖ 0x00 ‖ normalizedId`, each part UTF-8.
 - Proof: `sigma = BLS.Sign(vrfSecretKey, message)`.
 - Reference: `batchRef = SHA-256("coa-batchref-v1:out" ‖ 0x00 ‖ sigma)`.
@@ -514,6 +514,8 @@ contact       { email }
 updatedAt     Timestamp
 ```
 
+`contact.email` is an address with no space, one `@`, and a dot after it: `^[^\s@]+@[^\s@]+\.[^\s@]+$`.
+
 Rules on the members: `domain` is a lowercase host name. `verifyBaseUrl` is `https://`, a lowercase host, an optional port, and an optional path, with no user name, query, fragment, or trailing `/`; `http://localhost` and `http://127.0.0.1` are also accepted so that development can run without certificates, and a production verifier MUST refuse them. `lookupUrl` values are `https://`. Each `vrfKeys` id is unique; at most one key is `active`; `lostAt` is present exactly when `status` is `lost`. In each `registries` entry, `toBlock`, when present, is not before `fromBlock`.
 
 `metadataHash` on-chain is the SHA-256 of the document's canonical form (6.1), whatever whitespace it is served with. `metadataURI` says where to fetch it and is only a hint. The document is served from the verification host at `<verifyBaseUrl>/.well-known/coa-issuer.json`, with `Access-Control-Allow-Origin: *`. The API also includes it in every bundle, where a verifier checks it against `metadataHash` and need fetch nothing. In `registries`, `fromBlock` and `toBlock` give the block range on that chain during which the issuer used that registry in that role; `toBlock` is absent while it is current.
@@ -543,8 +545,10 @@ anchor     { chainId, registry, issuerId, txHash, blockNumber, recordedAt }   hi
 batch      { proofs: [{ authority, keyId, sigma }] }                          absent if no tracking key
 seals      [ seal proof ]                                                     added once the record's block is sealed (8.5)
 revocation the revocation notice (7.2)                                        present when the record is revoked with a notice
-issuerMetadata  the issuer metadata document (6.5)                            checked against the on-chain metadataHash
+issuerMetadata  the issuer metadata document (6.5)                            always present; checked against the on-chain metadataHash
 ```
+
+`anchor.recordedAt` is a Timestamp (6.1) and `anchor.txHash` is `0x` followed by 64 lowercase hexadecimal characters.
 
 There is no separate signature in a bundle. The lab's signature on a record is the transaction its authorized signer sent, which the chain has already verified.
 
@@ -558,43 +562,43 @@ Binary values other than digests (`sigma`, `publicKey`, a log's `data`) are writ
 
 **Chain reads.** A verifier reads from at least two independently operated endpoints. It takes the latest block number from the first, performs every read at that block on both, and the answers MUST agree. If the second endpoint has not reached that block, the verifier waits briefly and retries. Disagreement, or no agreement within the timeout, is an `ERROR` and never a failure of the COA. So is a record whose effective status, as the contract reports it, differs from the one 7.3 gives for its raw fields and its signers' state: the verifier recomputes it for every record it reads.
 
-**Checks.** Each produces `pass`, `fail`, `warn`, or `skip`. Core checks decide the verdict. Extended checks are reported beside it and may finish after the verdict is shown.
+**Checks.** Each produces `pass`, `fail`, `warn`, or `skip`. Core checks decide the verdict. Extended checks are reported beside it and may finish after the verdict is shown. They run only when the core checks give `VALID`, `VALID_SUPERSEDED`, or `REVOKED`; a chain read that fails during an extended check makes that check `warn` and leaves the verdict alone. A result lists the core checks in the order of their table, leaving out those that do not apply, then the extended checks in the order of theirs.
 
 Core checks:
 
 | ID | Check | Outcome |
 |---|---|---|
 | `bundle.schema` | The bundle conforms to 6.1 and 6.6, apart from its `record` | Fail if not. Nothing else is checked. |
-| `record.schema` | The record conforms to 6.1 and 6.2 | Fail if not |
-| `record.hash` | `SHA-256(JCS(record))` equals the bundle's `recordHash` | Fail on mismatch |
+| `record.schema` | The record conforms to 6.1 and 6.2 | Fail if not. Nothing else is checked. |
+| `record.hash` | `SHA-256(JCS(record))` equals the bundle's `recordHash` | Fail on mismatch. Every chain read uses the hash computed here, never the bundle's `recordHash`. |
 | `record.id` | `record.coaId` equals the `coaId` in the link | Fail on mismatch. Link mode only. |
 | `record.issuer` | `record.issuer` equals the trusted records-chain issuer | Fail on mismatch |
 | `file.hash` | SHA-256 of the file equals `record.file.sha256` | Fail on mismatch. Only when a file is present. |
 | `chain.exists` | The registry has this `recordHash` under the issuer, with kind `Coa`, and it is not void | Fail if not found, wrong kind, or void |
-| `chain.fields` | On-chain `fileHash` equals `record.file.sha256`; on-chain `purpose` is the code for `report.purpose`; on-chain `supersedes` equals `report.supersedes.recordHash`, or is zero when the record has none | Fail on mismatch |
-| `chain.status` | Effective status (7.3) | Never fails. Yields active, superseded with the successor's `recordHash`, or revoked with the reason code. |
-| `issuer.binding` | The 6.5 binding check | Core only when the issuer was resolved from a domain: fail if inconsistent, `ERROR` if unreachable. When the issuer was pinned it is an extended check: warn if unreachable or inconsistent. |
+| `chain.fields` | On-chain `fileHash` equals `record.file.sha256`; on-chain `purpose` is the code for `report.purpose`; on-chain `supersedes` equals `report.supersedes.recordHash`, or is zero when the record has none | Fail on mismatch. Only when `chain.exists` passes. |
+| `chain.status` | Effective status (7.3) | Never fails. Yields active, superseded with the successor's `recordHash`, or revoked with the reason code. Only when `chain.exists` passes. |
+| `issuer.binding` | The 6.5 binding check | Core only when the issuer was resolved from a domain: it then runs after the chain checks whatever they gave, fails if inconsistent, and is `ERROR` if unreachable. When the issuer was pinned it is the last extended check: warn if unreachable or inconsistent. |
 
 Extended checks:
 
 | ID | Check | Outcome |
 |---|---|---|
-| `chain.finality` | `recordedAt` is earlier than the timestamp of the chain's latest finalized block | Warn if not yet |
+| `chain.finality` | `recordedAt` is not later than the timestamp of the chain's latest finalized block | Warn if not yet |
 | `time.issue` | `recordedAt − issuedAt` is between −5 minutes and the late-recording threshold (default 24 hours) | Warn outside the window |
 | `intake.exists` | `sample.intake.recordHash` is on-chain under the issuer with kind `Intake` | Warn if the record names no intake. Fail if it names one that is not found or is void. Warn if that intake is revoked. |
 | `intake.batch` | The intake's on-chain `batchRef` equals the COA's | Fail on mismatch |
 | `intake.timing` | The intake's `recordedAt` is earlier than the COA's and, when `sample.receivedAt` is present, no more than the late-intake threshold (default 4 hours) after it | Warn if not. An intake recorded in the same second as its COA, or later, was not committed before the result. |
-| `batch.proof` | For every VRF key in the authority's metadata that is not `lost`, the bundle supplies a proof and it verifies (6.3); and the on-chain `batchRef` equals the reference derived from one of the verified proofs. For the record's own issuer, the metadata is the bundle's `issuerMetadata` or the document the binding check fetched, whichever hashes to the on-chain `metadataHash`. A proof under a `lost` key is used when it verifies and ignored when it does not. | Skip when the record has no tracking key; the on-chain `batchRef` must then be zero, else fail. Fail if no metadata matches the on-chain hash, if a required proof is missing or invalid, or if no proof matches. Warn if any key is `lost`. |
-| `batch.history` | Read `batchIndex` for each verified reference and take the union | Never fails. Yields every record with its kind, purpose, time, and effective status. Void records are included and marked. |
+| `batch.proof` | For every VRF key in the authority's metadata that is not `lost`, the bundle supplies a proof and it verifies (6.3); and the on-chain `batchRef` equals the reference derived from one of the verified proofs. For the record's own issuer, the metadata is the bundle's `issuerMetadata` when it hashes to the on-chain `metadataHash`; otherwise the document the binding check fetched, when that check passes (with a pinned issuer, the verifier runs the binding check at this point). A proof under a `lost` key is used when it verifies and ignored when it does not. | Skip when the record has no tracking key; the on-chain `batchRef` must then be zero, else fail. Fail if no metadata matches the on-chain hash, if a required proof is missing or invalid, or if no proof matches; a tracking id that does not normalize (6.3) has no valid proof. Warn if any key is `lost`. |
+| `batch.history` | Read `batchIndex` under the trusted issuer for each verified reference and take the union, each record once, ordered by `recordedAt` (records with the same time in the order read) | Skip when no reference verified. Never fails. Yields every record as `{ recordHash, kind, purpose, recordedAt, status }`, `kind` and `purpose` as their on-chain codes and `status` one of `active`, `superseded`, `revoked`, `void`. Void records are included and marked, with `voidFrom`, the time their signer was invalidated from. |
 | `results.consistency` | The arithmetic checks below | Warn only |
 | `evidence.inclusion` | Each supplied evidence proof verifies to a root recorded under the issuer with kind `EvidenceRoot`, and its `leafHash` is listed in the record's `evidence` | Fail if a supplied proof is invalid or its leaf is not listed. Warn if a root was recorded after the COA. |
 | `seal.inclusion` | Each supplied seal proof verifies (8.5) | Fail if a supplied proof is invalid. Warn if the record is more than 48 hours old and has none. |
 
-**File-only mode.** Look the file's hash up with `recordHashByFile` under the issuer, on every registry the issuer's metadata lists with role `records`. If the record found is void, follow its `supersedes` to the record before it, at most 8 times, until one is not void. The record reached MUST have kind `Coa` and an on-chain `fileHash` equal to the file's hash; a verifier MUST check both, and the result is `NOT_FOUND` when either differs. Then run `chain.status`. With the record's hash the verifier can fetch its bundle (9.2) and run every other check. A verifier with no issuer configured asks which lab issued the file; in state mode it tries every licensed lab.
+**File-only mode.** Look the file's hash up with `recordHashByFile` under the issuer, on each records registry in the trust configuration (by default the trusted issuer's own; a verifier holding the issuer's metadata may add the registries it lists with role `records`). If the record found is void, follow its `supersedes` to the record before it, at most 8 times, until one is not void. The record reached MUST have kind `Coa` and an on-chain `fileHash` equal to the file's hash; a verifier MUST check both, and the result is `NOT_FOUND` when either differs. Then run `chain.status`. With the record's hash the verifier can fetch its bundle (9.2) and run every other check. A verifier with no issuer configured asks which lab issued the file; in state mode it tries every licensed lab.
 
-**Intake bundles** are verified the same way with kind `Intake`, leaving out the file, supersession, intake, and consistency checks. For an intake, `time.issue` measures `recordedAt − receivedAt` against the late-intake threshold.
+**Intake bundles** are verified the same way with kind `Intake`, leaving out the file, supersession, intake, and consistency checks. For an intake, `chain.fields` expects a zero `fileHash` and `supersedes` and the code for its `purpose`, and `time.issue` measures `recordedAt − receivedAt` against the late-intake threshold.
 
-**Consistency checks** (informational; each runs only when the values it needs are present): `totalDelta9Thc` equals `delta9Thc` + 0.877 × `thca`, and `totalCbd` equals `cbd` + 0.877 × `cbda`, within rounding of the reported precision; every analyte with a `limit` and a numeric value has a `status` consistent with it; a panel's `status` is `fail` if any of its analytes fails; `report.result` is `fail` if any panel fails. `totalThc` is not checked, because states define it differently (Texas reports delta-9 THC, total delta-9 THC, and total THC as three separate values).
+**Consistency checks** (informational; each runs only when the values it needs are present): `totalDelta9Thc` equals `delta9Thc` + 0.877 × `thca`, and `totalCbd` equals `cbd` + 0.877 × `cbda`, within rounding of the reported precision: the difference may be up to half a unit in the last reported place of the total and of the neutral form, plus 0.877 of half a unit in the last place of the acid, all three in one unit; every analyte with a `limit` in its own unit and a numeric value has a `status` consistent with it, a limit being the most allowed; a panel's `status` is `fail` if any of its analytes fails; `report.result` is `fail` if any panel fails. `totalThc` is not checked, because states define it differently (Texas reports delta-9 THC, total delta-9 THC, and total THC as three separate values).
 
 **Verdict.** Decided by the core checks.
 
@@ -603,7 +607,7 @@ Extended checks:
 | `VALID` | Every core check passes; status active | Authentic and current |
 | `VALID_SUPERSEDED` | Every core check passes; status superseded | Authentic, replaced by a newer COA, with a link to it |
 | `REVOKED` | Every core check passes; status revoked | Withdrawn by the lab, with the reason |
-| `PENDING` | Link mode only: the bundle came from the issuer's own API, has no anchor, its record is well-formed, `report.issuedAt` is within the last 24 hours, and the record is not on-chain | Not verified yet: the lab reports this COA is being recorded. Check again in a few minutes. |
+| `PENDING` | Link mode only: the bundle came from the issuer's own API, has no anchor, and its record is not on-chain at all; none of `record.hash`, `record.id`, `record.issuer`, `file.hash`, and, where it is core, `issuer.binding` failed; and `report.issuedAt` (an intake's `receivedAt`) is at most 24 hours before the verifier's clock and at most 5 minutes after it | Not verified yet: the lab reports this COA is being recorded. Check again in a few minutes. |
 | `INVALID` | A core check fails | Does not match the lab's record |
 | `NOT_FOUND` | File-only mode, and no record that is not void has this file hash | No record of this file. Byte-for-byte copies only: a re-saved or printed-to-PDF copy will not match. |
 | `ERROR` | The chain cannot be read, endpoints disagree, or the issuer's domain is unreachable where that check is core | Could not check; try again |
@@ -614,7 +618,7 @@ Precedence: `ERROR`, then `PENDING`, then `INVALID`.
 
 **Extended results never change the verdict and are never hidden.** A failed extended check is shown beside the verdict with the weight of a warning banner. In particular, when `batch.proof` fails, the page says the lab did not supply a valid batch proof and the batch's history could not be checked. The lab controls the server that supplies the proof, so its absence is the lab's doing, and a reader should be told.
 
-The result object lists every check with its outcome and the values compared, so a user interface or a script can show its work.
+The result object lists every check with its outcome and the values compared, so a user interface or a script can show its work. It carries the record's `recordHash` (the one computed, or in file-only mode the one found) unless the verdict is `ERROR` or a schema check failed; its `status` when the verdict is `VALID`, `VALID_SUPERSEDED`, or `REVOKED`; and the batch history when `batch.history` ran. `status` is `{ effective, recordedAt }`, with `successor` (its `recordHash`) when superseded and, when revoked, `reasonCode`, `reason` (the code's name in 7.2, left out for a code it does not know), and `notice`: `verified` when the bundle's revocation notice hashes to the on-chain `reasonHash`, `mismatch` when it does not, and `absent` when the bundle carries none.
 
 ### 6.8 Verification link and QR code
 
@@ -715,7 +719,7 @@ struct RecordInput {
 
 **Purpose codes** (`uint8`): 0 unspecified, 1 compliance, 2 R&D, 3 retest, 4 QA, 5 regulatory, 255 other.
 
-**Revocation reason codes**: 1 issued in error, 2 sample or data invalid, 3 withdrawn at a regulator's direction, 4 duplicate, 5 key-compromise cleanup, 255 other. `reasonHash` is zero, or the SHA-256 of the canonical form of a revocation notice `{ type: "revocation", v: 1, nonce, issuer, recordHash, reasonCode, reason, date }`, which the bundle of a revoked record carries.
+**Revocation reason codes**: 1 issued in error, 2 sample or data invalid, 3 withdrawn at a regulator's direction, 4 duplicate, 5 key-compromise cleanup, 255 other; a verifier's result names them `issued-in-error`, `sample-or-data-invalid`, `regulator-directed`, `duplicate`, `key-compromise-cleanup`, and `other`. `reasonHash` is zero, or the SHA-256 of the canonical form of a revocation notice `{ type: "revocation", v: 1, nonce, issuer, recordHash, reasonCode, reason, date }`, which the bundle of a revoked record carries.
 
 ### 7.3 Signers, void actions, and re-attestation
 
@@ -983,7 +987,7 @@ The result reports `log.blockTimestamp` as when the record was made and the seal
 
 **Published leaf lists.** The service publishes each seal document with its ordered list of logs (9.2). Anyone can mirror them.
 
-**Replay: verifying without the records chain.** Given every seal for an issuer and its leaf lists, each list checked against its seal's root and each seal against the seal chain, a verifier replays the logs in order and rebuilds the issuer's state exactly as the contract would hold it: signers and their validity, every record with its `recordedAt` taken from the block timestamp, status changes, re-attestations, and so the effective status of every record. Verification then proceeds as in 6.7 with the rebuilt state in place of chain reads. This is the exit in 8.7. It requires that the events contain everything the contract stores, which 7.4 guarantees and invariant I10 tests.
+**Replay: verifying without the records chain.** Given every seal for an issuer and its leaf lists, each list checked against its seal's root and each seal against the seal chain, a verifier replays the logs in order and rebuilds the issuer's state exactly as the contract would hold it: signers and their validity, every record with its `recordedAt` taken from the block timestamp, status changes, re-attestations, and so the effective status of every record. Verification then proceeds as in 6.7 with the rebuilt state in place of chain reads, the latest finalized block being the last sealed log's, so every sealed record is final. This is the exit in 8.7. It requires that the events contain everything the contract stores, which 7.4 guarantees and invariant I10 tests.
 
 ### 8.6 Operating details
 
@@ -1077,7 +1081,7 @@ REST over HTTPS, JSON, versioned under `/api/v1`. Errors use `application/proble
 | `GET /coas/by-record/{recordHash}` | The bundle for a record hash. This is how a verifier opens the successor of a superseded COA. |
 | `GET /coas/by-file/{sha256}` | The bundle for a file hash, for someone who holds the file |
 | `GET /issuer` | The issuer metadata document |
-| `GET /seals`, `GET /seals/{sealHash}` | Seal documents, and each seal's ordered list of logs, for anyone to mirror |
+| `GET /seals`, `GET /seals/{sealHash}` | Seal documents, and each seal's ordered list of logs, for anyone to mirror. One seal is `{ sealHash, seal, anchor, recordedAt, final, logs }`, `logs` in leaf order, which is what replay (8.5) takes. |
 | `GET /config` | Chain, registry, `issuerId`, and suggested RPC endpoints, as hints |
 
 **COA states.** `reserved → draft → submitted → approved → recorded`, then possibly `superseded` or `revoked`; `failed` if recording cannot succeed. `recorded` means confirmed on-chain. Between `approved` and `recorded` the public endpoint serves the bundle without an anchor and the verifier shows `PENDING`.

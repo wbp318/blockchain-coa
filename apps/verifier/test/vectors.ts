@@ -12,7 +12,10 @@ const dir = fileURLToPath(
 export interface Vector {
   name: string;
   now: number;
-  trust: { issuer: { chainId: number; registry: string; issuerId: number } };
+  trust: {
+    issuer: { chainId: number; registry: string; issuerId: number };
+    resolvedFromDomain?: boolean;
+  };
   chain: { finalizedTimestamp: number; registries: Record<string, unknown[]> } | null;
   documents: Record<string, string>;
   input: {
@@ -61,7 +64,9 @@ export function envFor(v: Vector, opts: { apiDown?: boolean } = {}): Served {
     config: {
       rpc: { [String(v.trust.issuer.chainId)]: ["https://rpc.invalid"] },
       allowSingleRpc: true,
-      pin: v.trust.issuer,
+      // A vector whose issuer is resolved from its domain runs unpinned, as the verifier does
+      // when it is not deployed for one lab.
+      ...(v.trust.resolvedFromDomain ? {} : { pin: v.trust.issuer }),
     },
     base: BASE,
     fetchBytes: async (url) => {

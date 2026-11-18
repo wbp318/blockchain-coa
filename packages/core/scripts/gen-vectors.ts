@@ -458,4 +458,129 @@ const results: string[] = [];
     ),
   );
 }
+// Paths the scenarios above leave open, each found by running pyverify and core side by side
+// (plan P10.2).
+{
+  const w = new World();
+  results.push(
+    await finish(
+      "VALID-domain",
+      scenario(
+        "The issuer resolved from its domain: issuer.binding is a core check, after chain.status.",
+        w,
+        linkInput(w, w.bundle()),
+        { trust: { ...w.trust(), resolvedFromDomain: true } },
+      ),
+    ),
+  );
+}
+{
+  const w = new World();
+  w.events.splice(
+    w.events.findIndex((e) => e.body.name === "Recorded" && e.body.kind === KIND.Coa),
+    1,
+  );
+  w.now = ISSUED + 120;
+  const { anchor: _a, ...b } = w.bundle();
+  results.push(
+    await finish(
+      "ERROR-domain",
+      scenario(
+        "Resolved from its domain, which does not answer: ERROR, even for a record not yet on-chain.",
+        w,
+        linkInput(w, b),
+        { trust: { ...w.trust(), resolvedFromDomain: true }, documents: {} },
+      ),
+    ),
+  );
+}
+{
+  const w = new World();
+  const copy = new Uint8Array([...w.file, 0x0a]);
+  results.push(
+    await finish(
+      "INVALID-file",
+      scenario(
+        "A genuine bundle with another file: the record is on-chain, but a core check fails, so no extended check runs.",
+        w,
+        { mode: "bundle", bundle: w.bundle(), fileHex: bytesToHex(copy) },
+      ),
+    ),
+  );
+}
+{
+  const w = new World();
+  w.events.splice(
+    w.events.findIndex((e) => e.body.name === "Recorded" && e.body.kind === KIND.Coa),
+    1,
+  );
+  w.now = ISSUED + 120;
+  const { anchor: _a, ...b } = w.bundle();
+  results.push(
+    await finish(
+      "INVALID-wrong-link",
+      scenario("Not yet on-chain, but the link names another COA: INVALID, never PENDING.", w, {
+        ...linkInput(w, b),
+        id: "0ABCDEFGHJKMNPQRSTVWXYZ012",
+      }),
+    ),
+  );
+}
+{
+  const w = new World();
+  w.events.splice(
+    w.events.findIndex((e) => e.body.name === "Recorded" && e.body.kind === KIND.Coa),
+    1,
+  );
+  w.now = ISSUED - 120;
+  const { anchor: _a, ...b } = w.bundle();
+  results.push(
+    await finish(
+      "PENDING-clock-skew",
+      scenario(
+        "Issued two minutes ahead of the verifier's clock, within the five minutes allowed for skew.",
+        w,
+        linkInput(w, b),
+      ),
+    ),
+  );
+}
+{
+  const w = new World();
+  const notice = { ...revocationNotice(), recordHash: w.coaHash };
+  w.push(
+    {
+      name: "Revoked",
+      recordHash: w.coaHash,
+      reasonCode: 1,
+      reasonHash: recordHash(notice),
+      by: S1,
+    },
+    ISSUED + 900,
+  );
+  results.push(
+    await finish(
+      "REVOKED-no-notice",
+      scenario(
+        "Revoked with a notice on-chain that the bundle does not carry: the notice is absent.",
+        w,
+        linkInput(w, w.bundle()),
+      ),
+    ),
+  );
+}
+{
+  const w = new World();
+  const stale = { ...w.metadata, name: "An Earlier Name Laboratory LLC" };
+  results.push(
+    await finish(
+      "VALID-stale-metadata",
+      scenario(
+        "The bundle's issuer metadata is not the one on record; the document on the verification host is, and the batch proof is checked against it.",
+        w,
+        linkInput(w, w.bundle({ issuerMetadata: stale })),
+      ),
+    ),
+  );
+}
 console.log(results.join(" "));

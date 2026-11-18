@@ -785,6 +785,14 @@ describe("timing, finality, consistency, seals", () => {
     expect(outcome(await verify(w.linkInput(), w.trust(), w.deps()), "time.issue")).toBe("warn");
   });
 
+  test("a record in the latest finalized block is final: chain.finality passes", async () => {
+    const w = new World();
+    w.finalized = ISSUED + 60; // the COA's own block
+    expect(outcome(await verify(w.linkInput(), w.trust(), w.deps()), "chain.finality")).toBe(
+      "pass",
+    );
+  });
+
   test("not yet finalized: chain.finality warns", async () => {
     const w = new World();
     w.finalized = ISSUED;

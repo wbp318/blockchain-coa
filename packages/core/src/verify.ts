@@ -329,6 +329,8 @@ interface Context {
   snap: RegistrySnapshot;
   baseUrl: string;
   binding?: BindingResult;
+  /** With a pinned issuer: the binding check, run when a check first needs its document. */
+  bindingLater?: () => Promise<BindingResult>;
 }
 
 export interface CoreResult extends VerificationResult {
@@ -618,6 +620,8 @@ export async function verifyExtended(
   const policy = trust.policy ?? defaultTrustPolicy;
   const out: Check[] = [];
   const { snap, view, record } = ctx;
+  if (!trust.resolvedFromDomain)
+    ctx.bindingLater = () => bindingCheck(trust, ctx.baseUrl, snap, deps);
   const issuerId = trust.issuer.issuerId;
   const recordedAt = view.record.recordedAt;
   let history: HistoryEntry[] | undefined;
@@ -637,7 +641,7 @@ export async function verifyExtended(
     const finalized = await read("finalizedTimestamp", () => snap.finalizedTimestamp());
     return {
       id: "chain.finality",
-      outcome: recordedAt < finalized ? "pass" : "warn",
+      outcome: recordedAt <= finalized ? "pass" : "warn",
       values: { recordedAt, finalized },
     };
   });
@@ -927,7 +931,7 @@ export async function verifyExtended(
 
   if (!trust.resolvedFromDomain) {
     await run("issuer.binding", async () => {
-      const b = await bindingCheck(trust, ctx.baseUrl, snap, deps);
+      const b = ctx.binding ?? (await bindingCheck(trust, ctx.baseUrl, snap, deps));
       ctx.binding = b;
       return bindingToCheck(b, false);
     });
@@ -957,9 +961,15 @@ async function metadataFor(
   if (!sameIssuer(authority, ctx.record.issuer)) return deps.authorityMetadata?.(authority);
   const info = await read("getIssuer", () => ctx.snap.getIssuer(authority.issuerId));
   if (info === undefined) return undefined;
-  const candidates = [ctx.bundle.issuerMetadata];
-  if (ctx.binding?.state === "pass") candidates.push(ctx.binding.document);
-  return candidates.find((m) => computeRecordHash(m) === info.metadataHash);
+  if (computeRecordHash(ctx.bundle.issuerMetadata) === info.metadataHash)
+    return ctx.bundle.issuerMetadata;
+  // Not the bundle's: the document on the verification host, if it is the one on record (6.7).
+  if (ctx.binding === undefined && ctx.bindingLater !== undefined)
+    ctx.binding = await ctx.bindingLater();
+  const fetched = ctx.binding?.state === "pass" ? ctx.binding.document : undefined;
+  return fetched !== undefined && computeRecordHash(fetched) === info.metadataHash
+    ? fetched
+    : undefined;
 }
 
 /** Core checks, then extended checks when the verdict allows. */

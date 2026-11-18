@@ -43,6 +43,13 @@ Values that do not come from this codebase alone, and so anchor the rest:
 | [INVALID-void.json](verdicts/INVALID-void.json) | The COA's signer was invalidated from before it was recorded | `INVALID` |
 | [NOT_FOUND.json](verdicts/NOT_FOUND.json) | File-only mode: a copy with one extra byte | `NOT_FOUND` |
 | [ERROR.json](verdicts/ERROR.json) | The chain cannot be read | `ERROR` |
+| [VALID-domain.json](verdicts/VALID-domain.json) | The issuer resolved from its domain: `issuer.binding` is a core check, listed after `chain.status` | `VALID` |
+| [VALID-stale-metadata.json](verdicts/VALID-stale-metadata.json) | The bundle's issuer metadata is not the one on record; the verification host's is, and the batch proof is checked against it | `VALID` |
+| [REVOKED-no-notice.json](verdicts/REVOKED-no-notice.json) | Revoked with a notice on-chain that the bundle does not carry: `notice` is `absent` | `REVOKED` |
+| [PENDING-clock-skew.json](verdicts/PENDING-clock-skew.json) | Issued two minutes ahead of the verifier's clock, within the five minutes allowed | `PENDING` |
+| [INVALID-wrong-link.json](verdicts/INVALID-wrong-link.json) | Not yet on-chain, but the link names another COA: never `PENDING` | `INVALID` |
+| [INVALID-file.json](verdicts/INVALID-file.json) | A genuine bundle with another file: on-chain, but a core check fails, so no extended check runs and no status is given | `INVALID` |
+| [ERROR-domain.json](verdicts/ERROR-domain.json) | Resolved from its domain, which does not answer, for a record not yet on-chain: `ERROR` outranks `PENDING` | `ERROR` |
 
 The fixed test key, issuer, and times are in [packages/core/test/world.ts](../test/world.ts) and
 [packages/core/test/fixtures.ts](../test/fixtures.ts). Never use the test secret key for anything real.
