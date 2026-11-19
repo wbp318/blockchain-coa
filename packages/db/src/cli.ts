@@ -6,11 +6,15 @@
 //              The organization seals into this chain under this issuer (spec 8.5), its first
 //              seal starting at --from-block, the block its issuer was registered on the records
 //              chain.
+//   org:move-chain --slug <s> --chain <id> --registry <addr> --issuer <id> --old-to-block <n>
+//              Move the organization's records to another chain (spec 8.7; runbook RB-08): new
+//              records go to the new registry; the old one, closed at --old-to-block, is kept for
+//              changes to the records on it; a registry link (6.5) is queued on each.
 // The database is DATABASE_URL (PostgreSQL), or PGLITE_DIR, or an in-memory PGlite.
 import { parseArgs } from "node:util";
 import { eq } from "drizzle-orm";
 import { openDatabase } from "./database.ts";
-import { createOrganization, setSealer } from "./organizations.ts";
+import { createOrganization, moveRecordsChain, setSealer } from "./organizations.ts";
 import { organizations } from "./schema.ts";
 
 const [command, ...rest] = process.argv.slice(2);
@@ -26,12 +30,13 @@ const { values } = parseArgs({
     "base-url": { type: "string" },
     profile: { type: "string" },
     "from-block": { type: "string" },
+    "old-to-block": { type: "string" },
   },
 });
 
-if (command !== "org:create" && command !== "org:sealer") {
+if (command !== "org:create" && command !== "org:sealer" && command !== "org:move-chain") {
   process.stderr.write(
-    "usage:\n  org:create --slug --name --chain --registry --issuer --domain --base-url [--profile]\n  org:sealer --slug --chain --registry --issuer --from-block\n",
+    "usage:\n  org:create --slug --name --chain --registry --issuer --domain --base-url [--profile]\n  org:sealer --slug --chain --registry --issuer --from-block\n  org:move-chain --slug --chain --registry --issuer --old-to-block\n",
   );
   process.exit(2);
 }
@@ -48,6 +53,29 @@ const db = await openDatabase({
   ...(process.env["PGLITE_DIR"] ? { dataDir: process.env["PGLITE_DIR"] } : {}),
 });
 try {
+  if (command === "org:move-chain") {
+    const [org] = await db.asSystem((tx) =>
+      tx
+        .select()
+        .from(organizations)
+        .where(eq(organizations.slug, need("slug"))),
+    );
+    if (org === undefined) throw new Error(`no organization ${values.slug}`);
+    const moved = await moveRecordsChain(
+      db,
+      org.id,
+      {
+        chainId: Number(need("chain")),
+        registry: need("registry"),
+        issuerId: Number(need("issuer")),
+      },
+      Number(need("old-to-block")),
+    );
+    process.stdout.write(
+      `${org.slug} now records on chain ${values.chain}; chain ${moved.from.chainId} is kept for changes to the records on it\nregistry links queued: ${moved.links.onNew} on the new registry, ${moved.links.onOld} on the old\n`,
+    );
+    process.exit(0);
+  }
   if (command === "org:sealer") {
     const [org] = await db.asSystem((tx) =>
       tx

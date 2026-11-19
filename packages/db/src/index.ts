@@ -15,7 +15,10 @@ export {
 export { type Database, type OpenOptions, openDatabase, type Tx } from "./database.ts";
 export {
   createOrganization,
+  moveRecordsChain,
   type NewOrganization,
+  type PastRecordsRegistry,
+  pastRecordsOf,
   type Sealer,
   setSealer,
 } from "./organizations.ts";

@@ -317,11 +317,13 @@ export function intakeRoutes(ctx: Ctx): void {
             );
           }
           const org = await orgContext(tx, p.orgId);
+          // Where the intake is: the organization's registry, or one it used before (8.7).
+          const held = (row.record as { issuer?: typeof org.issuer } | null)?.issuer ?? org.issuer;
           const notice = {
             type: "revocation",
             v: 1,
             nonce: generateNonce(),
-            issuer: org.issuer,
+            issuer: held,
             recordHash: row.recordHash,
             reasonCode: body.reasonCode,
             reason: body.reason,
@@ -343,6 +345,7 @@ export function intakeRoutes(ctx: Ctx): void {
               payload: { reasonCode: body.reasonCode, reasonHash },
             },
             at,
+            held.chainId,
           );
           await audit({
             action: "intake.revoke",

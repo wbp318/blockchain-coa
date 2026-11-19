@@ -78,8 +78,10 @@ async function recordBundle(
     .select()
     .from(chainRecords)
     .where(and(eq(chainRecords.orgId, orgId), eq(chainRecords.recordHash, row.recordHash)));
+  // The registry the record is in: the organization's, or one it used before it moved (8.7).
+  const at = (row.record as { issuer?: typeof org.issuer } | null)?.issuer ?? org.issuer;
   const proofs =
-    row.batchRef === null ? [] : await batchProofs(tx, secrets, orgId, org.issuer, row.batchRef);
+    row.batchRef === null ? [] : await batchProofs(tx, secrets, orgId, at, row.batchRef);
   const sealed = onChain
     ? await sealProofs(tx, org.sealer, row.recordHash, onChain.blockNumber)
     : [];
@@ -92,7 +94,7 @@ async function recordBundle(
     ...(onChain
       ? {
           anchor: {
-            ...org.issuer,
+            ...at,
             txHash: onChain.txHash,
             blockNumber: onChain.blockNumber,
             recordedAt: timestampFromSeconds(Math.floor(onChain.recordedAt.getTime() / 1000)),

@@ -37,6 +37,8 @@ interface Metadata {
     document: IssuerDoc;
     metadataURI: string;
     transaction: PreparedCall;
+    /** The same call to each registry the lab used before it moved to another chain. */
+    alsoOn?: PreparedCall[];
   } | null;
   onChain: { metadataHash: string; metadataURI: string; blockNumber: number } | null;
 }
@@ -232,6 +234,21 @@ function IssuerDocument({
           waiting
         />
       )}
+      {data?.prepared?.alsoOn?.map((call) => (
+        <AdminTransaction
+          key={`${call.chainId}:${call.to}`}
+          title={`The same on chain ${call.chainId}, where the lab recorded before it moved`}
+          what={
+            <p>
+              <strong>What it does:</strong> records the same fingerprint on the registry the lab
+              used before it moved to another chain, so a verifier set up for that registry also
+              accepts the records made since. Send it while that chain still runs.
+            </p>
+          }
+          call={call}
+          waiting={false}
+        />
+      ))}
       {editing && (
         <form className="record-form panel" onSubmit={submit}>
           <h3>The lab's details</h3>

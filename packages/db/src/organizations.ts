@@ -1,10 +1,13 @@
 // Creating an organization: an operator task (spec 5.1). Version 1 has no UI for it.
 import { randomUUID } from "node:crypto";
-import { getProfile, isAddress } from "@vcoa/core";
+import { getProfile, type IssuerRef, isAddress, registryLinkHash } from "@vcoa/core";
 import { eq } from "drizzle-orm";
 import { appendAudit } from "./audit.ts";
+import { enqueueChainOp } from "./chain-ops.ts";
 import type { Database } from "./database.ts";
 import { organizations } from "./schema.ts";
+
+const ZERO = "0".repeat(64);
 
 export interface NewOrganization {
   slug: string;
@@ -111,5 +114,106 @@ export async function setSealer(
       },
       now,
     );
+  });
+}
+
+/** A records registry the organization used before it moved (spec 8.7), kept in its settings. */
+export interface PastRecordsRegistry {
+  chainId: number;
+  registry: string;
+  issuerId: number;
+  /** The last block of the old chain the organization recorded new records in. */
+  toBlock: number;
+}
+
+/** The organization's past records registries, from its settings. */
+export function pastRecordsOf(settings: unknown): PastRecordsRegistry[] {
+  const v = (settings as { pastRecords?: unknown } | null)?.pastRecords;
+  return Array.isArray(v) ? (v as PastRecordsRegistry[]) : [];
+}
+
+/**
+ * Move an organization's records to another chain (spec 8.7; runbook RB-08): new records go to
+ * the new registry from now on; the old one is kept, so that changes to the records on it are
+ * made there; and a registry link (6.5) is queued on each, naming the other, so verifiers accept
+ * both. The worker must have endpoints for both chains, and the service's signer must be
+ * authorized on the new registry. Operations are routed by chain, so the new registry must be on
+ * another chain than the old one and the seal chain.
+ */
+export async function moveRecordsChain(
+  db: Database,
+  orgId: string,
+  to: { chainId: number; registry: string; issuerId: number },
+  oldToBlock: number,
+  now: Date = new Date(),
+): Promise<{ from: PastRecordsRegistry; links: { onNew: string; onOld: string } }> {
+  const registry = to.registry.toLowerCase();
+  if (!isAddress(registry)) throw new Error("registry: an address");
+  if (!Number.isSafeInteger(to.chainId) || to.chainId < 1) throw new Error("chainId: a chain id");
+  if (!Number.isSafeInteger(to.issuerId) || to.issuerId < 1)
+    throw new Error("issuerId: at least 1");
+  if (!Number.isSafeInteger(oldToBlock) || oldToBlock < 0) throw new Error("toBlock: a block");
+  return db.asSystem(async (tx) => {
+    const [org] = await tx.select().from(organizations).where(eq(organizations.id, orgId));
+    if (org === undefined) throw new Error(`no organization ${orgId}`);
+    const past = pastRecordsOf(org.settings);
+    if (to.chainId === org.chainId)
+      throw new Error("the new registry must be on another chain: operations are routed by chain");
+    if (to.chainId === org.sealChainId) throw new Error("the new registry is on the seal chain");
+    if (past.some((p) => p.chainId === to.chainId))
+      throw new Error(`chain ${to.chainId} already holds a past registry of this organization`);
+    const from: PastRecordsRegistry = {
+      chainId: org.chainId,
+      registry: org.registry.toLowerCase(),
+      issuerId: org.issuerId,
+      toBlock: oldToBlock,
+    };
+    const oldRef = { chainId: from.chainId, registry: from.registry, issuerId: from.issuerId };
+    const newRef = { chainId: to.chainId, registry, issuerId: to.issuerId };
+    await tx
+      .update(organizations)
+      .set({
+        chainId: to.chainId,
+        registry,
+        issuerId: to.issuerId,
+        settings: { ...(org.settings as Record<string, unknown>), pastRecords: [...past, from] },
+      })
+      .where(eq(organizations.id, orgId));
+    // Each registry vouches for the other: a Statement whose hash is the link document's.
+    const statement = {
+      kind: 4 as const,
+      purpose: 0,
+      batchRef: ZERO,
+      fileHash: ZERO,
+      supersedes: ZERO,
+    };
+    const onNew = registryLinkHash(newRef as IssuerRef, oldRef as IssuerRef);
+    const onOld = registryLinkHash(oldRef as IssuerRef, newRef as IssuerRef);
+    await enqueueChainOp(
+      tx,
+      orgId,
+      { op: "record", recordHash: onNew, payload: statement },
+      now,
+      to.chainId,
+    );
+    await enqueueChainOp(
+      tx,
+      orgId,
+      { op: "record", recordHash: onOld, payload: statement },
+      now,
+      from.chainId,
+    );
+    await appendAudit(
+      tx,
+      orgId,
+      {
+        actor: "operator",
+        action: "org.records.move",
+        subject: `org:${orgId}`,
+        data: { from: { ...from }, to: { ...newRef }, links: { onNew, onOld } },
+      },
+      now,
+    );
+    return { from, links: { onNew, onOld } };
   });
 }

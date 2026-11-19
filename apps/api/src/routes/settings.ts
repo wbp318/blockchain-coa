@@ -53,6 +53,21 @@ export function settingsRoutes(ctx: Ctx): void {
                   metadataHash: prepared.metadataHash,
                   metadataURI,
                 }),
+                // The same on each registry the lab used before it moved, while that chain runs
+                // (spec 8.7).
+                ...(org.pastRecords.length === 0
+                  ? {}
+                  : {
+                      alsoOn: org.pastRecords.map((r) =>
+                        prepareSetIssuerMetadata({
+                          chainId: r.chainId,
+                          registry: r.registry,
+                          issuerId: r.issuerId,
+                          metadataHash: prepared.metadataHash,
+                          metadataURI,
+                        }),
+                      ),
+                    }),
               },
         // What the chain holds, as the worker last saw it.
         onChain: org.settings["issuerMetadataOnChain"] ?? null,

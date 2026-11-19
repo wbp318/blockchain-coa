@@ -166,6 +166,9 @@ async function factsFor(tx: Tx, org: OrgContext, row: CoaRow): Promise<CoaFacts>
   if (row.supersedesCoaId !== null) {
     const [old] = await tx.select().from(coas).where(eq(coas.coaId, row.supersedesCoaId));
     if (old?.record && old.recordHash) {
+      // A superseding record goes on the registry of the one it replaces (7.4), which after a
+      // move to another chain may be one the lab used before (8.7).
+      facts.issuer = (old.record as { issuer: CoaFacts["issuer"] }).issuer;
       facts.supersedes = {
         recordHash: old.recordHash,
         coaId: old.coaId,
@@ -818,6 +821,9 @@ export function coaRoutes(ctx: Ctx): void {
               },
             },
             at,
+            // The registry the record names: the organization's, or for a correction of a record
+            // made before a move to another chain, the one that record is on (8.7).
+            frozen.value.issuer.chainId,
           );
           await audit({
             action: "coa.approve",
@@ -946,11 +952,13 @@ export function coaRoutes(ctx: Ctx): void {
             );
           }
           const org = await orgContext(tx, p.orgId);
+          // Where the record is: the organization's registry, or one it used before (8.7).
+          const held = (row.record as { issuer?: typeof org.issuer } | null)?.issuer ?? org.issuer;
           const notice = {
             type: "revocation",
             v: 1,
             nonce: generateNonce(),
-            issuer: org.issuer,
+            issuer: held,
             recordHash: row.recordHash,
             reasonCode: body.reasonCode,
             reason: body.reason,
@@ -974,6 +982,7 @@ export function coaRoutes(ctx: Ctx): void {
               payload: { reasonCode: body.reasonCode, reasonHash },
             },
             at,
+            held.chainId,
           );
           await audit({
             action: "coa.revoke",

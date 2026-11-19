@@ -10,7 +10,13 @@
 import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
 import { createApp } from "@vcoa/api";
-import { openDatabase, organizations, secretStoreFromEnv, storageFromEnv } from "@vcoa/db";
+import {
+  openDatabase,
+  organizations,
+  pastRecordsOf,
+  secretStoreFromEnv,
+  storageFromEnv,
+} from "@vcoa/db";
 import { createGateway, type VerifierConfig } from "./gateway.ts";
 
 const env = process.env;
@@ -60,6 +66,16 @@ async function verifierConfig(host: string): Promise<VerifierConfig | undefined>
           const config: VerifierConfig = {
             rpc,
             pin: { chainId: o.chainId, registry: o.registry, issuerId: o.issuerId },
+            // A lab that moved to another chain (spec 8.7): where else a dropped file may be.
+            ...(pastRecordsOf(o.settings).length > 0
+              ? {
+                  recordsRegistries: pastRecordsOf(o.settings).map((p) => ({
+                    chainId: p.chainId,
+                    registry: p.registry,
+                    issuerId: p.issuerId,
+                  })),
+                }
+              : {}),
             ...(Object.keys(explorers).length > 0 ? { explorers } : {}),
             ...(branding ? { branding } : {}),
           };

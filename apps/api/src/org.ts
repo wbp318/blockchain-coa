@@ -1,12 +1,17 @@
 // The organization a request runs in: its issuer binding (spec 6.2) and jurisdiction profile.
 import { getProfile, type IssuerRef, type JurisdictionProfile } from "@vcoa/core";
-import { organizations, type Tx } from "@vcoa/db";
+import { organizations, pastRecordsOf, type Tx } from "@vcoa/db";
 import { eq } from "drizzle-orm";
 
 export interface OrgContext {
   issuer: IssuerRef;
   /** Where its seals are recorded (8.5), when it seals. */
   sealer?: IssuerRef;
+  /**
+   * Records registries it used before it moved to another chain (spec 8.7), each closed at a
+   * block; changes to the records on one are made there.
+   */
+  pastRecords: (IssuerRef & { toBlock: number })[];
   profile: JurisdictionProfile;
   domain: string;
   verifyBaseUrl: string;
@@ -27,6 +32,12 @@ export async function orgContext(tx: Tx, orgId: string): Promise<OrgContext> {
             issuerId: org.sealIssuerId as number,
           },
         }),
+    pastRecords: pastRecordsOf(org.settings).map((p) => ({
+      chainId: p.chainId,
+      registry: p.registry,
+      issuerId: p.issuerId,
+      toBlock: p.toBlock,
+    })),
     profile: getProfile(org.profile),
     domain: org.domain,
     verifyBaseUrl: org.verifyBaseUrl,

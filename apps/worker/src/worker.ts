@@ -36,6 +36,7 @@ import {
   enqueueChainOp,
   intakes,
   organizations,
+  pastRecordsOf,
   type RecordPayload,
   type RevokePayload,
   sealLeaves,
@@ -279,6 +280,23 @@ export class AnchorWorker {
         if (org.seal && sealPort) {
           await this.seal(org, port);
           await this.runOrg(sealerOf(org), sealPort);
+        }
+        // Registries it recorded on before it moved to another chain (spec 8.7): the registry
+        // links, and changes to the records on them, are sent there.
+        for (const past of pastRecordsOf(o.settings)) {
+          const pastPort = this.#chains.get(past.chainId);
+          if (pastPort === undefined) continue;
+          const { seal: _seal, ...rest } = org;
+          await this.runOrg(
+            {
+              ...rest,
+              chainId: past.chainId,
+              registry: past.registry as Hex,
+              issuerId: past.issuerId,
+              role: "records",
+            },
+            pastPort,
+          );
         }
       } catch (e) {
         this.#log("error", "organization failed this tick", { org: o.slug, error: message(e) });

@@ -53,6 +53,8 @@ export interface Prepared {
   metadataHash: string;
   metadataURI: string;
   transaction: ReturnType<typeof prepareSetIssuerMetadata>;
+  /** The same call to each records registry the lab used before it moved (spec 8.7). */
+  alsoOn?: ReturnType<typeof prepareSetIssuerMetadata>[];
 }
 
 /**
@@ -91,6 +93,15 @@ export async function prepareIssuerDocument(
         role: "records",
         fromBlock: 0,
       },
+      // Registries it recorded on before it moved (8.7), each closed at its last block.
+      ...org.pastRecords.map((p) => ({
+        chainId: p.chainId,
+        address: p.registry,
+        issuerId: p.issuerId,
+        role: "records",
+        fromBlock: 0,
+        toBlock: p.toBlock,
+      })),
       // The lab's own sealer: verifiers accept its seals by default (8.5, step 5).
       ...(org.sealer
         ? [
@@ -159,6 +170,21 @@ export async function prepareIssuerDocument(
       metadataHash,
       metadataURI,
     }),
+    // The same document on each registry it used before it moved, while that chain runs, so a
+    // verifier pinned to an old one accepts the new records (8.7).
+    ...(org.pastRecords.length === 0
+      ? {}
+      : {
+          alsoOn: org.pastRecords.map((p) =>
+            prepareSetIssuerMetadata({
+              chainId: p.chainId,
+              registry: p.registry,
+              issuerId: p.issuerId,
+              metadataHash,
+              metadataURI,
+            }),
+          ),
+        }),
   };
 }
 

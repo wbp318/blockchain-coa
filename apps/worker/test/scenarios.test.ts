@@ -26,7 +26,14 @@ import {
   type Tracking,
   ZERO_HASH,
 } from "@vcoa/core";
-import { alerts, chainOps, enqueueChainOp, sealLeaves, setSealer } from "@vcoa/db";
+import {
+  alerts,
+  chainOps,
+  enqueueChainOp,
+  moveRecordsChain,
+  sealLeaves,
+  setSealer,
+} from "@vcoa/db";
 import { eq, sql } from "drizzle-orm";
 import { createPublicClient, createWalletClient, type Hex, http, type PublicClient } from "viem";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
@@ -64,7 +71,7 @@ let labs = 0;
  * A lab on the local chain: issuer, published metadata, signer, API, and worker; with `seal`, its
  * own issuer on the seal chain too, the same signer authorized there (spec 8.5, 10.2).
  */
-async function lab(opts: { seal?: boolean } = {}) {
+async function lab(opts: { seal?: boolean; more?: [number, ChainPort][] } = {}) {
   const n = ++labs;
   let signer: Signer = LocalKeySigner.random();
   const { issuerId, admin, adminSigner } = await chain.issuer(signer as LocalKeySigner);
@@ -147,6 +154,7 @@ async function lab(opts: { seal?: boolean } = {}) {
       chains: new Map([
         [chain.chainId, port],
         [SEAL_CHAIN_ID, sealChain.port],
+        ...(opts.more ?? []),
       ]),
       signerFor: async () => signer,
       now: env.clock.now,
@@ -160,9 +168,9 @@ async function lab(opts: { seal?: boolean } = {}) {
   };
 
   const files = new Map<string, Uint8Array>();
-  const verify = async (target: string, extra: string[] = []) => {
+  const verify = async (target: string, extra: string[] = [], rpc = ["--rpc", chain.rpc]) => {
     let out = "";
-    const code = await runCli([target, "--rpc", chain.rpc, "--single-rpc", "--json", ...extra], {
+    const code = await runCli([target, ...rpc, "--single-rpc", "--json", ...extra], {
       out: (t) => {
         out += t;
       },
@@ -848,4 +856,110 @@ describe("the Ethereum seal (plan P8.6)", () => {
       chain.port.finalized = 0n;
     }
   }, 180_000);
+});
+
+describe("moving to another chain (spec 8.7; plan P10.7)", () => {
+  test("old COAs keep verifying, new records go to the new chain, and a correction of an old COA goes where it is", async () => {
+    const next = await startChain({ chainId: 31339 });
+    try {
+      const l = await lab({ more: [[next.chainId, next.port]] });
+      // Both chains, as a verifier that follows the lab's current details needs them.
+      const both = ["--rpc", next.rpc, "--rpc", `${chain.chainId}=${chain.rpc}`];
+
+      // Before the move: an intake and a COA on the first chain.
+      const before = await coaFlow(l.env, "approved", "a");
+      await l.settle();
+
+      // The lab's admin registers the issuer on the new chain and authorizes the service's
+      // signer there; the operator moves the organization; the worker records each registry's
+      // link to the other (6.5).
+      const moved = await next.issuer(l.signer());
+      const oldTo = Number(await chain.port.latestBlock());
+      const { links } = await moveRecordsChain(
+        l.env.db,
+        l.env.orgId,
+        { chainId: next.chainId, registry: next.registry, issuerId: moved.issuerId },
+        oldTo,
+        l.env.clock.now(),
+      );
+      await l.settle();
+      expect(await l.recordedTimes(links.onOld)).toBe(1);
+
+      // The admin sets the lab's details, which now list both registries, on both: the console
+      // prepares the call for each.
+      const prepared = await l.adminUser.req("PUT", "/api/v1/settings/issuer-metadata", {
+        name: `Lab ${l.n} LLC`,
+        licenses: [{ jurisdiction: "US-TX", authority: "Texas DSHS", number: `DSHS-${l.n}` }],
+        accreditations: [],
+        contact: { email: `qa@lab${l.n}.example` },
+      });
+      expect(prepared.status).toBe(200);
+      expect(prepared.json.document.registries).toEqual([
+        expect.objectContaining({ chainId: next.chainId, role: "records" }),
+        expect.objectContaining({ chainId: chain.chainId, role: "records", toBlock: oldTo }),
+      ]);
+      const newAdmin = createWalletClient({
+        account: signerAccount(moved.adminSigner),
+        chain: next.chain,
+        transport: http(next.rpc),
+      });
+      await next.pub.waitForTransactionReceipt({
+        hash: await newAdmin.sendTransaction({
+          to: prepared.json.transaction.to as Hex,
+          data: prepared.json.transaction.data as Hex,
+        }),
+      });
+      expect(prepared.json.alsoOn).toHaveLength(1);
+      await l.sendFromAdmin(prepared.json.alsoOn[0]);
+      await l.adminUser.post("/api/v1/settings/issuer-metadata/activate");
+
+      // The COA from before the move verifies under the lab's current details.
+      const old = await l.verify(l.link(before.coaId), [], both);
+      expect(old.verdict).toBe("VALID");
+      expect(old.core?.find((c) => c.id === "record.issuer")).toMatchObject({ outcome: "pass" });
+
+      // After the move, a new COA goes to the new chain.
+      const after = await coaFlow(l.env, "approved", "b");
+      await l.settle();
+      expect((await l.verify(l.link(after.coaId), [], both)).verdict).toBe("VALID");
+      expect(await l.recordedTimes((await coaRow(after.pub, after.coaId)).recordHash)).toBe(0);
+
+      // A correction of the old COA goes on the old registry, beside the COA it replaces (7.4).
+      const started = await before.ap.post(`/api/v1/coas/${before.coaId}/supersede`, {
+        reasonCode: "minor-correction",
+        reason: "Sample name misspelt",
+      });
+      const corrected: string = started.json.coaId;
+      const draft = coaDraft();
+      draft.sample.name = "Hemp Gummies 25 mg";
+      await before.pub.patch(
+        `/api/v1/coas/${corrected}`,
+        coaForm({ draft, file: pdf("corrected-after-move") }),
+      );
+      await before.pub.post(`/api/v1/coas/${corrected}/submit`);
+      expect((await before.ap.post(`/api/v1/coas/${corrected}/approve`)).status).toBe(200);
+      await l.settle();
+      const row = await coaRow(before.pub, corrected);
+      expect(row.state).toBe("recorded");
+      expect(row.record.issuer.chainId).toBe(chain.chainId);
+      expect(await l.recordedTimes(row.recordHash)).toBe(1);
+      expect((await l.verify(l.link(before.coaId), [], both)).verdict).toBe("VALID_SUPERSEDED");
+      expect((await l.verify(l.link(corrected), [], both)).verdict).toBe("VALID");
+
+      // Withdrawals go where each record is.
+      await before.ap.post(`/api/v1/coas/${corrected}/revoke`, {
+        reasonCode: 1,
+        reason: "Issued in error",
+      });
+      await after.ap.post(`/api/v1/coas/${after.coaId}/revoke`, {
+        reasonCode: 1,
+        reason: "Issued in error",
+      });
+      await l.settle();
+      expect((await l.verify(l.link(corrected), [], both)).verdict).toBe("REVOKED");
+      expect((await l.verify(l.link(after.coaId), [], both)).verdict).toBe("REVOKED");
+    } finally {
+      next.stop();
+    }
+  });
 });

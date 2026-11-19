@@ -9,11 +9,15 @@ import {
   type AuditEntry,
   appendAudit,
   auditLog,
+  chainOps,
   createOrganization,
   type Database,
+  moveRecordsChain,
   openDatabase,
   organizations,
+  pastRecordsOf,
   schema,
+  setSealer,
   users,
   verifyAuditChain,
 } from "../src/index.ts";
@@ -257,6 +261,49 @@ describe.each(drivers)("%s", (_, open) => {
         profile: "us-ca-cannabis",
       }),
     ).rejects.toThrow();
+  });
+
+  test("moving to another chain keeps the old registry, queues a link on each, and is audited (spec 8.7)", async () => {
+    const orgId = await newOrg(db);
+    await setSealer(db, orgId, {
+      chainId: 1,
+      registry: `0x${"55".repeat(20)}`,
+      issuerId: 9,
+      fromBlock: 0,
+    });
+    const to = { chainId: 10, registry: `0x${"33".repeat(20)}`, issuerId: 3 };
+    // Operations are routed by chain: not the same chain, nor the seal chain.
+    await expect(moveRecordsChain(db, orgId, { ...to, chainId: 8453 }, 500)).rejects.toThrow(
+      /another chain/,
+    );
+    await expect(moveRecordsChain(db, orgId, { ...to, chainId: 1 }, 500)).rejects.toThrow(
+      /seal chain/,
+    );
+    const moved = await moveRecordsChain(db, orgId, to, 500);
+    const [org] = await db.asSystem((tx) =>
+      tx.select().from(organizations).where(eq(organizations.id, orgId)),
+    );
+    expect([org?.chainId, org?.registry, org?.issuerId]).toEqual([10, to.registry, 3]);
+    expect(pastRecordsOf(org?.settings)).toEqual([
+      { chainId: 8453, registry: `0x${"11".repeat(20)}`, issuerId: 1, toBlock: 500 },
+    ]);
+    const ops = await db.asSystem((tx) =>
+      tx.select().from(chainOps).where(eq(chainOps.orgId, orgId)),
+    );
+    expect(ops.map((o) => [o.chainId, o.recordHash, (o.payload as { kind: number }).kind])).toEqual(
+      [
+        [10, moved.links.onNew, 4],
+        [8453, moved.links.onOld, 4],
+      ],
+    );
+    const [entry] = await db.asSystem((tx) =>
+      tx.select().from(auditLog).where(eq(auditLog.orgId, orgId)).orderBy(sql`seq desc`).limit(1),
+    );
+    expect(entry?.action).toBe("org.records.move");
+    // Back to a chain it has left is refused: its operations would go to the old registry.
+    await expect(
+      moveRecordsChain(db, orgId, { ...to, chainId: 8453, issuerId: 4 }, 900),
+    ).rejects.toThrow(/already holds a past registry/);
   });
 });
 
