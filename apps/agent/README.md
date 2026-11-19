@@ -4,6 +4,7 @@ The bridge from a lab's instruments and LIMS to its Verified COA service (spec 9
 
 - `coa-agent notarize <dir>` hashes each run in an instrument's data folder and submits its manifest (path, size, SHA-256) as an evidence leaf. The files never leave the computer: an auditor later re-hashes them and compares (`coa-verify audit --files`, plan P9.5).
 - `coa-agent watch-coas <dir>` uploads each COA PDF dropped in a folder, with its JSON sidecar, as a draft for review and approval in the console.
+- `coa-agent qualify` is the qualification run (plan P10.6): it takes a test sample through intake, a COA, a correction, and a withdrawal on the lab's own deployment, checks each on the chain, and writes a dated report for the lab to sign ([docs/validation/qualification.md](../../docs/validation/qualification.md)).
 
 ## Build the executable
 
@@ -63,10 +64,21 @@ The LIMS writes a PDF and a sidecar of the same name: `R-2026-001.pdf` and `R-20
 
 Once both have been still for 30 seconds the pair is uploaded as a draft and moved to `processed\`, beside the answer (`R-2026-001.result.json`: the COA's id, link, and state). A pair the agent or the API refuses moves to `failed\` with the reason (`R-2026-001.error.json`); fix it and drop it in again. While the API cannot be reached, files stay where they are.
 
+## qualify
+
+Run by a person, not as a service: it signs in as a member of staff with the receiver, publisher, approver, and auditor roles, asks for the password (or reads `COA_QUALIFY_PASSWORD`) and for codes from the authenticator, and needs no API key. The procedure, the steps, and how to read the report are in [docs/validation/qualification.md](../../docs/validation/qualification.md).
+
+```
+coa-agent qualify --api https://console.example-lab.com --organization example-lab --email qa@example-lab.com
+                  --rpc <endpoint one> --rpc <endpoint two> --verifier-hash <hash from the release notes>
+```
+
+It writes `qualification-QUAL-<date>-<time>.md` and `.json` to the current folder, or to `--out`. The checks are `coa-verify`'s own, run in the same process, so the executable carries the CLI.
+
 ## Exit codes
 
-0 done; 1 something was refused or failed; 2 a usage error, before anything was sent.
+0 done (for `qualify`, every step passed); 1 something was refused or failed; 2 a usage error, before anything was sent.
 
 ## Tests
 
-`pnpm --filter @vcoa/agent test` runs the agent against the real API in memory: settling, manifests, the spool through an outage and a lost answer, refusals, the COA folder, the command line, and the bundle on its own.
+`pnpm --filter @vcoa/agent test` runs the agent against the real API in memory: settling, manifests, the spool through an outage and a lost answer, refusals, the COA folder, the command line, and the bundle on its own. The qualification run's parts are tested on their own here; the run itself, against a whole lab on a local chain, in [tests/e2e/qualify.test.ts](../../tests/e2e/qualify.test.ts).

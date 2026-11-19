@@ -55,3 +55,6 @@ soak-output/
 # Playwright output (tests/e2e)
 test-results/
 playwright-report/
+
+# The validation pack, built by pnpm validation-pack (CI uploads it as an artifact)
+validation-pack/

@@ -1,6 +1,6 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
-import { shared } from "../../vitest.shared.ts";
+import { results, shared } from "../../vitest.shared.ts";
 
 export default defineConfig({
   ...shared,
@@ -14,5 +14,5 @@ export default defineConfig({
   server: {
     proxy: { "/api": { target: process.env["VCOA_API"] ?? "http://localhost:8801" } },
   },
-  test: { name: "@vcoa/console" },
+  test: { name: "@vcoa/console", ...results("@vcoa/console") },
 });

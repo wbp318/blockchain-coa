@@ -2,7 +2,8 @@
 //
 // The API key is read from the environment (COA_AGENT_KEY) or from a file (--key-file), never from
 // a command-line option, which other users of the computer can see in its process list.
-import { readFile, stat } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { homedir, hostname } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -11,6 +12,8 @@ import { AgentApi } from "./api.ts";
 import { sha256Text } from "./files.ts";
 import { lineLog } from "./log.ts";
 import { Notarizer } from "./notarize.ts";
+import { qualify } from "./qualify/qualify.ts";
+import { reportMarkdown } from "./qualify/report.ts";
 import { AGENT_VERSION } from "./version.ts";
 import { CoaWatcher } from "./watch-coas.ts";
 
@@ -25,6 +28,13 @@ Usage:
       Hash each run in an instrument's data folder (each folder or file directly in <dir>) once
       it has been still for the settle time, and submit its manifest (path, size, SHA-256) as
       an evidence leaf. File contents never leave this computer.
+  coa-agent qualify --api <url> --organization <id> --email <email> [--rpc <url>]...
+                    [--verifier-hash <hash>] [--name <name>] [--title <title>] [--out <dir>]
+      The qualification run: take a test sample through intake, a COA, a correction, and a
+      withdrawal on this lab's deployment, check each on the chain, and write a dated report
+      (qualification-<run>.md and .json). Signs in as you: the password comes from
+      COA_QUALIFY_PASSWORD or is asked for, and codes from your authenticator are asked for.
+      Needs the receiver, publisher, approver, and auditor roles.
 
 Options:
   --api <url>          The lab's API, e.g. https://api.lab.example (or COA_AGENT_API)
@@ -37,6 +47,16 @@ Options:
   --kind <kind>        notarize: ${EVIDENCE_KINDS.filter((k) => k !== "audit-log").join(", ")} (default raw-data)
   --instrument <name>  notarize: the instrument, recorded in each leaf
   --dry-run            notarize: print the manifests it would send; send and remember nothing
+  --organization <id>  qualify: the organization ID you sign in with
+  --email <email>      qualify: your email
+  --rpc <url>          qualify: a chain endpoint to check with; give two, from different
+                       providers (default: those the deployment suggests)
+  --verifier-hash <h>  qualify: the verifier build hash in the release notes
+  --jurisdiction <j>   qualify: the tracking jurisdiction, e.g. US-TX, if the profile and the
+                       lab's licences give none
+  --name, --title      qualify: your name and title, for the test COA's approval line
+  --out <dir>          qualify: where to write the report (default: this folder)
+  --dev                qualify, development only: http://localhost hosts and one chain endpoint
   --version, --help
 
 Exit codes: 0 done, 1 something was refused or failed, 2 usage error.`;
@@ -53,6 +73,8 @@ export interface Io {
   signal?: AbortSignal;
   /** Retry waits inside the API client (tests make them instant). */
   backoffMs?: number;
+  /** A question for the person at the keyboard; `hidden` for a password. */
+  ask?: (prompt: string, hidden: boolean) => Promise<string>;
 }
 
 class UsageError extends Error {}
@@ -68,6 +90,16 @@ const OPTIONS = {
   kind: { type: "string" },
   instrument: { type: "string" },
   "dry-run": { type: "boolean" },
+  organization: { type: "string" },
+  email: { type: "string" },
+  rpc: { type: "string", multiple: true },
+  "verifier-hash": { type: "string" },
+  jurisdiction: { type: "string" },
+  name: { type: "string" },
+  title: { type: "string" },
+  out: { type: "string" },
+  dev: { type: "boolean" },
+  "record-timeout": { type: "string" },
   version: { type: "boolean" },
   help: { type: "boolean", short: "h" },
 } as const;
@@ -142,6 +174,25 @@ async function run(argv: string[], io: Io): Promise<number> {
     return v.help ? 0 : 2;
   }
   const [command, dirArg, ...extra] = positionals;
+  const QUALIFY_FLAGS = [
+    "organization",
+    "email",
+    "rpc",
+    "verifier-hash",
+    "jurisdiction",
+    "name",
+    "title",
+    "out",
+    "dev",
+    "record-timeout",
+  ];
+  if (command === "qualify") {
+    if (dirArg !== undefined) throw new UsageError(`unexpected ${[dirArg, ...extra].join(" ")}`);
+    return qualifyCommand(v, io);
+  }
+  for (const f of QUALIFY_FLAGS) {
+    if (v[f as keyof typeof v] !== undefined) throw new UsageError(`--${f} is for qualify`);
+  }
   if (command !== "watch-coas" && command !== "notarize") {
     throw new UsageError(`unknown command ${command}`);
   }
@@ -250,4 +301,90 @@ async function run(argv: string[], io: Io): Promise<number> {
     await sleep(interval, io.signal);
     if (io.signal?.aborted) return 0;
   }
+}
+
+/** A question at the keyboard; a password is not echoed. */
+async function askAtKeyboard(prompt: string, hidden: boolean): Promise<string> {
+  const { createInterface } = await import("node:readline");
+  const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: true });
+  if (hidden) {
+    const out = rl as unknown as { _writeToOutput: (s: string) => void };
+    out._writeToOutput = (s: string) => {
+      if (s.startsWith(prompt)) process.stdout.write(prompt);
+    };
+  }
+  return new Promise((done) =>
+    rl.question(prompt, (answer) => {
+      rl.close();
+      if (hidden) process.stdout.write("\n");
+      done(answer);
+    }),
+  );
+}
+
+type Values = ReturnType<
+  typeof parseArgs<{ options: typeof OPTIONS; allowPositionals: true }>
+>["values"];
+
+/** coa-agent qualify (plan P10.6; docs/validation/qualification.md). */
+async function qualifyCommand(v: Values, io: Io): Promise<number> {
+  for (const f of [
+    "once",
+    "watch",
+    "kind",
+    "instrument",
+    "dry-run",
+    "settle",
+    "interval",
+    "key-file",
+    "state-dir",
+  ]) {
+    if (v[f as keyof Values] !== undefined) throw new UsageError(`--${f} is not for qualify`);
+  }
+  const base = v.api ?? io.env["COA_AGENT_API"];
+  if (!base) throw new UsageError("say where the lab's console is: --api <url>");
+  checkApiAddress(base);
+  if (!v.organization)
+    throw new UsageError("qualify needs --organization, the ID you sign in with");
+  if (!v.email) throw new UsageError("qualify needs --email");
+  const ask = io.ask ?? askAtKeyboard;
+  const password = io.env["COA_QUALIFY_PASSWORD"] || (await ask("Password: ", true));
+  const timeout = seconds(v["record-timeout"], 600, "record-timeout") * 1000;
+  const now = io.now ?? Date.now;
+  const report = await qualify(
+    {
+      api: base,
+      organization: v.organization,
+      email: v.email,
+      password,
+      ...(v.rpc ? { rpc: v.rpc } : {}),
+      ...(v["verifier-hash"] ? { verifierHash: v["verifier-hash"] } : {}),
+      ...(v.jurisdiction ? { jurisdiction: v.jurisdiction } : {}),
+      ...(v.name ? { name: v.name } : {}),
+      ...(v.title ? { title: v.title } : {}),
+      ...(v.dev ? { dev: true } : {}),
+      recordTimeoutMs: timeout,
+    },
+    {
+      code: () => ask("Code from your authenticator: ", false),
+      log: (line) => io.out(line),
+      now,
+      ...(io.fetch ? { fetch: io.fetch } : {}),
+      ...(io.sleep ? { sleep: (ms: number) => (io.sleep as NonNullable<Io["sleep"]>)(ms) } : {}),
+    },
+  );
+  const dir = resolve(v.out ?? ".");
+  await mkdir(dir, { recursive: true });
+  const json = `${JSON.stringify(report, null, 2)}\n`;
+  const name = `qualification-${report.run}`;
+  const sha256 = createHash("sha256").update(json).digest("hex");
+  await writeFile(join(dir, `${name}.json`), json);
+  await writeFile(
+    join(dir, `${name}.md`),
+    reportMarkdown(report, { name: `${name}.json`, sha256 }),
+  );
+  io.out(
+    `Qualification ${report.outcome === "pass" ? "PASSED" : "FAILED"}. Report: ${join(dir, `${name}.md`)}`,
+  );
+  return report.outcome === "pass" ? 0 : 1;
 }

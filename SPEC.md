@@ -1184,6 +1184,7 @@ An optional program for a lab workstation or instrument PC. It is the bridge to 
 |---|---|
 | `coa-agent watch-coas <dir>` | Uploads each new PDF with its same-named JSON sidecar as a draft, then moves it to `processed/` |
 | `coa-agent notarize <dir> [--watch] [--kind] [--instrument]` | Walks an instrument data folder, builds a manifest of path, size, and SHA-256, and submits it as an evidence leaf |
+| `coa-agent qualify` | The qualification run (13): takes a test sample through intake, a COA, a correction, and a withdrawal on the lab's deployment, checks each on the chain with `coa-verify`'s checks, and writes a dated report |
 
 The API is reached over HTTPS: the key goes with every request, so `coa-agent` refuses a plain `http://` address except to the same computer (`localhost`, `127.0.0.1`, `[::1]`), as in development.
 
@@ -1195,7 +1196,7 @@ The API is reached over HTTPS: the key goes with every request, so `coa-agent` r
 
 **COAs.** The sidecar holds what the draft form takes besides the file: `draft` (required), and optionally `intakeId`, `coaId` (a reserved id), and `stamp`; any other field is refused. A pair is uploaded once both have been unchanged for 30 seconds. After an upload both files move to `processed/` beside the API's answer (`<name>.result.json`); a pair the agent or the API refuses moves to `failed/` with the reason (`<name>.error.json`), under one name so the pair stays together. While the API cannot be reached the files stay where they are.
 
-**Running it.** The API key comes from `COA_AGENT_KEY` or a file named by `--key-file`, never from an option, which other users of the computer can see in its process list. `watch-coas` needs a key with `coa:write`, `notarize` one with `evidence:write`. State and spool are kept per folder under `%LOCALAPPDATA%\coa-agent` unless `--state-dir` says otherwise. The program ships as one executable made with Node's single executable application support, so an instrument PC needs nothing installed; signing it with the company's certificate is a launch task.
+**Running it.** The API key comes from `COA_AGENT_KEY` or a file named by `--key-file`, never from an option, which other users of the computer can see in its process list. `watch-coas` needs a key with `coa:write`, `notarize` one with `evidence:write`. `qualify` uses no key: it signs in as a member of staff with the receiver, publisher, approver, and auditor roles, the password and second-factor codes typed in. State and spool are kept per folder under `%LOCALAPPDATA%\coa-agent` unless `--state-dir` says otherwise. The program ships as one executable made with Node's single executable application support, so an instrument PC needs nothing installed; signing it with the company's certificate is a launch task.
 
 ### 9.7 Data model
 
@@ -1444,7 +1445,7 @@ deployments/    one record per chain
 | Second implementation | [tools/pyverify](tools/pyverify) must reach the same verdict as `core` on every vector. This is the proof that section 6 is complete enough to implement from. |
 | Budgets | Verifier bundle size and time-to-verdict are measured in CI and fail the build when exceeded |
 
-**Validation pack.** An accredited lab must validate software in its reporting path before using it (ISO/IEC 17025, 7.11). The project ships what an assessor asks for: user requirements traced to tests; a qualification script the lab runs on its own deployment, which exercises the full flow and produces a dated report; a change log per release; and the operating procedures. This is required by customers and is also a sales asset.
+**Validation pack.** An accredited lab must validate software in its reporting path before using it (ISO/IEC 17025, 7.11). The project ships what an assessor asks for, in [docs/validation](./docs/validation/README.md): user requirements traced to tests, which `pnpm test` keeps current; a qualification script the lab runs on its own deployment (`coa-agent qualify`), which exercises the full flow and produces a dated report; a change log per release ([CHANGELOG.md](./CHANGELOG.md)), which says whether a lab must run the qualification again; and the operating procedures, as templates a lab adopts. Every CI run builds the pack from the commit it tested, with each traced test's result in that run and the report of a qualification run against a local chain. This is required by customers and is also a sales asset.
 
 **Definition of done**, for any task: tests written and passing; lint and type checks clean; documentation updated; no secret in the repository; any new action appears in the audit log.
 

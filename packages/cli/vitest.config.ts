@@ -1,4 +1,4 @@
 import { defineProject } from "vitest/config";
-import { shared } from "../../vitest.shared.ts";
+import { results, shared } from "../../vitest.shared.ts";
 
-export default defineProject({ ...shared, test: { name: "@vcoa/cli" } });
+export default defineProject({ ...shared, test: { name: "@vcoa/cli", ...results("@vcoa/cli") } });

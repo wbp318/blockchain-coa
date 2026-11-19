@@ -10,7 +10,7 @@
 // with a public tunnel in front, nobody can send transactions through it.
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
@@ -54,6 +54,7 @@ import {
 import { consoleHeaders } from "../../apps/console/tooling/headers.ts";
 import type { VerifierConfig } from "../../apps/verifier/src/config-types.ts";
 import { securityHeaders } from "../../apps/verifier/tooling/headers.ts";
+import { buildManifest } from "../../apps/verifier/tooling/manifest.ts";
 import { startChain } from "../../apps/worker/test/chain.ts";
 import { coaPdf } from "./pdf.ts";
 
@@ -244,6 +245,11 @@ export async function startLab(o: LabOptions): Promise<Lab> {
     );
     if (built.status !== 0)
       throw new Error(`${name} build failed:\n${built.stdout}${built.stderr}`);
+  }
+  // The verifier's build manifest, as its build script writes it and a deployment serves it, so a
+  // qualification run can check the served files against it (plan P10.6).
+  if (o.build !== false) {
+    writeFileSync(join(dist, "build.json"), `${JSON.stringify(buildManifest(dist), null, 2)}\n`);
   }
 
   log(

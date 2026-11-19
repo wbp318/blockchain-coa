@@ -6,7 +6,7 @@
   "license": "UNLICENSED",
   "type": "module",
   "scripts": {
-    "test": "playwright test && node --conditions=source --test present.test.ts",
+    "test": "playwright test && node --conditions=source --test --test-concurrency=1 present.test.ts qualify.test.ts",
     "stack": "node --conditions=source stack.ts",
     "browsers": "playwright install chromium",
     "typecheck": "tsc --noEmit",

@@ -1,0 +1,47 @@
+# Change log
+
+Every release, newest first: what changed, and its validation impact, which tells a lab using the system whether it must run the qualification again before using the release ([docs/validation/qualification.md](docs/validation/qualification.md); [SOP-01](docs/validation/procedures/SOP-01-validation-and-change-control.md)). A release's notes on GitHub add its CI run, the verifier's build hash, and what waits for the owner. Versions are `0.<phase>.<n>` until launch, which is `1.0.0` ([CLAUDE.md](CLAUDE.md), "Releases"). Phases 0 to 8 were built before the first release; [PLAN.md](PLAN.md) has their record.
+
+**Validation impact** is one of:
+
+- **Re-qualify**: something in the reporting path changed: recording, verification, the console's flow from intake to a withdrawn COA, the API, or access control. Run the qualification on the lab's deployment before using the release.
+- **Assess**: nothing in the reporting path changed, but something around it did. The lab assesses the change and decides, as SOP-01 says.
+- **None**: documentation, tests, or tooling only.
+
+Until launch no lab uses the system, so the impact is stated for the record and for practice.
+
+## Unreleased
+
+Phase 10, hardening (P10.1 to P10.6 so far).
+
+- **Threats (P10.1).** A test for every threat in the threat model that has a defence, kept so by `pnpm test`. Two defences added on the way: a link's `?rpc=` endpoints are added to the lab's and must agree with them, so they can make a check fail but never pass (T12); and an hour of unusual volume raises an alert (T9).
+- **A second verifier (P10.2).** `pyverify`, in Python with the standard library only, written from the protocol document, reaches the same verdict as `core` on every test vector and by replay. Two defects in `core` found and fixed: a record in the finalized block itself counted as not final, and a pinned issuer's batch proof ignored the verification host's document.
+- **Security (P10.3).** A security checklist ([docs/security.md](docs/security.md)); the dependency audit and secret scanning in CI; GitHub Actions pinned by commit. Sign-in limits per account, address, and second factor, with the same cost for an unknown account; the session token replaced when the second factor is confirmed; the public rate limit keyed on the proxy's address; security headers and body limits on every API answer; `coa-agent` refuses plain HTTP except to the same computer.
+- **The contract (P10.4, in part).** Slither in CI, every result accepted with a reason; the brief for an independent review. The contract is unchanged.
+- **Accessibility (P10.5, in part).** Both web applications audited against WCAG 2.2 AA and fixed: the verdict announced to screen readers, focus kept when a control is replaced, the editor's errors tied to their fields, a session that ends signed into again over the page without losing work, no sideways scrolling at phone width, and others ([docs/accessibility.md](docs/accessibility.md)). The Spanish text corrected in four places and set out for a fluent speaker's review.
+- **The validation pack (P10.6).** User requirements traced to tests ([docs/validation/requirements.md](docs/validation/requirements.md)), checked by `pnpm test`; each test's result recorded by CI; `coa-agent qualify`, the qualification run a lab makes on its own deployment, with its dated report; procedure templates; this change log; and the pack built by every CI run ([docs/validation/README.md](docs/validation/README.md)).
+
+Validation impact: **Re-qualify**. Sign-in, the console's issuing flow, the verifier, and the API all changed.
+
+## 0.9.1 (2026-11-17)
+
+Phase 9 complete: evidence, the lab agent, audit packages, and verifying a COA from the Ethereum seals alone.
+
+- **`coa-agent` (P9.3).** One Windows executable for instrument PCs. `notarize` fingerprints each run of an instrument's data folder once it has been still for 10 minutes and submits the file list as evidence, never the files; `watch-coas` uploads each PDF with its JSON sidecar as a draft COA.
+- **Evidence in the console (P9.4).** An Evidence section, and evidence linked from a COA's results into its record: the lab's own leaves, of the stated kind, once each.
+- **Audit packages (P9.5).** One zip for a COA, a lab sample, or a date range, checked by `coa-verify audit`, which with `--files` re-hashes the lab's raw data and names any changed or missing file at its run.
+- **Tamper tests (P9.6).** Every file of every run changed in turn is named at its run. Fixed on the way: a file added to a run later passed silently, and is now reported as not in the evidence.
+- **`coa-verify replay` (P9.7).** A COA verified from the lab's published seals alone, never reading the chain it was recorded on.
+- **Fixes:** two browser tests that waited too little, the database tests' setup time on Windows, and the idempotency layer, which now replays a binary answer byte for byte.
+
+Validation impact: **Re-qualify**. Evidence and audit packages are new in the reporting path.
+
+## 0.9.0 (2026-11-17)
+
+The first release: the whole system through Phase 8 and the start of Phase 9, on local chains and in CI. Nothing deployed, no public network, development keys only.
+
+- Phases 0 to 8: the protocol core and its test vectors, the registry contract, `coa-verify`, the API and the anchor worker on PostgreSQL with row-level security, the public verifier with a reproducible build, the lab console, batch history, and, up to the owner's accounts, the production signing key, the daily Ethereum seal, monitoring and alerts, backup and restore, the state-mode demonstration, the staging template, and the soak test tool.
+- **Raw-data evidence (P9.1).** File lists, never files, gathered every 10 minutes into one Merkle tree whose root goes on the chain.
+- **Hourly audit-log checkpoints (P9.2).** The head of each lab's audit-log hash chain goes on the chain once an hour, so the log up to it cannot be rewritten unnoticed.
+
+Validation impact: **Re-qualify**, as for any first use.

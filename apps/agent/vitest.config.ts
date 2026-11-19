@@ -1,6 +1,6 @@
 import { defaultServerConditions } from "vite";
 import { defineProject } from "vitest/config";
-import { shared } from "../../vitest.shared.ts";
+import { results, shared } from "../../vitest.shared.ts";
 
 export default defineProject({
   ...shared,
@@ -9,5 +9,5 @@ export default defineProject({
   ssr: {
     resolve: { conditions: ["source", ...defaultServerConditions.filter((c) => c !== "module")] },
   },
-  test: { name: "@vcoa/agent", testTimeout: 60_000 },
+  test: { name: "@vcoa/agent", testTimeout: 60_000, ...results("@vcoa/agent") },
 });

@@ -96,7 +96,13 @@ jobs:
       - run: pnpm --filter @vcoa/e2e exec playwright install --with-deps chromium
       - run: pnpm lint
       - run: pnpm typecheck
+      # Each test's result is also written to test-results, for the validation pack (plan P10.6).
       - run: pnpm test
+        env:
+          VCOA_TEST_RESULTS: ${{ github.workspace }}/test-results
+      # Only reached when every test passed: the pack counts the suites that report no per-test
+      # results (Solidity, Python, node:test) as passed on this.
+      - run: echo "pnpm test passed on ${{ github.sha }}" > test-results/suite-passed.txt
       - run: pnpm run check:licenses
       - run: pnpm demo
       - run: pnpm --filter @vcoa/verifier build
@@ -104,6 +110,16 @@ jobs:
         with:
           name: verifier-build-linux
           path: apps/verifier/dist/build.json
+      # The validation pack (spec 13): requirements traced to this run's test results, the sample
+      # qualification report, the procedures, and the change log. Fails if a traced test did not
+      # pass or did not run.
+      - run: >-
+          pnpm validation-pack --out validation-pack --results test-results
+          --qualification test-results/qualification.json --check
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: validation-pack
+          path: validation-pack
 
   reproducible:
     name: Reproducible verifier build

@@ -402,7 +402,7 @@ Started on 2026-11-17, once Phase 9's checks passed, with Phase 8 still waiting 
 - [x] **P10.3** Security checklist, dependency audit, and secret scanning in CI.
 - [ ] **P10.4** Contract: final static analysis. **[OWNER]** commission an independent review. Fix what it finds; if the contract changes, update the vectors and both implementations with it.
 - [ ] **P10.5** Accessibility audit. Review of the Spanish text by a fluent speaker.
-- [ ] **P10.6** Validation pack (spec section 13): requirements traced to tests, the qualification script and its report, procedure templates, change log.
+- [x] **P10.6** Validation pack (spec section 13): requirements traced to tests, the qualification script and its report, procedure templates, change log.
 - [ ] **P10.7** Runbooks: deploy; rotate a signer; invalidate a signer on both chains and re-attest the genuine records; rotate a VRF key; restore; add an organization; force a transaction through Ethereum when Base's sequencer will not take it (rule R4), rehearsed on the test networks; move records to another chain (spec 8.7); respond to an incident.
 - [ ] **P10.8** Client terms template covering the disclosures in spec 10.3. **[OWNER]** legal review.
 - [ ] **P10.9** **[OWNER]** buy ASTM D8558-25. Write conformance notes against it.
@@ -463,6 +463,20 @@ Notes:
     - [docs/spanish-review.md](docs/spanish-review.md) has every string a reader sees, in both languages, with ten questions for the reviewer. It is generated from [apps/verifier/src/strings.ts](apps/verifier/src/strings.ts), split out of i18n.ts so Node can read it, and the verifier's tests fail when it is stale.
     - Grammar fixes made before the review: the subjunctive in two "does not prove" sentences, *la blockchain* used throughout, a redundant plural, and gender agreement for a sample in the batch history (*retirada*, *De estos registros*, *Sin validez*).
   - **[OWNER]** A fluent speaker reviews [docs/spanish-review.md](docs/spanish-review.md); P10.5 is ticked when their changes are made. A screen reader pass (about an hour, the script is in the audit) is recommended before launch.
+
+- P10.6 (done 2026-11-18):
+  - The pack's source is [docs/validation/](docs/validation/README.md): what it is and how a lab validates with it, the ISO/IEC 17025 clauses it answers, and the known limitations a lab's procedures must allow for.
+  - User requirements ([requirements.md](docs/validation/requirements.md)): 45, drawn from the spec, each traced by file and title to the tests that show it (164 references, found by searching every package's tests and read before being named) and, where it can be checked from outside, to the qualification steps. Where the tests leave part of a requirement unshown, it says so and where else it is checked. [scripts/check-requirements.ts](scripts/check-requirements.ts), now in `pnpm test`, fails on a requirement with no test, a traced test renamed or gone, steps that disagree with the run's, or a link to nowhere.
+  - Each test's result: with `VCOA_TEST_RESULTS` set, every Vitest package ([vitest.shared.ts](vitest.shared.ts)) and the browser tests write per-test JSON. Python, Solidity, and node:test report none; the pack counts them as passed with their suite only when CI marks `pnpm test` passed.
+  - The qualification run, `coa-agent qualify` ([apps/agent/src/qualify/](apps/agent/src/qualify/qualify.ts); [qualification.md](docs/validation/qualification.md)): eleven steps (Q1 to Q11) from sign-in to the audit trail. It signs in as a member of staff, password and codes typed in, and checks the chain with `coa-verify`'s own code, run in process, through the lab's chosen endpoints. It hashes every file of the deployed verifier against its manifest and the release's hash. Its records have the purpose QA and name the run, and it withdraws its last test COA even after a failure. It writes a Markdown report, with a review and approval section, naming the JSON record by its SHA-256. Tested against a whole lab on a local chain ([tests/e2e/qualify.test.ts](tests/e2e/qualify.test.ts), every step passing in about 25 s; the test lab now writes the verifier's `build.json` as the real build does) and in parts ([apps/agent/test/qualify.test.ts](apps/agent/test/qualify.test.ts)).
+  - Procedure templates ([procedures/](docs/validation/procedures/README.md)): nine SOPs, from validation and change control to incidents, in the console's own words.
+  - [CHANGELOG.md](CHANGELOG.md): 0.9.0, 0.9.1, and Unreleased, each with its validation impact (re-qualify, assess, or none). CLAUDE.md's release steps now move Unreleased into a release's entry and attach the release's pack.
+  - The pack ([scripts/validation-pack.ts](scripts/validation-pack.ts), `pnpm validation-pack`): this build's facts; the traceability matrix with each traced test's result, also as CSV; the test totals; the threat coverage; the sample qualification report; and the documents, their links pointed at the commit. CI's Linux job builds it after `pnpm test` and uploads it as `validation-pack`; with `--check` it fails if a traced test did not pass or did not run. CI cannot run until the owner's GitHub billing is fixed, so the pack was built here from a full local run: every traced test passed (164 of 164), with all 1,209 Vitest and browser tests (one PostgreSQL-only test skipped), the 91 contract tests, the 74 Python tests, and the repository's checks passing, and the sample qualification run passing all 11 steps. One `pnpm test` run here was stopped by Windows for low memory, so the run was finished in parts, one heavy suite at a time.
+  - Found on the way, for the owner, and listed in the pack's known limitations; none changed here:
+    - Spec 9.1 says the console prepares the admin's calls to invalidate a signer and to transfer admin. It prepares only signer authorization and metadata (known since P10.1, T21). The P10.7 runbook for invalidating a signer is the natural place to add them.
+    - The console has no button to unpublish a COA (the API does it).
+    - The lab agent's evidence carries no lab sample IDs.
+    - A new draft starts with the overall result at Pass.
 
 ## Phase 11 — Launch (M, owner in the loop throughout)
 
@@ -562,6 +576,6 @@ Work that is not code and can run alongside the build.
 | 7 Batch history | Done 2026-11-12 |
 | 8 Test networks, Ethereum seal, policy demo | In progress: P8.1, P8.6, P8.7, P8.8, and P8.10 done; P8.2 prepared up to the owner; P8.9's soak harness built and tested locally; P8.3, P8.4, P8.5, and P8.9's three-day run need the owner's Azure subscription, domain, RPC providers, and licence decision (O2) |
 | 9 Evidence, agent, audit | Done 2026-11-17 (started 2026-11-15 with the owner's agreement, while Phase 8 waits on the owner): S7 passes end to end, and a COA verifies by replay with the records chain never read |
-| 10 Hardening | In progress (started 2026-11-17, Phase 8 still waiting on the owner): P10.1 to P10.3 done; P10.4 and P10.5 done up to the owner (the contract's independent review, the Spanish review) |
+| 10 Hardening | In progress (started 2026-11-17, Phase 8 still waiting on the owner): P10.1 to P10.3 and P10.6 done; P10.4 and P10.5 done up to the owner (the contract's independent review, the Spanish review); the validation pack built locally; CI's build of it waits on the owner's GitHub billing |
 | 11 Launch | Not started |
 | 12 State mode and transparency | Not started |

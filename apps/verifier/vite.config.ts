@@ -1,5 +1,5 @@
 import { defineConfig } from "vitest/config";
-import { shared } from "../../vitest.shared.ts";
+import { results, shared } from "../../vitest.shared.ts";
 import { sri } from "./tooling/sri.ts";
 
 // The source is written against React's API and types; the page ships Preact, which runs the same
@@ -17,5 +17,5 @@ export default defineConfig({
   ...shared,
   resolve: { ...shared.resolve, alias: preact },
   plugins: [sri()],
-  test: { name: "@vcoa/verifier" },
+  test: { name: "@vcoa/verifier", ...results("@vcoa/verifier") },
 });

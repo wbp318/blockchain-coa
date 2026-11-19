@@ -1,15 +1,20 @@
 // Browser tests against the whole local stack (stack.ts): the public verifier on a phone-sized
 // Chromium (plans P5.7, P5.8), and the lab console on a desktop one (Phase 6).
+import { resolve } from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 
 const PORT = Number(process.env["E2E_PORT"] ?? 18800);
+/** CI's validation pack (plan P10.6): each test's result, as JSON, in this folder too. */
+const RESULTS = process.env["VCOA_TEST_RESULTS"];
 
 export default defineConfig({
   testDir: "specs",
   fullyParallel: false,
   workers: 1,
   timeout: 60_000,
-  reporter: [["list"]],
+  reporter: RESULTS
+    ? [["list"], ["json", { outputFile: resolve(RESULTS, "playwright.json") }]]
+    : [["list"]],
   use: { baseURL: `http://localhost:${PORT}`, ...devices["Pixel 7"] },
   projects: [
     { name: "phone", testIgnore: /(console|empty|policy)[-.]/, use: { ...devices["Pixel 7"] } },

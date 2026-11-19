@@ -196,6 +196,9 @@ importers:
 
   apps/agent:
     dependencies:
+      '@vcoa/cli':
+        specifier: workspace:*
+        version: link:../../packages/cli
       '@vcoa/core':
         specifier: workspace:*
         version: link:../../packages/core

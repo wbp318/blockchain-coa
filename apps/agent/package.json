@@ -22,6 +22,7 @@
     "package": "node scripts/package.ts"
   },
   "dependencies": {
+    "@vcoa/cli": "workspace:*",
     "@vcoa/core": "workspace:*"
   },
   "devDependencies": {

@@ -8,7 +8,7 @@
   },
   "scripts": {
     "build": "pnpm -r --if-present run build",
-    "test": "pnpm -r --if-present run test && node --conditions=source scripts/gen-protocol-doc.ts --check && node --conditions=source scripts/check-threats.ts --check && node --test \"scripts/*.test.ts\"",
+    "test": "pnpm -r --if-present run test && node --conditions=source scripts/gen-protocol-doc.ts --check && node --conditions=source scripts/check-threats.ts --check && node --conditions=source scripts/check-requirements.ts --check && node --test \"scripts/*.test.ts\"",
     "lint": "biome check .",
     "format": "biome check --write .",
     "typecheck": "pnpm -r --if-present run typecheck && tsc -p tsconfig.scripts.json",
@@ -20,7 +20,8 @@
     "soak": "pnpm --filter @vcoa/soak run soak",
     "check:audit": "node scripts/check-audit.ts",
     "check:secrets": "node scripts/check-secrets.ts",
-    "check:slither": "node scripts/check-slither.ts"
+    "check:slither": "node scripts/check-slither.ts",
+    "validation-pack": "node --conditions=source scripts/validation-pack.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.6",
