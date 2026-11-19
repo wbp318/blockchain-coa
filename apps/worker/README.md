@@ -100,6 +100,22 @@ audit entry (`chain.send`); so are failures (`chain.op.fail`) and re-queues (`ch
 Business states move only with conditional updates, so a revocation requested while a record is in
 flight is never overwritten.
 
+## A lab's issuer (spec 7.4; runbook RB-02)
+
+The lab registers its own issuer from its own wallet; the service never holds the admin key.
+Before the organization exists, the operator prints the call and reads back the result, needing
+only `CHAINS`, no database:
+
+```powershell
+node --conditions=source src/cli.ts issuer:register-call --chain 84532 --registry <address>
+node --conditions=source src/cli.ts issuer:registered --chain 84532 --tx <hash> --registry <address>
+```
+
+The first refuses an address that does not hold the registry on that chain, where the admin's
+transaction would succeed and register nothing. The second prints the issuer id, its admin, and the
+block, warns if the admin is a single key rather than a wallet contract, and exits 1 until the block
+is final, since a reorganization could change the id.
+
 ## The Ethereum seal (spec 8.5; plan P8.6)
 
 An organization seals once its sealer is set: `pnpm --filter @vcoa/db org:sealer --slug <s>

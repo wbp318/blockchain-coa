@@ -27,6 +27,16 @@
 //     Record that the issuer admin has ended (or, with --invalidated, invalidated) a signer on
 //     that chain, from <time> (default now), once the chain shows it: the worker stops using it,
 //     and a new key can be registered (runbooks RB-03, RB-04). Audited.
+//   issuer:register-call --chain <id> --registry <address> [--metadata-hash <hex>] [--metadata-uri <uri>]
+//     Before the organization exists (runbook RB-02, steps 1 and 2), or for a move (RB-08): the
+//     registerIssuer call the lab admin sends from the lab's multi-signature wallet, which becomes
+//     the issuer's admin. It refuses an address that is not a registry on that chain, where a
+//     transaction would succeed and register nothing. The metadata may stay empty; the lab sets
+//     it later in the console.
+//   issuer:registered --chain <id> --tx <hash> [--registry <address>]
+//     After the admin sent it: the issuer id, its admin, and the block, for org:create, org:sealer,
+//     and org:move-chain. Exits 1 until the block is final (spec 8.6), since a reorganization
+//     could change the id; warns when the admin is a single key rather than a wallet contract.
 //   chain:force --org <slug> --l1 <chain id> --portal <address> [--limit <n>] [--send]
 //     When the records chain's sequencer will not take the service's transactions (spec 8.4, rule
 //     R4; runbook RB-07): the deposit, on Ethereum, of the worker's oldest waiting operations,
@@ -45,6 +55,7 @@ import { eq } from "drizzle-orm";
 import type { Hex } from "viem";
 import { ViemChainPort } from "./chain.ts";
 import { planForcedInclusion, sendForcedInclusion } from "./force.ts";
+import { registerCallReport, registeredReport } from "./issuers.ts";
 import { keyServiceFromEnv } from "./kms-signer.ts";
 import { queueRedo, voidReport } from "./operator.ts";
 import { reconcile } from "./reconcile.ts";
@@ -73,9 +84,15 @@ const { values } = parseArgs({
     limit: { type: "string" },
     send: { type: "boolean" },
     invalidated: { type: "boolean" },
+    registry: { type: "string" },
+    tx: { type: "string" },
+    "metadata-hash": { type: "string" },
+    "metadata-uri": { type: "string" },
   },
 });
 const known =
+  (command === "issuer:register-call" && values.chain && values.registry) ||
+  (command === "issuer:registered" && values.chain && values.tx) ||
   (command === "signer:create" && values.org) ||
   (command === "signer:register-kms" && values.org && values["key-id"]) ||
   (command === "signer:add-chain" && values.org && values.chain) ||
@@ -89,7 +106,7 @@ const known =
     values.from);
 if (!known) {
   process.stderr.write(
-    "usage:\n  signer:create --org <slug>\n  signer:register-kms --org <slug> --key-id <key>\n  signer:add-chain --org <slug> --chain <id>\n  chain:reconcile --org <slug> [--fix] [--from-block <n>]\n  signer:void-report --org <slug> --chain <id> --signer <address> --from <time>\n  signer:reattest --org <slug> --chain <id> --signer <address> --from <time> [--yes]\n  chain:force --org <slug> --l1 <chain id> --portal <address> [--limit <n>] [--send]\n  signer:retire --org <slug> --chain <id> --signer <address> [--from <time>] [--invalidated]\n",
+    "usage:\n  issuer:register-call --chain <id> --registry <address> [--metadata-hash <hex>] [--metadata-uri <uri>]\n  issuer:registered --chain <id> --tx <hash> [--registry <address>]\n  signer:create --org <slug>\n  signer:register-kms --org <slug> --key-id <key>\n  signer:add-chain --org <slug> --chain <id>\n  chain:reconcile --org <slug> [--fix] [--from-block <n>]\n  signer:void-report --org <slug> --chain <id> --signer <address> --from <time>\n  signer:reattest --org <slug> --chain <id> --signer <address> --from <time> [--yes]\n  chain:force --org <slug> --l1 <chain id> --portal <address> [--limit <n>] [--send]\n  signer:retire --org <slug> --chain <id> --signer <address> [--from <time>] [--invalidated]\n",
   );
   process.exit(2);
 }
@@ -101,231 +118,275 @@ const rpcFor = (chainId: number): string | undefined =>
     .find(([id]) => Number(id) === chainId)?.[1]
     ?.split("|")[0];
 const env = process.env;
-const db = await openDatabase({
-  ...(env["DATABASE_URL"] ? { url: env["DATABASE_URL"] } : {}),
-  ...(env["PGLITE_DIR"] ? { dataDir: env["PGLITE_DIR"] } : {}),
-});
-try {
-  const [org] = await db.asSystem((tx) =>
-    tx
-      .select()
-      .from(organizations)
-      .where(eq(organizations.slug, values.org as string)),
-  );
-  if (org === undefined) throw new Error(`no organization ${values.org}`);
-  if (command === "chain:force") {
-    const l1ChainId = Number(values.l1);
-    const l2Rpc = rpcFor(org.chainId);
-    const l1Rpc = rpcFor(l1ChainId);
-    if (l2Rpc === undefined) throw new Error(`CHAINS has no endpoint for chain ${org.chainId}`);
-    if (l1Rpc === undefined) throw new Error(`CHAINS has no endpoint for chain ${l1ChainId}`);
-    if (!/^0x[0-9a-fA-F]{40}$/.test(values.portal as string))
-      throw new Error("--portal: the portal contract's address on Ethereum");
-    const signerFor = orgSigners(
-      db,
-      secretStoreFromEnv(env, storageFromEnv(env)),
-      keyServiceFromEnv(env),
+/** The issuer commands: before the organization exists, so only the chain, no database. */
+async function issuerCommand(): Promise<number> {
+  const chainId = Number(values.chain);
+  const rpc = rpcFor(chainId);
+  if (rpc === undefined) throw new Error(`CHAINS has no endpoint for chain ${chainId}`);
+  const port = new ViemChainPort(chainId, rpc);
+  const registry = values.registry?.toLowerCase() as Hex | undefined;
+  if (registry !== undefined && !/^0x[0-9a-f]{40}$/.test(registry))
+    throw new Error("--registry: the registry's address");
+  const print = (lines: string[]) => process.stdout.write(lines.map((l) => `${l}\n`).join(""));
+  if (command === "issuer:register-call") {
+    const hash = values["metadata-hash"]?.replace(/^0x/, "").toLowerCase();
+    print(
+      await registerCallReport(port, {
+        registry: registry as Hex,
+        ...(hash === undefined ? {} : { metadataHash: hash }),
+        ...(values["metadata-uri"] === undefined ? {} : { metadataURI: values["metadata-uri"] }),
+      }),
     );
-    const workerOrg = {
-      id: org.id,
-      slug: org.slug,
-      chainId: org.chainId,
-      registry: org.registry as Hex,
-      issuerId: org.issuerId,
-      settings: org.settings,
-    };
-    const l2Signer = await signerFor(workerOrg);
-    if (l2Signer === undefined)
-      throw new Error(`${org.slug} has no signer on chain ${org.chainId}`);
-    const plan = await planForcedInclusion(
-      db,
-      workerOrg,
-      new ViemChainPort(org.chainId, l2Rpc),
-      l2Signer.address as Hex,
-      { chainId: l1ChainId, address: (values.portal as string).toLowerCase() as Hex },
-      Number(values.limit ?? 50),
-    );
-    if (plan === undefined) {
-      process.stdout.write(`${org.slug}: nothing waits to be recorded on chain ${org.chainId}\n`);
-      process.exit(0);
-    }
-    process.stdout.write(
-      [
-        `${plan.ops.length} operation(s): ${plan.ops.map((o) => `${o.id} ${o.op} ${o.recordHash}`).join(", ")}`,
-        `on chain ${plan.l2.chainId}: to ${plan.l2.to}, gas limit ${plan.l2.gasLimit}`,
-        `deposit on chain ${plan.l1.chainId}: from ${l2Signer.address}, to ${plan.l1.to}, value 0`,
-        `data ${plan.l1.data}`,
-        "",
-      ].join("\n"),
-    );
-    if (values.send !== true) {
-      process.stdout.write("Nothing sent: stop the worker, then run again with --send.\n");
-      process.exit(0);
-    }
-    const l1Signer = await signerFor({ ...workerOrg, chainId: l1ChainId });
-    if (l1Signer === undefined || l1Signer.address !== l2Signer.address)
-      throw new Error(`${org.slug}'s signer is not set up on chain ${l1ChainId}: signer:add-chain`);
-    const txHash = await sendForcedInclusion(
-      db,
-      org.id,
-      plan,
-      new ViemChainPort(l1ChainId, l1Rpc),
-      l1Signer,
-    );
-    process.stdout.write(
-      `Sent ${txHash} on chain ${l1ChainId}. The records chain must include the deposit within 12 hours; start the worker again, and it confirms each record when it sees it.\n`,
-    );
-    process.exit(0);
+    return 0;
   }
-  if (command === "signer:retire") {
-    const at = values.from === undefined ? new Date() : new Date(values.from);
-    if (Number.isNaN(at.getTime())) throw new Error("--from: a time, e.g. 2026-11-19T14:00:00Z");
-    const how = values.invalidated === true ? "invalidated" : "ended";
-    await retireSigner(db, org.id, Number(values.chain), values.signer as string, how, at);
-    process.stdout.write(
-      `${values.signer} recorded as ${how} on chain ${values.chain} from ${at.toISOString()}; a new key can be registered there.\n`,
+  if (!/^0x[0-9a-fA-F]{64}$/.test(values.tx as string))
+    throw new Error("--tx: a transaction hash, 0x and 64 hex digits");
+  const { lines, final } = await registeredReport(port, values.tx as Hex, registry);
+  print(lines);
+  return final ? 0 : 1;
+}
+/** The commands on an organization, with its database. */
+async function orgCommand(): Promise<void> {
+  const db = await openDatabase({
+    ...(env["DATABASE_URL"] ? { url: env["DATABASE_URL"] } : {}),
+    ...(env["PGLITE_DIR"] ? { dataDir: env["PGLITE_DIR"] } : {}),
+  });
+  try {
+    const [org] = await db.asSystem((tx) =>
+      tx
+        .select()
+        .from(organizations)
+        .where(eq(organizations.slug, values.org as string)),
     );
-    process.exit(0);
-  }
-  if (command === "signer:void-report" || command === "signer:reattest") {
-    const chainId = Number(values.chain);
-    const rpc = rpcFor(chainId);
-    if (rpc === undefined) throw new Error(`CHAINS has no endpoint for chain ${chainId}`);
-    // The organization's registry on that chain: its records, its seals, or one it moved from.
-    const past = pastRecordsOf(org.settings).find((p) => p.chainId === chainId);
-    const at =
-      chainId === org.chainId
-        ? { registry: org.registry, issuerId: org.issuerId }
-        : chainId === org.sealChainId
-          ? { registry: org.sealRegistry as string, issuerId: org.sealIssuerId as number }
-          : past
-            ? { registry: past.registry, issuerId: past.issuerId }
-            : undefined;
-    if (at === undefined) throw new Error(`${org.slug} has no registry on chain ${chainId}`);
-    const from = Date.parse(values.from as string);
-    if (Number.isNaN(from)) throw new Error("--from: a time, e.g. 2026-11-19T14:00:00Z");
-    const actions = await voidReport(
-      db,
-      { id: org.id, registry: at.registry as Hex, issuerId: at.issuerId },
-      new ViemChainPort(chainId, rpc),
-      values.signer as Hex,
-      Math.floor(from / 1000),
-      BigInt(values["from-block"] ?? 0),
-    );
-    for (const a of actions) {
-      process.stdout.write(
-        `${a.genuine ? "genuine " : "NOT OURS"}  ${new Date(a.at * 1000).toISOString()}  block ${a.blockNumber}  ${a.event.padEnd(10)}  ${a.recordHash}  tx ${a.txHash}\n`,
+    if (org === undefined) throw new Error(`no organization ${values.org}`);
+    if (command === "chain:force") {
+      const l1ChainId = Number(values.l1);
+      const l2Rpc = rpcFor(org.chainId);
+      const l1Rpc = rpcFor(l1ChainId);
+      if (l2Rpc === undefined) throw new Error(`CHAINS has no endpoint for chain ${org.chainId}`);
+      if (l1Rpc === undefined) throw new Error(`CHAINS has no endpoint for chain ${l1ChainId}`);
+      if (!/^0x[0-9a-fA-F]{40}$/.test(values.portal as string))
+        throw new Error("--portal: the portal contract's address on Ethereum");
+      const signerFor = orgSigners(
+        db,
+        secretStoreFromEnv(env, storageFromEnv(env)),
+        keyServiceFromEnv(env),
       );
-    }
-    const genuine = actions.filter((a) => a.genuine).length;
-    process.stdout.write(
-      `${actions.length} actions by ${values.signer} on chain ${chainId} since ${values.from}: ${genuine} genuine, ${actions.length - genuine} not the service's\n`,
-    );
-    if (command === "signer:reattest") {
-      if (values.yes !== true) {
-        process.stdout.write("Nothing queued: run again with --yes to queue the genuine ones.\n");
-      } else {
-        const n = await queueRedo(db, org.id, chainId, actions, "operator");
-        process.stdout.write(`${n} queued for the current signer, in their original order.\n`);
-      }
-    }
-    process.exit(0);
-  }
-  if (command === "chain:reconcile") {
-    const rpc = rpcFor(org.chainId);
-    if (rpc === undefined) throw new Error(`CHAINS has no endpoint for chain ${org.chainId}`);
-    const sealRpc = org.sealChainId === null ? undefined : rpcFor(org.sealChainId);
-    const fromEnv = (env["EVENTS_FROM_BLOCK"] ?? "")
-      .split(",")
-      .map((p) => p.trim().split("="))
-      .find(([id]) => Number(id) === org.chainId)?.[1];
-    const report = await reconcile(
-      db,
-      {
+      const workerOrg = {
         id: org.id,
         slug: org.slug,
         chainId: org.chainId,
         registry: org.registry as Hex,
         issuerId: org.issuerId,
         settings: org.settings,
-        ...(org.sealChainId === null
-          ? {}
-          : {
-              seal: {
-                chainId: org.sealChainId,
-                registry: org.sealRegistry as Hex,
-                issuerId: org.sealIssuerId as number,
-                fromBlock: org.sealFromBlock as number,
-              },
-            }),
-      },
-      new ViemChainPort(org.chainId, rpc),
-      {
-        fromBlock: BigInt(values["from-block"] ?? fromEnv ?? 0),
-        fix: values.fix === true,
-        now: new Date(),
-        ...(sealRpc && org.sealChainId !== null
-          ? { sealPort: new ViemChainPort(org.sealChainId, sealRpc) }
-          : {}),
-      },
-    );
-    const lines = [
-      `${org.slug}: ${report.onChain} records on the chain, ${report.inDatabase} in the database`,
-      ...report.differences.map(
-        (d) => `  ${d.fixed ? "fixed" : "found"} ${d.kind} ${d.recordHash}: ${d.detail}`,
-      ),
-      report.differences.length === 0
-        ? "The database agrees with the chain."
-        : `${report.differences.length} differences, ${report.differences.filter((d) => d.fixed).length} fixed${values.fix ? "" : " (run again with --fix to repair what the chain shows)"}`,
-    ];
-    process.stdout.write(`${lines.join("\n")}\n`);
-    process.exitCode = report.differences.some((d) => !d.fixed) ? 1 : 0;
-  } else {
-    // Where the admin authorizes it: the records chain, or for another chain the seal registry.
-    let target = { chainId: org.chainId, registry: org.registry, issuerId: org.issuerId };
-    let address: `0x${string}`;
-    if (command === "signer:add-chain") {
-      const chainId = Number(values.chain);
-      // A lab that moved (8.7): the same key on its new records chain, from the one it left.
-      const left = pastRecordsOf(org.settings).at(-1);
-      if (chainId === org.chainId && left !== undefined) {
-        target = { chainId, registry: org.registry, issuerId: org.issuerId };
-        ({ address } = await addSignerChain(db, org.id, left.chainId, chainId));
-      } else {
-        if (org.sealChainId !== chainId || org.sealRegistry === null || org.sealIssuerId === null) {
-          throw new Error(
-            `chain ${chainId} is neither ${org.slug}'s seal chain (set it with org:sealer) nor a records chain it moved to`,
-          );
-        }
-        target = { chainId, registry: org.sealRegistry, issuerId: org.sealIssuerId };
-        ({ address } = await addSignerChain(db, org.id, org.chainId, chainId));
+      };
+      const l2Signer = await signerFor(workerOrg);
+      if (l2Signer === undefined)
+        throw new Error(`${org.slug} has no signer on chain ${org.chainId}`);
+      const plan = await planForcedInclusion(
+        db,
+        workerOrg,
+        new ViemChainPort(org.chainId, l2Rpc),
+        l2Signer.address as Hex,
+        { chainId: l1ChainId, address: (values.portal as string).toLowerCase() as Hex },
+        Number(values.limit ?? 50),
+      );
+      if (plan === undefined) {
+        process.stdout.write(`${org.slug}: nothing waits to be recorded on chain ${org.chainId}\n`);
+        return;
       }
-    } else if (command === "signer:create") {
-      ({ address } = await createDevSigner(
+      process.stdout.write(
+        [
+          `${plan.ops.length} operation(s): ${plan.ops.map((o) => `${o.id} ${o.op} ${o.recordHash}`).join(", ")}`,
+          `on chain ${plan.l2.chainId}: to ${plan.l2.to}, gas limit ${plan.l2.gasLimit}`,
+          `deposit on chain ${plan.l1.chainId}: from ${l2Signer.address}, to ${plan.l1.to}, value 0`,
+          `data ${plan.l1.data}`,
+          "",
+        ].join("\n"),
+      );
+      if (values.send !== true) {
+        process.stdout.write("Nothing sent: stop the worker, then run again with --send.\n");
+        return;
+      }
+      const l1Signer = await signerFor({ ...workerOrg, chainId: l1ChainId });
+      if (l1Signer === undefined || l1Signer.address !== l2Signer.address)
+        throw new Error(
+          `${org.slug}'s signer is not set up on chain ${l1ChainId}: signer:add-chain`,
+        );
+      const txHash = await sendForcedInclusion(
         db,
-        secretStoreFromEnv(env, storageFromEnv(env)),
         org.id,
-        org.chainId,
-      ));
-    } else {
-      ({ address } = await registerKmsSigner(
-        db,
-        keyServiceFromEnv(env),
-        org.id,
-        org.chainId,
-        values["key-id"] as string,
-      ));
+        plan,
+        new ViemChainPort(l1ChainId, l1Rpc),
+        l1Signer,
+      );
+      process.stdout.write(
+        `Sent ${txHash} on chain ${l1ChainId}. The records chain must include the deposit within 12 hours; start the worker again, and it confirms each record when it sees it.\n`,
+      );
+      return;
     }
-    const call = prepareSetSigner({
-      chainId: target.chainId,
-      registry: target.registry as `0x${string}`,
-      issuerId: target.issuerId,
-      signer: address,
-    });
-    process.stdout.write(
-      `${address}\nauthorize it from the issuer admin's wallet:\n${JSON.stringify(call, null, 2)}\n`,
-    );
+    if (command === "signer:retire") {
+      const at = values.from === undefined ? new Date() : new Date(values.from);
+      if (Number.isNaN(at.getTime())) throw new Error("--from: a time, e.g. 2026-11-19T14:00:00Z");
+      const how = values.invalidated === true ? "invalidated" : "ended";
+      await retireSigner(db, org.id, Number(values.chain), values.signer as string, how, at);
+      process.stdout.write(
+        `${values.signer} recorded as ${how} on chain ${values.chain} from ${at.toISOString()}; a new key can be registered there.\n`,
+      );
+      return;
+    }
+    if (command === "signer:void-report" || command === "signer:reattest") {
+      const chainId = Number(values.chain);
+      const rpc = rpcFor(chainId);
+      if (rpc === undefined) throw new Error(`CHAINS has no endpoint for chain ${chainId}`);
+      // The organization's registry on that chain: its records, its seals, or one it moved from.
+      const past = pastRecordsOf(org.settings).find((p) => p.chainId === chainId);
+      const at =
+        chainId === org.chainId
+          ? { registry: org.registry, issuerId: org.issuerId }
+          : chainId === org.sealChainId
+            ? { registry: org.sealRegistry as string, issuerId: org.sealIssuerId as number }
+            : past
+              ? { registry: past.registry, issuerId: past.issuerId }
+              : undefined;
+      if (at === undefined) throw new Error(`${org.slug} has no registry on chain ${chainId}`);
+      const from = Date.parse(values.from as string);
+      if (Number.isNaN(from)) throw new Error("--from: a time, e.g. 2026-11-19T14:00:00Z");
+      const actions = await voidReport(
+        db,
+        { id: org.id, registry: at.registry as Hex, issuerId: at.issuerId },
+        new ViemChainPort(chainId, rpc),
+        values.signer as Hex,
+        Math.floor(from / 1000),
+        BigInt(values["from-block"] ?? 0),
+      );
+      for (const a of actions) {
+        process.stdout.write(
+          `${a.genuine ? "genuine " : "NOT OURS"}  ${new Date(a.at * 1000).toISOString()}  block ${a.blockNumber}  ${a.event.padEnd(10)}  ${a.recordHash}  tx ${a.txHash}\n`,
+        );
+      }
+      const genuine = actions.filter((a) => a.genuine).length;
+      process.stdout.write(
+        `${actions.length} actions by ${values.signer} on chain ${chainId} since ${values.from}: ${genuine} genuine, ${actions.length - genuine} not the service's\n`,
+      );
+      if (command === "signer:reattest") {
+        if (values.yes !== true) {
+          process.stdout.write("Nothing queued: run again with --yes to queue the genuine ones.\n");
+        } else {
+          const n = await queueRedo(db, org.id, chainId, actions, "operator");
+          process.stdout.write(`${n} queued for the current signer, in their original order.\n`);
+        }
+      }
+      return;
+    }
+    if (command === "chain:reconcile") {
+      const rpc = rpcFor(org.chainId);
+      if (rpc === undefined) throw new Error(`CHAINS has no endpoint for chain ${org.chainId}`);
+      const sealRpc = org.sealChainId === null ? undefined : rpcFor(org.sealChainId);
+      const fromEnv = (env["EVENTS_FROM_BLOCK"] ?? "")
+        .split(",")
+        .map((p) => p.trim().split("="))
+        .find(([id]) => Number(id) === org.chainId)?.[1];
+      const report = await reconcile(
+        db,
+        {
+          id: org.id,
+          slug: org.slug,
+          chainId: org.chainId,
+          registry: org.registry as Hex,
+          issuerId: org.issuerId,
+          settings: org.settings,
+          ...(org.sealChainId === null
+            ? {}
+            : {
+                seal: {
+                  chainId: org.sealChainId,
+                  registry: org.sealRegistry as Hex,
+                  issuerId: org.sealIssuerId as number,
+                  fromBlock: org.sealFromBlock as number,
+                },
+              }),
+        },
+        new ViemChainPort(org.chainId, rpc),
+        {
+          fromBlock: BigInt(values["from-block"] ?? fromEnv ?? 0),
+          fix: values.fix === true,
+          now: new Date(),
+          ...(sealRpc && org.sealChainId !== null
+            ? { sealPort: new ViemChainPort(org.sealChainId, sealRpc) }
+            : {}),
+        },
+      );
+      const lines = [
+        `${org.slug}: ${report.onChain} records on the chain, ${report.inDatabase} in the database`,
+        ...report.differences.map(
+          (d) => `  ${d.fixed ? "fixed" : "found"} ${d.kind} ${d.recordHash}: ${d.detail}`,
+        ),
+        report.differences.length === 0
+          ? "The database agrees with the chain."
+          : `${report.differences.length} differences, ${report.differences.filter((d) => d.fixed).length} fixed${values.fix ? "" : " (run again with --fix to repair what the chain shows)"}`,
+      ];
+      process.stdout.write(`${lines.join("\n")}\n`);
+      process.exitCode = report.differences.some((d) => !d.fixed) ? 1 : 0;
+    } else {
+      // Where the admin authorizes it: the records chain, or for another chain the seal registry.
+      let target = { chainId: org.chainId, registry: org.registry, issuerId: org.issuerId };
+      let address: `0x${string}`;
+      if (command === "signer:add-chain") {
+        const chainId = Number(values.chain);
+        // A lab that moved (8.7): the same key on its new records chain, from the one it left.
+        const left = pastRecordsOf(org.settings).at(-1);
+        if (chainId === org.chainId && left !== undefined) {
+          target = { chainId, registry: org.registry, issuerId: org.issuerId };
+          ({ address } = await addSignerChain(db, org.id, left.chainId, chainId));
+        } else {
+          if (
+            org.sealChainId !== chainId ||
+            org.sealRegistry === null ||
+            org.sealIssuerId === null
+          ) {
+            throw new Error(
+              `chain ${chainId} is neither ${org.slug}'s seal chain (set it with org:sealer) nor a records chain it moved to`,
+            );
+          }
+          target = { chainId, registry: org.sealRegistry, issuerId: org.sealIssuerId };
+          ({ address } = await addSignerChain(db, org.id, org.chainId, chainId));
+        }
+      } else if (command === "signer:create") {
+        ({ address } = await createDevSigner(
+          db,
+          secretStoreFromEnv(env, storageFromEnv(env)),
+          org.id,
+          org.chainId,
+        ));
+      } else {
+        ({ address } = await registerKmsSigner(
+          db,
+          keyServiceFromEnv(env),
+          org.id,
+          org.chainId,
+          values["key-id"] as string,
+        ));
+      }
+      const call = prepareSetSigner({
+        chainId: target.chainId,
+        registry: target.registry as `0x${string}`,
+        issuerId: target.issuerId,
+        signer: address,
+      });
+      process.stdout.write(
+        `${address}\nauthorize it from the issuer admin's wallet:\n${JSON.stringify(call, null, 2)}\n`,
+      );
+    }
+  } finally {
+    await db.close();
   }
-} finally {
-  await db.close();
+}
+
+// Exit by setting the code, never process.exit: on Windows, exiting while an RPC connection is
+// still closing aborts Node (libuv's UV_HANDLE_CLOSING assertion), and the database must close.
+if (command === "issuer:register-call" || command === "issuer:registered") {
+  process.exitCode = await issuerCommand();
+} else {
+  await orgCommand();
 }

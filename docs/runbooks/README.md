@@ -48,7 +48,7 @@ The operator's commands are TypeScript files run by Node from the repository's s
 |---|---|---|
 | `org:create`, `org:sealer`, `org:move-chain` | [packages/db/src/cli.ts](../../packages/db/src/cli.ts) | The database |
 | `user:create`, `vrf-key:create`, `vrf-key:backup`, `vrf-key:restore`, `vrf-key:rotate`, `vrf-key:lost` | [apps/api/src/cli.ts](../../apps/api/src/cli.ts) | The database and the secret store |
-| `signer:create` (development only), `signer:register-kms`, `signer:add-chain`, `signer:retire`, `chain:reconcile`, `signer:void-report`, `signer:reattest`, `chain:force` | [apps/worker/src/cli.ts](../../apps/worker/src/cli.ts) | The database, the chains, and for some the key service |
+| `issuer:register-call`, `issuer:registered`, `signer:create` (development only), `signer:register-kms`, `signer:add-chain`, `signer:retire`, `chain:reconcile`, `signer:void-report`, `signer:reattest`, `chain:force` | [apps/worker/src/cli.ts](../../apps/worker/src/cli.ts) | The database, the chains, and for some the key service |
 
 Each is run from the repository's root as `node --conditions=source <file> <command> <flags>`. Given an unknown command or without a required flag, each prints its usage (the database commands name the missing flag) and exits 2, changing nothing.
 
@@ -168,7 +168,6 @@ Steps that have no tool yet, or where the code and the spec differ. Each runbook
 | `chain:reconcile` checks only the current records registry and the seals the database knows. It does not check a registry the lab moved from, or look for seals recorded after the backup. | [RB-06](RB-06-restore.md) |
 | `chain:force --send` needs the worker stopped, but staging runs operator commands inside the worker's own container. No job in the template runs a worker command with the worker stopped. | [RB-07](RB-07-forced-inclusion.md) |
 | The contract deploys only to the five chains its script knows, and no tool verifies its source on a block explorer or Sourcify. | [RB-01](RB-01-deploy.md), [RB-08](RB-08-move-to-another-chain.md) |
-| No command prints the admin's `registerIssuer` call. | [RB-02](RB-02-add-an-organization.md), [RB-08](RB-08-move-to-another-chain.md) |
 | No tool re-encrypts the secret store under a new `SECRETS_MASTER_KEY`. | [RB-09](RB-09-incident-response.md) |
 | No workflow deploys production, and the staging template's production settings are listed but not made ([tools/infra/README.md](../../tools/infra/README.md), "Before production"). | [RB-01](RB-01-deploy.md) |
 | The template names its own database server and rewrites `database-url` for it on every deployment, so after a restore to a new server the next deployment points the apps back at the old one. | [RB-06](RB-06-restore.md) |

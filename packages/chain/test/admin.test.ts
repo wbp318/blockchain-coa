@@ -1,7 +1,14 @@
-import { decodeFunctionData, getAddress } from "viem";
+import {
+  decodeFunctionData,
+  encodeAbiParameters,
+  encodeEventTopics,
+  getAddress,
+  type Hex,
+} from "viem";
 import { describe, expect, test } from "vitest";
 import {
   coaRegistryAbi,
+  issuersRegistered,
   prepareAcceptIssuerAdmin,
   prepareEndSigner,
   prepareInvalidateSigner,
@@ -67,5 +74,46 @@ describe("admin calls", () => {
       functionName: "registerIssuer",
       args: [`0x${"0".repeat(64)}`, ""],
     });
+  });
+
+  test("a registration's issuer id and admin are read from the transaction's logs", () => {
+    const admin = getAddress(`0x${"aa".repeat(20)}`); // checksummed, as a node returns it
+    const registered = {
+      address: getAddress(at.registry),
+      topics: encodeEventTopics({
+        abi: coaRegistryAbi,
+        eventName: "IssuerRegistered",
+        args: { issuerId: 12n, admin },
+      }) as Hex[],
+      data: encodeAbiParameters(
+        [{ type: "bytes32" }, { type: "string" }],
+        [`0x${"cd".repeat(32)}`, "https://verify.lab.example/.well-known/coa-issuer.json"],
+      ),
+    };
+    // Another event of the registry, and a log of another contract, are skipped.
+    const other = {
+      address: at.registry,
+      topics: encodeEventTopics({
+        abi: coaRegistryAbi,
+        eventName: "IssuerAdminTransferStarted",
+        args: { issuerId: 12n, newAdmin: admin },
+      }) as Hex[],
+      data: "0x" as const,
+    };
+    const elsewhere = {
+      address: `0x${"22".repeat(20)}`,
+      topics: [`0x${"ee".repeat(32)}`] as const,
+      data: "0x" as const,
+    };
+    const expected = {
+      registry: at.registry,
+      issuerId: 12,
+      admin: admin.toLowerCase(),
+      metadataHash: "cd".repeat(32),
+      metadataURI: "https://verify.lab.example/.well-known/coa-issuer.json",
+    };
+    expect(issuersRegistered([elsewhere, other, registered])).toEqual([expected]);
+    expect(issuersRegistered([registered], at.registry)).toEqual([expected]);
+    expect(issuersRegistered([registered], `0x${"33".repeat(20)}`)).toEqual([]);
   });
 });

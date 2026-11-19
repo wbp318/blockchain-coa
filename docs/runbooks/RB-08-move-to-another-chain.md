@@ -45,7 +45,7 @@ flowchart TD
 
 3. **The owner funds the lab's signing address on the new chain.** It is the same address: the same key will sign there.
 
-4. **The lab admin registers the issuer on the new registry** (spec 8.7, step 1), from the lab's wallet on the new chain, as in [RB-02](RB-02-add-an-organization.md) step 1. The metadata may be left zero; step 10 sets it. Note two things from the transaction's `IssuerRegistered` event, on the new chain's block explorer: the new issuer id (its first indexed parameter), and the block the transaction is in. That block is where the new registry's chain of seals starts.
+4. **The lab admin registers the issuer on the new registry** (spec 8.7, step 1), from the lab's wallet on the new chain, as in [RB-02](RB-02-add-an-organization.md) step 1: the operator prints the call with `issuer:register-call --chain <new chain id> --registry <address>`, and once it is sent reads the new issuer id and its block with `issuer:registered --chain <new chain id> --tx <hash>`. The metadata may be left zero; step 10 sets it. The block is where the new registry's chain of seals starts.
 
 5. **Note the old chain's newest block** at the agreed time, from its block explorer. It becomes the old registry's `toBlock` in the lab's document: the last block of the old chain in which the lab recorded new records. Corrections, and anything still queued for the old chain, land after it, and readers still accept them.
 

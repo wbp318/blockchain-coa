@@ -1,7 +1,7 @@
 // Transactions for the issuer admin (spec 9.1, 10.2). The service never holds the admin key: it
 // prepares the call, and the admin sends it from their own wallet.
 import type { Address, Hash } from "@vcoa/core";
-import { encodeFunctionData, type Hex } from "viem";
+import { decodeEventLog, encodeFunctionData, type Hex } from "viem";
 import { coaRegistryAbi } from "./abi.ts";
 
 export interface PreparedCall {
@@ -147,4 +147,49 @@ export function prepareRegisterIssuer(p: {
       args: [`0x${hash}`, p.metadataURI ?? ""],
     }),
   };
+}
+
+/** An issuer as its `IssuerRegistered` event announced it (7.4). */
+export interface RegisteredIssuer {
+  /** The registry that emitted the event, lowercase. */
+  registry: Address;
+  issuerId: number;
+  /** The sender of `registerIssuer`, lowercase: the issuer's admin. */
+  admin: Address;
+  metadataHash: Hash;
+  metadataURI: string;
+}
+
+/**
+ * The issuers a transaction registered, read from its receipt's logs: the issuer id, the admin,
+ * and which registry. Logs of other events or other contracts are skipped; `registry`, if given,
+ * keeps only that registry's.
+ */
+export function issuersRegistered(
+  logs: readonly { address: string; data: Hex; topics: readonly Hex[] }[],
+  registry?: Address,
+): RegisteredIssuer[] {
+  const out: RegisteredIssuer[] = [];
+  for (const log of logs) {
+    const from = log.address.toLowerCase();
+    if (registry !== undefined && from !== registry.toLowerCase()) continue;
+    const [topic0, ...rest] = log.topics;
+    if (topic0 === undefined) continue;
+    const ev = (() => {
+      try {
+        return decodeEventLog({ abi: coaRegistryAbi, data: log.data, topics: [topic0, ...rest] });
+      } catch {
+        return undefined; // not one of the registry's events
+      }
+    })();
+    if (ev?.eventName !== "IssuerRegistered") continue;
+    out.push({
+      registry: from as Address,
+      issuerId: Number(ev.args.issuerId),
+      admin: ev.args.admin.toLowerCase() as Address,
+      metadataHash: ev.args.metadataHash.slice(2) as Hash,
+      metadataURI: ev.args.metadataURI,
+    });
+  }
+  return out;
 }

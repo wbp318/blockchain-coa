@@ -25,11 +25,23 @@ A new lab joins the deployment, or a test lab is set up on staging (plan P8.5).
 
 ## Steps
 
-1. **The lab admin registers the issuer on the records chain.** From the lab's multi-signature wallet, call `registerIssuer(metadataHash, metadataURI)` on the registry. The sender becomes the issuer's admin, so it must be the multi-signature wallet itself, never one key holder's own address ([SPEC.md 7.4](../../SPEC.md#74-functions)). The metadata hash may be zero (64 zeros) and the URI empty: the lab sets both in step 12.
-   - The issuer id is in the transaction's `IssuerRegistered` event: its first indexed parameter, `issuerId`. Note it, and the transaction's block number.
-   - Gap: no command prints this call. `prepareRegisterIssuer` in [packages/chain/src/admin.ts](../../packages/chain/src/admin.ts) encodes it but nothing exposes it, so the admin builds it in the wallet's transaction builder from the registry's ABI ([packages/chain/src/abi.ts](../../packages/chain/src/abi.ts)).
+1. **The lab admin registers the issuer on the records chain.** The operator prints the call, in the worker's container:
 
-2. **The lab admin registers the lab's issuer on the seal chain** the same way, from the wallet on Ethereum (Sepolia in staging), and notes that issuer id. The lab seals its own records under it ([SPEC.md 8.5](../../SPEC.md#85-the-ethereum-seal-normative), "Who seals"). Sealing is mandatory in production (rule R3).
+   ```bash
+   node --conditions=source apps/worker/src/cli.ts issuer:register-call --chain 84532 --registry <registry address>
+   ```
+
+   It checks that the address holds the registry on that chain, since a transaction to an address with no contract succeeds and registers nothing, and prints the call: `registerIssuer(metadataHash, metadataURI)` with the hash zero and the URI empty, which the lab sets in step 12. The lab admin sends it with no value from the lab's multi-signature wallet, in the wallet's transaction builder. The sender becomes the issuer's admin, so it must be the multi-signature wallet itself, never one key holder's own address ([SPEC.md 7.4](../../SPEC.md#74-functions)).
+
+   Then the operator reads the issuer id and the block from the admin's transaction:
+
+   ```bash
+   node --conditions=source apps/worker/src/cli.ts issuer:registered --chain 84532 --tx <transaction hash> --registry <registry address>
+   ```
+
+   It prints `issuer <id> on the registry at <address>, chain 84532: admin <address>, block <n>`, and a warning if the admin is a single key rather than a wallet contract. Until the block is final it says so and exits 1, because a reorganization could still change the id; run it again then. Note the issuer id and the block.
+
+2. **The lab admin registers the lab's issuer on the seal chain** the same way, from the wallet on Ethereum (Sepolia in staging): `issuer:register-call` and `issuer:registered` with `--chain 11155111`. Note that issuer id. The lab seals its own records under it ([SPEC.md 8.5](../../SPEC.md#85-the-ethereum-seal-normative), "Who seals"). Sealing is mandatory in production (rule R3).
 
 3. **The operator makes the signing key** in the key service. In staging, add its name to the `SIGNER_KEYS` variable (for example `["signer-test-lab","signer-example-lab"]`). The template makes an HSM-backed P-256K key under that name that only the worker's identity can sign with. With AWS KMS instead, the key is `ECC_SECG_P256K1`, usable only by the worker's role ([apps/worker/README.md](../../apps/worker/README.md)).
 
@@ -116,7 +128,7 @@ No command removes an organization. Before the lab has recorded anything, leave 
 
 ## What is recorded
 
-- Audit log: `org.create`, `org.sealer.set`, `vrf-key.create`, `user.create`, and `signer.create` twice (records chain, then seal chain), each by `operator`; then the lab's own `auth.totp.enrol`, `settings.issuer-metadata.prepare`, and the worker's `settings.issuer-metadata.activate`.
+- Audit log: nothing for steps 1 and 2, which only read the chain; then `org.create`, `org.sealer.set`, `vrf-key.create`, `user.create`, and `signer.create` twice (records chain, then seal chain), each by `operator`; then the lab's own `auth.totp.enrol`, `settings.issuer-metadata.prepare`, and the worker's `settings.issuer-metadata.activate`.
 - Alerts: `signer-changed` (info) when the signer is authorized on each chain, and `metadata-changed` (info) when the document's hash matches the active one. Until the signer is authorized, anything queued waits and raises `signer-not-authorized`; the first audit-log checkpoint, an hour after the worker first sees the organization, is usually that first thing.
 - Outside the application: the change to `SIGNER_KEYS` and `VERIFY_HOSTS`, the DNS records, and the deployment run.
 
@@ -124,4 +136,4 @@ No command removes an organization. Before the lab has recorded anything, leave 
 
 - [SPEC.md 5.1](../../SPEC.md#51-organizations-and-deployment), [SPEC.md 6.5](../../SPEC.md#65-issuer-identity), [SPEC.md 7.4](../../SPEC.md#74-functions), [SPEC.md 8.5](../../SPEC.md#85-the-ethereum-seal-normative), [SPEC.md 9.1](../../SPEC.md#91-lab-console), [SPEC.md 10.2](../../SPEC.md#102-keys); plan P8.5, P11.2, P11.5.
 - [tools/infra/README.md](../../tools/infra/README.md), steps 4 to 6; [apps/gateway/README.md](../../apps/gateway/README.md).
-- Tests: [tests/e2e/specs/empty-org.spec.ts](../../tests/e2e/specs/empty-org.spec.ts), "a new lab: set up, record an intake, publish a COA, and verify it", which starts from an organization as the operator leaves it (issuer registered, keys made, a first administrator) and does steps 12 and 13 in the console, on one chain without sealing; [tests/e2e/specs/console-lab.spec.ts](../../tests/e2e/specs/console-lab.spec.ts), "the signer is authorized; new details are prepared, sent from the admin's wallet, and confirmed"; [packages/contracts/test/CoaRegistry.multisig.t.sol](../../packages/contracts/test/CoaRegistry.multisig.t.sol), the issuer admin as a 2-of-3 wallet.
+- Tests: [apps/worker/test/issuers.test.ts](../../apps/worker/test/issuers.test.ts), "the operator's commands: the call to send, then the issuer id once its block is final", and the refusals; [tests/e2e/specs/empty-org.spec.ts](../../tests/e2e/specs/empty-org.spec.ts), "a new lab: set up, record an intake, publish a COA, and verify it", which starts from an organization as the operator leaves it (issuer registered, keys made, a first administrator) and does steps 12 and 13 in the console, on one chain without sealing; [tests/e2e/specs/console-lab.spec.ts](../../tests/e2e/specs/console-lab.spec.ts), "the signer is authorized; new details are prepared, sent from the admin's wallet, and confirmed"; [packages/contracts/test/CoaRegistry.multisig.t.sol](../../packages/contracts/test/CoaRegistry.multisig.t.sol), the issuer admin as a 2-of-3 wallet.
