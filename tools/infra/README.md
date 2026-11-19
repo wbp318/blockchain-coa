@@ -50,6 +50,16 @@ release (downloaded once from Microsoft and checked against the SHA-256 GitHub r
 checks the properties above. The images come from `Dockerfile`; CI builds and starts both on every
 push ([.github/workflows/ci.yml](../../.github/workflows/ci.yml), job *Container images*), since no development machine has Docker.
 
+The Node base image and the Dockerfile's syntax frontend are pinned by digest as well as tag, and [test/dockerfile.test.ts](test/dockerfile.test.ts) fails if one is not. To move to a new Node release (one at least two weeks old), read the multi-platform index digest of its tag from Docker Hub without Docker:
+
+```bash
+tag=24.12.0-bookworm-slim
+tok=$(curl -s "https://auth.docker.io/token?service=registry.docker.io&scope=repository:library/node:pull" | python -c "import sys,json; print(json.load(sys.stdin)['token'])")
+curl -sI -H "Authorization: Bearer $tok"   -H "Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json"   "https://registry-1.docker.io/v2/library/node/manifests/$tag" | grep -i docker-content-digest
+```
+
+and put both the tag and the digest in `NODE_IMAGE`. The syntax frontend is `docker/dockerfile`, tag `1`, read the same way.
+
 Rough cost for staging: $30 to $55 a month, most of it the database (about $15), the always-on
 worker (about $10), the registry ($5), and Key Vault HSM keys ($1 each a month). The gateway costs
 almost nothing while it has no visitors, at the price of a cold start of a few seconds.

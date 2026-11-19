@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1
+# syntax=docker/dockerfile:1@sha256:4edf897a3ffa55b89f906fc8cc78afdb3f1834cc9c7083565e611a8a7d5fe99e
 # The two production images (plan P8.2), built by CI from the repository root, never on a
 # development machine (which has no Docker):
 #   docker build -f tools/infra/Dockerfile --target gateway -t vcoa-gateway .
@@ -6,8 +6,12 @@
 # The apps run from their TypeScript sources under Node's type stripping, as `pnpm start` does;
 # only the console and the verifier are built, by Vite. The verifier's build hash is printed, so a
 # deployment can be checked against the published one (spec 9.4).
+#
+# Base images are pinned by digest as well as tag: a tag can be moved by whoever controls it, a
+# digest cannot (docs/security.md). To update one, read the multi-platform index digest of the new
+# tag from the registry, as tools/infra/README.md says, and change both here.
 
-ARG NODE_IMAGE=node:24.12.0-bookworm-slim
+ARG NODE_IMAGE=node:24.12.0-bookworm-slim@sha256:7326fb2dbdce998edd72140946851be64ef4a643e8715e138ca467e8e9d92c99
 
 FROM ${NODE_IMAGE} AS base
 ENV CI=true PNPM_HOME=/pnpm

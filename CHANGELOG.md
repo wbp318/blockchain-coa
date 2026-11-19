@@ -30,6 +30,7 @@ Phase 10, hardening (P10.1 to P10.8 and P10.10 so far).
 - **Rules re-read (P10.10).** Every rule the spec cites was re-read from its current text and the citations corrected. The `us-tx-hemp` profile now requires the sample's received date instead of its collection date (25 TAC §300.301(d)(6)) and accepts a cultivator as the producer (§300.301(d)(2)); a COA drafted from an intake already has the received date.
 - **Console.** A new COA draft starts with no overall result, so the publisher must choose it from the PDF before it can be submitted (it started at Pass). An approver can unpublish a COA from its page, with a reason and a fresh code, where before only the API could.
 - **Second factors.** Users' TOTP secrets are kept in the secret store, encrypted under `SECRETS_MASTER_KEY`, and the database holds only references; a secret stored the old way moves into the store at its user's next sign-in. An administrator can reset another user's second factor (a lost authenticator) from **Settings > Users**, with a fresh code; the user's sessions end and they set up a new one at their next sign-in.
+- **Container images.** The Node base image and the Dockerfile's syntax frontend are pinned by digest, and a test fails if one is not.
 
 Validation impact: **Re-qualify**. Sign-in, the console's issuing flow, the verifier, and the API all changed.
 

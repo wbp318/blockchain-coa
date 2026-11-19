@@ -56,7 +56,6 @@ Found while building, each with where it is described. None lets anyone forge, a
 ### Security, before launch ([docs/security.md](docs/security.md#open-items))
 
 - [ ] Password change and reset; passkeys.
-- [ ] Pin container base images by digest.
 - [ ] Review error logging before logs are shipped elsewhere.
 - [ ] Production: a database login with only the `app` role's rights, migrations run apart, and private endpoints (Phase 11).
 - [ ] A shared store for rate limits once there is more than one API instance.

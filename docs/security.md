@@ -40,6 +40,7 @@ flowchart LR
 | Every dependency's licence is allowed | [license-policy.json](../license-policy.json), `pnpm check:licenses` | CI |
 | No high or critical advisory against any dependency, unless accepted with a reason and a review date; a development-only acceptance fails once the package reaches production. Run on every push and weekly | [audit-policy.json](../audit-policy.json), [scripts/check-audit.ts](../scripts/check-audit.ts), [security.yml](../.github/workflows/security.yml) | [check-audit.test.ts](../scripts/check-audit.test.ts) |
 | Every GitHub Action is pinned to a commit SHA; every workflow's token is read-only unless a job needs more; no `pull_request_target` | [.github/workflows](../.github/workflows) | [workflows.test.ts](../scripts/workflows.test.ts) |
+| The container images' Node base image and Dockerfile syntax frontend are pinned by digest | [tools/infra/Dockerfile](../tools/infra/Dockerfile) | [dockerfile.test.ts](../tools/infra/test/dockerfile.test.ts) |
 | Deployment authenticates to Azure with OpenID Connect, with no stored password | [deploy-staging.yml](../.github/workflows/deploy-staging.yml) | review |
 | `core` depends on `@noble/hashes`, `@noble/curves`, and zod only | [packages/core/package.json](../packages/core/package.json) | review |
 | The verifier builds reproducibly (Windows and Linux give one hash) and every script carries a subresource integrity hash | [apps/verifier/tooling](../apps/verifier/tooling) | [build.test.ts](../apps/verifier/test/build.test.ts); CI's reproducible-build job |
@@ -103,7 +104,6 @@ alter, or hide a record; those defences are the ones above.
 | No password change or reset; no passkeys (spec 9.1 allows passkey or TOTP; TOTP is built) | Admins can disable a user and create a new one | before launch |
 | The API connects to Postgres as the server's administrator login, switching to the `app` role; migrations run at start-up | Staging only; production needs a login role with only `app`'s rights and migrations run apart | Phase 11 deployment |
 | Key Vault, storage, and Postgres accept public network traffic (Postgres from Azure services) | Staging only; production uses private endpoints | Phase 11 deployment |
-| Container base images are pinned by tag, not digest | Images are rebuilt by CI from the lockfile | before launch |
 | Rate limits are counted per API instance, in memory | Enough to slow guessing at one instance; a shared store when there are several | when scaled out |
 | An unexpected error is logged whole | Errors carry no secrets today; review when logging is shipped elsewhere | before launch |
 
