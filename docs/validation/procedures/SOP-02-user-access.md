@@ -78,7 +78,8 @@ The qualification run ([SOP-01](SOP-01-validation-and-change-control.md)) signs 
 3. Revoke any API key the person could have copied, and replace it.
 4. If they hold an issuer admin wallet key, follow [SOP-08](SOP-08-issuer-keys.md).
 5. For a lost or replaced authenticator, an administrator first confirms the request comes from the person [the lab's way of confirming identity], then chooses **Reset second factor** beside them, with a fresh code. Their sessions end at once, and at their next sign-in they set up an authenticator app again. An administrator's own second factor is reset by another administrator.
-6. The console cannot reset a password yet. For a forgotten password, disable the account and add a new one. Email addresses are unique within the lab's organization, so the new account needs a different address [the lab's convention].
+6. For a forgotten password, an administrator confirms the request as in step 5, chooses **Reset password** beside the person, and gives them the new password shown, in person or by [the lab's secure channel]; it is not shown again. Their sessions end at once.
+7. Each user changes their own password under **Your account**, with the current one and a fresh code, [when the lab's policy says, and] at once if they think it is known to someone else. Their sessions on other computers end.
 
 ### API keys
 

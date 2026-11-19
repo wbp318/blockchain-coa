@@ -55,7 +55,7 @@ Found while building, each with where it is described. None lets anyone forge, a
 
 ### Security, before launch ([docs/security.md](docs/security.md#open-items))
 
-- [ ] Password change and reset; passkeys.
+- [ ] Passkeys (spec 9.1 allows them; TOTP is built).
 - [ ] Production: a database login with only the `app` role's rights, migrations run apart, and private endpoints (Phase 11).
 - [ ] A shared store for rate limits once there is more than one API instance.
 

@@ -106,6 +106,44 @@ describe("users", () => {
     expect((await other.req("PATCH", `/api/v1/users/${me}`, { roles: [] })).status).toBe(400);
   });
 
+  test("a forgotten password: an admin sets a new one, and the user's sessions end", async () => {
+    const env = await makeEnv();
+    const admin = await signedIn(env, "admin@lab.example", ["admin"]);
+    const pub = await signedIn(env, "pub@lab.example", ["publisher"]);
+    const id = (await pub.get("/api/v1/auth/me")).json.userId as string;
+    const me = (await admin.get("/api/v1/auth/me")).json.userId as string;
+    const fresh = "the-new-password-9";
+
+    // Not their own (that is changed from their account), not too short, not by a non-admin.
+    expect(
+      (await admin.post(`/api/v1/users/${me}/reset-password`, { password: fresh })).status,
+    ).toBe(409);
+    expect(
+      (await admin.post(`/api/v1/users/${id}/reset-password`, { password: "short" })).status,
+    ).toBe(400);
+    expect((await pub.post(`/api/v1/users/${id}/reset-password`, { password: fresh })).status).toBe(
+      403,
+    );
+
+    expect(
+      (await admin.post(`/api/v1/users/${id}/reset-password`, { password: fresh })).status,
+    ).toBe(200);
+    expect(await lastAudit(env)).toMatchObject({
+      action: "user.password.reset",
+      subject: `user:${id}`,
+    });
+    expect(JSON.stringify(await lastAudit(env))).not.toContain(fresh);
+    expect((await pub.get("/api/v1/auth/me")).status).toBe(401);
+    const sign = (password: string) =>
+      new Client(env).post("/api/v1/auth/login", {
+        organization: "demo-lab",
+        email: "pub@lab.example",
+        password,
+      });
+    expect((await sign(PASSWORD)).status).toBe(401);
+    expect((await sign(fresh)).json.secondFactor).toBe("required");
+  });
+
   test("a lost authenticator: an admin resets the user's second factor, and they set it up again", async () => {
     const env = await makeEnv();
     const admin = await signedIn(env, "admin@lab.example", ["admin"]);

@@ -49,6 +49,7 @@ test("every page: axe clean in dark mode, and nothing scrolls sideways at 320 pi
     "/settings/users",
     "/settings/api-keys",
     "/settings/organization",
+    "/account",
   ];
   await page.emulateMedia({ colorScheme: "dark" });
   for (const path of paths) {

@@ -216,6 +216,18 @@ describe("every state change writes an audit entry", () => {
       const id = (await other.get("/api/v1/auth/me")).json.userId as string;
       return () => admin.post(`/api/v1/users/${id}/reset-second-factor`);
     },
+    "POST /api/v1/users/:id/reset-password": async (env) => {
+      const admin = await signedIn(env, "admin-password@lab.example", ["admin"]);
+      const other = await signedIn(env, "password-target@lab.example", ["receiver"]);
+      const id = (await other.get("/api/v1/auth/me")).json.userId as string;
+      return () =>
+        admin.post(`/api/v1/users/${id}/reset-password`, { password: "a-new-password-1" });
+    },
+    "POST /api/v1/auth/password": async (env) => {
+      const c = await signedIn(env, "own-password@lab.example", ["receiver"]);
+      return () =>
+        c.post("/api/v1/auth/password", { current: PASSWORD, password: "a-new-password-2" });
+    },
     "POST /api/v1/audit-packages": async (env) => {
       await publishIssuerMetadata(env);
       const auditor = await signedIn(env, "auditor-package@lab.example", ["auditor"]);

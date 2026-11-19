@@ -15,6 +15,7 @@ export type Route =
   | { name: "evidence-leaf"; hash: string }
   | { name: "audit" }
   | { name: "settings"; tab: string }
+  | { name: "account" }
   | { name: "missing" };
 
 export function parseRoute(pathname: string): Route {
@@ -44,6 +45,7 @@ export function parseRoute(pathname: string): Route {
     return /^[0-9a-f]{64}$/.test(b) ? { name: "evidence-leaf", hash: b } : { name: "missing" };
   }
   if (a === "audit" && b === undefined) return { name: "audit" };
+  if (a === "account" && b === undefined) return { name: "account" };
   if (a === "settings") return { name: "settings", tab: b ?? "lab" };
   return { name: "missing" };
 }

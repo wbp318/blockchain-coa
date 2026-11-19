@@ -8,6 +8,7 @@ import {
   expectAccessible,
   firstSignIn,
   navLinks,
+  password,
   signedInAs,
   watchCsp,
 } from "./console-helpers.ts";
@@ -172,4 +173,60 @@ test("organization: the profile changes what forms ask for; the accent colour re
     await save();
   }
   expect((await verifierConfig()).branding).toEqual({});
+});
+
+test("a forgotten password: the admin sets a new one, shown once, and the user signs in with it", async ({
+  browser,
+  request,
+}) => {
+  // The user first, so the admin's list has them.
+  const target = await signedInAs(browser, request, ["receiver"]);
+  const { page: admin } = await signedInAs(browser, request, ["admin"], "/settings/users");
+  const row = admin.getByRole("row", { name: new RegExp(target.user.email) });
+  await row.getByRole("button", { name: `Reset password of ${target.user.email}` }).click();
+  const notice = admin.getByRole("status").filter({ hasText: "new password is" });
+  await expect(notice).toContainText(target.user.email);
+  const fresh = (await notice.locator("code.secret").textContent()) ?? "";
+  expect(fresh).toHaveLength(16);
+  await expectAccessible(admin);
+
+  // Their session has ended; the old password no longer works, the new one does.
+  await target.page.reload();
+  await password(target.page, target.user);
+  await expect(target.page.getByRole("alert")).toBeVisible();
+  await password(target.page, target.user, fresh);
+  await target.page.getByLabel("Code", { exact: true }).fill(await code(request, target.secret));
+  await target.page.getByRole("button", { name: "Sign in" }).click();
+  await expect(target.page.getByTestId("org-name")).toHaveText("Demo Lab");
+});
+
+test("a user changes their own password from their account", async ({ browser, request }) => {
+  const { page, user, secret } = await signedInAs(browser, request, ["auditor"]);
+  await page.getByRole("link", { name: "Your account" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Your account" })).toBeVisible();
+  await expectAccessible(page);
+  const fresh = "a-brand-new-password";
+  await page.getByLabel("Current password").fill(user.password);
+  await page.getByLabel("New password", { exact: true }).fill(fresh);
+  await page.getByLabel("New password again").fill("not-the-same-password");
+  await page.getByRole("button", { name: "Change the password" }).click();
+  await expect(page.getByRole("alert")).toContainText("not the same");
+  await page.getByLabel("New password again").fill(fresh);
+  await advance(request, 301);
+  await page.getByRole("button", { name: "Change the password" }).click();
+  const dialog = page.getByRole("dialog", { name: "Confirm it's you" });
+  await dialog.getByLabel("Code").fill(await code(request, secret));
+  await dialog.getByRole("button", { name: "Confirm" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "password is changed" })).toBeVisible();
+  await expectAccessible(page);
+
+  // The next sign-in takes the new password.
+  const again = await (
+    await browser.newContext({ baseURL: test.info().project.use.baseURL as string })
+  ).newPage();
+  await again.goto("/");
+  await password(again, user, fresh);
+  await again.getByLabel("Code", { exact: true }).fill(await code(request, secret));
+  await again.getByRole("button", { name: "Sign in" }).click();
+  await expect(again.getByTestId("org-name")).toHaveText("Demo Lab");
 });

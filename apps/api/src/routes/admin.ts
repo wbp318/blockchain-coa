@@ -177,6 +177,46 @@ export function adminRoutes(ctx: Ctx): void {
   registry.add(
     app,
     {
+      method: "post",
+      path: "/api/v1/users/:id/reset-password",
+      summary:
+        "Give a user a new password (a forgotten one): their sessions end; the administrator gives it to them",
+      access: "admin",
+      stepUp: true,
+      mutating: true,
+      tags: ["admin"],
+      body: z.strictObject({ password: z.string().min(MIN_PASSWORD_LENGTH) }),
+    },
+    async (c, body) => {
+      const p = ctx.principal(c);
+      const id = c.req.param("id") ?? "";
+      if (!UUID.test(id)) throw new Problem(404, "Not found", "no such user");
+      if (p.kind === "user" && id === p.userId) {
+        throw new Problem(409, "Conflict", "change your own password from your account");
+      }
+      const passwordHash = await hashPassword(body.password);
+      const at = now();
+      await ctx.mutate(
+        p.orgId,
+        async (tx, audit) => {
+          const [u] = await tx.select({ id: users.id }).from(users).where(eq(users.id, id));
+          if (u === undefined) throw new Problem(404, "Not found", "no such user");
+          await tx.update(users).set({ passwordHash }).where(eq(users.id, id));
+          await tx
+            .update(sessions)
+            .set({ revokedAt: at })
+            .where(and(eq(sessions.userId, id), isNull(sessions.revokedAt)));
+          await audit({ action: "user.password.reset", subject: `user:${id}` });
+        },
+        actorOf(p),
+      );
+      return c.json({ ok: true });
+    },
+  );
+
+  registry.add(
+    app,
+    {
       method: "get",
       path: "/api/v1/api-keys",
       summary: "The organization's API keys, without their secrets",

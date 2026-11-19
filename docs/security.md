@@ -102,7 +102,7 @@ alter, or hide a record; those defences are the ones above.
 | Item | Why it is open | Settled by |
 |---|---|---|
 | API keys do not expire; sessions end after 12 hours, not after idleness | A product choice: labs' agents run unattended | owner, before launch |
-| No password change or reset; no passkeys (spec 9.1 allows passkey or TOTP; TOTP is built) | Admins can disable a user and create a new one | before launch |
+| No passkeys (spec 9.1 allows passkey or TOTP; TOTP is built); no self-service reset of a forgotten password, since the service sends no email | An administrator gives the user a new password | before launch |
 | The API connects to Postgres as the server's administrator login, switching to the `app` role; migrations run at start-up | Staging only; production needs a login role with only `app`'s rights and migrations run apart | Phase 11 deployment |
 | Key Vault, storage, and Postgres accept public network traffic (Postgres from Azure services) | Staging only; production uses private endpoints | Phase 11 deployment |
 | Rate limits are counted per API instance, in memory | Enough to slow guessing at one instance; a shared store when there are several | when scaled out |

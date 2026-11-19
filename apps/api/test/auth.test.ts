@@ -174,6 +174,72 @@ describe("sign-in", () => {
     expect((await c.post("/api/v1/auth/second-factor", { code: "000000" })).status).toBe(401);
   });
 
+  test("a user changes their own password: the current one and a fresh code; other sessions end", async () => {
+    const env = await makeEnv();
+    const c = await signedIn(env, "ann@lab.example", ["receiver"]);
+    // A second session of the same user, elsewhere.
+    const elsewhere = new Client(env) as Client & { secret: string };
+    await elsewhere.post("/api/v1/auth/login", {
+      organization: "demo-lab",
+      email: "ann@lab.example",
+      password: PASSWORD,
+    });
+    elsewhere.secret = c.secret;
+    await secondFactor(env, elsewhere);
+    const fresh = "ann-new-password-1";
+
+    expect(
+      (await c.post("/api/v1/auth/password", { current: "wrong-password", password: fresh }))
+        .status,
+    ).toBe(403);
+    expect(
+      (await c.post("/api/v1/auth/password", { current: PASSWORD, password: PASSWORD })).status,
+    ).toBe(422);
+    expect(
+      (await c.post("/api/v1/auth/password", { current: PASSWORD, password: "short" })).status,
+    ).toBe(400);
+    // A fresh code is needed.
+    env.clock.advance(301);
+    expect(
+      (await c.post("/api/v1/auth/password", { current: PASSWORD, password: fresh })).json.stepUp,
+    ).toBe(true);
+    await secondFactor(env, c);
+
+    expect(
+      (await c.post("/api/v1/auth/password", { current: PASSWORD, password: fresh })).status,
+    ).toBe(200);
+    // This session goes on; the other has ended.
+    expect((await c.get("/api/v1/auth/me")).status).toBe(200);
+    expect((await elsewhere.get("/api/v1/auth/me")).status).toBe(401);
+    const login = (password: string) =>
+      new Client(env).post("/api/v1/auth/login", {
+        organization: "demo-lab",
+        email: "ann@lab.example",
+        password,
+      });
+    expect((await login(PASSWORD)).status).toBe(401);
+    expect((await login(fresh)).status).toBe(200);
+  });
+
+  test("wrong current passwords are limited with the user's codes", async () => {
+    const env = await makeEnv();
+    const c = await signedIn(env, "ann@lab.example", ["receiver"]);
+    for (let i = 0; i < 5; i++) {
+      expect(
+        (
+          await c.post("/api/v1/auth/password", {
+            current: `wrong-${i}`,
+            password: "ann-new-password-1",
+          })
+        ).status,
+      ).toBe(403);
+    }
+    expect(
+      (await c.post("/api/v1/auth/password", { current: PASSWORD, password: "ann-new-password-1" }))
+        .status,
+    ).toBe(429);
+  });
+
   test("a code cannot be used twice", async () => {
     const env = await makeEnv();
     const a = await signedIn(env, "a@lab.example", ["admin"]);

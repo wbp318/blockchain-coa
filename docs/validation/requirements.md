@@ -400,7 +400,6 @@ Tests:
 - [tests/e2e/specs/console-corrections.spec.ts](../../tests/e2e/specs/console-corrections.spec.ts) › correct a COA: a new draft from it, approved, and the old one shown as replaced
 - [apps/api/test/organization.test.ts](../../apps/api/test/organization.test.ts) › administrators only, with a fresh code
 - [apps/api/test/auth.test.ts](../../apps/api/test/auth.test.ts) › the TOTP secret is kept in the secret store; the database holds only its reference
-- [apps/api/test/admin.test.ts](../../apps/api/test/admin.test.ts) › a lost authenticator: an admin resets the user's second factor, and they set it up again
 
 Not shown by these tests: a stale second factor refused on correction and withdrawal at the API; the browser tests show the console asking for a fresh one.
 
@@ -663,3 +662,19 @@ Tests:
 - [apps/worker/test/scenarios.test.ts](../../apps/worker/test/scenarios.test.ts) › T13: while the sequencer refuses the service, deposits carry the waiting records; the worker then confirms them from the chain
 
 Not shown by these tests: the chain's own derivation of the deposit, which the local rehearsal simulates; rule R4's rehearsal on the test networks waits for the contract there (plan P8.4; [docs/runbooks/RB-07-forced-inclusion.md](../runbooks/RB-07-forced-inclusion.md)).
+
+### UR-48 Passwords and lost second factors
+
+A user can change their own password with the current one and a fresh second factor. An administrator can give another user a new password or clear their lost second factor, never their own; each ends that user's sessions and is recorded in the audit log.
+
+Source: spec [9.1](../../SPEC.md#91-lab-console)
+
+Tests:
+- [apps/api/test/auth.test.ts](../../apps/api/test/auth.test.ts) › a user changes their own password: the current one and a fresh code; other sessions end
+- [apps/api/test/auth.test.ts](../../apps/api/test/auth.test.ts) › wrong current passwords are limited with the user's codes
+- [apps/api/test/admin.test.ts](../../apps/api/test/admin.test.ts) › a forgotten password: an admin sets a new one, and the user's sessions end
+- [apps/api/test/admin.test.ts](../../apps/api/test/admin.test.ts) › a lost authenticator: an admin resets the user's second factor, and they set it up again
+- [tests/e2e/specs/console-settings.spec.ts](../../tests/e2e/specs/console-settings.spec.ts) › a forgotten password: the admin sets a new one, shown once, and the user signs in with it
+- [tests/e2e/specs/console-settings.spec.ts](../../tests/e2e/specs/console-settings.spec.ts) › a user changes their own password from their account
+
+Not shown by these tests: passkeys, which are not built; a user resetting a forgotten password without an administrator, which the service does not offer, since it sends no email.

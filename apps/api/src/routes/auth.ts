@@ -1,12 +1,17 @@
 // Sign-in (spec 9.1): password, then a second factor (TOTP). A user without TOTP enrols first.
 import { randomUUID } from "node:crypto";
 import { memberships, organizations, sessions, users } from "@vcoa/db";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull, ne } from "drizzle-orm";
 import type { Context } from "hono";
 import { deleteCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import type { Ctx } from "../app.ts";
-import { verifyNobody, verifyPassword } from "../auth/password.ts";
+import {
+  hashPassword,
+  MIN_PASSWORD_LENGTH,
+  verifyNobody,
+  verifyPassword,
+} from "../auth/password.ts";
 import { SESSION_COOKIE } from "../auth/principal.ts";
 import { newToken, tokenHash } from "../auth/tokens.ts";
 import { base32Decode, newTotpSecret, otpauthUri, verifyTotp } from "../auth/totp.ts";
@@ -242,6 +247,73 @@ export function authRoutes(ctx: Ctx): void {
         });
       });
       deleteCookie(c, SESSION_COOKIE, { path: "/" });
+      return c.json({ ok: true });
+    },
+  );
+
+  registry.add(
+    app,
+    {
+      method: "post",
+      path: "/api/v1/auth/password",
+      summary:
+        "Change your own password, with the current one and a fresh second factor; your other sessions end",
+      access: "read",
+      stepUp: true,
+      mutating: true,
+      tags: ["auth"],
+      body: z.strictObject({
+        current: z.string().min(1),
+        password: z.string().min(MIN_PASSWORD_LENGTH),
+      }),
+    },
+    async (c, body) => {
+      const p = ctx.principal(c);
+      if (p.kind !== "user") throw new Problem(403, "Forbidden", "a signed-in user only");
+      // Wrong current passwords share the user's budget for wrong codes (spec 9.1).
+      const wait = perUser.blocked(p.userId);
+      if (wait !== undefined) return tooMany(c, wait);
+      if (body.password === body.current) {
+        throw new Problem(422, "Unprocessable", "the new password is the same as the current one");
+      }
+      const passwordHash = await hashPassword(body.password);
+      const at = now();
+      const ok = await ctx.mutate(p.orgId, async (tx, audit) => {
+        const [u] = await tx
+          .select({ passwordHash: users.passwordHash })
+          .from(users)
+          .where(eq(users.id, p.userId));
+        if (u === undefined || !(await verifyPassword(body.current, u.passwordHash))) {
+          await audit({
+            actor: `user:${p.userId}`,
+            action: "auth.password.change.failed",
+            subject: `user:${p.userId}`,
+          });
+          return false;
+        }
+        await tx.update(users).set({ passwordHash }).where(eq(users.id, p.userId));
+        // Every other session ends: one opened with the old password is not kept.
+        await tx
+          .update(sessions)
+          .set({ revokedAt: at })
+          .where(
+            and(
+              eq(sessions.userId, p.userId),
+              isNull(sessions.revokedAt),
+              ne(sessions.id, p.sessionId),
+            ),
+          );
+        await audit({
+          actor: `user:${p.userId}`,
+          action: "auth.password.change",
+          subject: `user:${p.userId}`,
+        });
+        return true;
+      });
+      if (!ok) {
+        perUser.hit(p.userId);
+        throw new Problem(403, "Forbidden", "the current password is wrong");
+      }
       return c.json({ ok: true });
     },
   );

@@ -1039,6 +1039,8 @@ A web application for the lab's staff.
 
 **Roles.** `receiver` (create intakes), `publisher` (create and submit COAs), `approver` (approve, supersede, revoke), `admin` (users, API keys, settings), `auditor` (read-only, exports). A user may hold several. Sign-in requires a second factor (passkey or TOTP). Approval, supersession, revocation, and any settings change require a fresh second-factor check.
 
+**Passwords and lost second factors.** A user changes their own password with the current one and a fresh second factor; their other sessions end. An administrator, with a fresh second factor, can give another user a new password, shown once, or clear their second factor so that they set one up again at their next sign-in; either ends that user's sessions. Nobody does either to themselves, so an administrator's own needs another administrator. A user's TOTP secret is held in the service's secret store (10.2), and the database keeps only its reference.
+
 **Sign-in limits.** A refusal says the same thing, after the same password-hashing work, whether the organization, the user, or the password was wrong, so neither the answer nor its timing tells which accounts exist. Failed attempts are counted in 15-minute windows: 10 per account (organization and email), 50 per client address, and 5 second-factor codes per user. Past any of them, sign-in answers `429` with `Retry-After` until the window ends, even for the right password or code. Confirming the second factor replaces the session token, so a token seen before it, on a shared machine or in a log, never becomes a signed-in session.
 
 | Area | What it does |

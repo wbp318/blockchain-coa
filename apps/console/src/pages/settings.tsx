@@ -122,6 +122,7 @@ function Users({ api, me }: { api: Api; me: Me }) {
   const [adding, setAdding] = useState(false);
   const [created, setCreated] = useState<{ email: string; password: string }>();
   const [reset, setReset] = useState<string>();
+  const [passwordReset, setPasswordReset] = useState<{ email: string; password: string }>();
 
   const update = (id: string, change: { roles?: Role[]; disabled?: boolean }) =>
     act(async () => {
@@ -134,6 +135,14 @@ function Users({ api, me }: { api: Api; me: Me }) {
     act(async () => {
       await api.post(`/api/v1/users/${u.id}/reset-second-factor`);
       setReset(u.email);
+      list.reload();
+    });
+
+  const resetPassword = (u: User) =>
+    act(async () => {
+      const password = newPassword();
+      await api.post(`/api/v1/users/${u.id}/reset-password`, { password });
+      setPasswordReset({ email: u.email, password });
       list.reload();
     });
 
@@ -188,6 +197,27 @@ function Users({ api, me }: { api: Api; me: Me }) {
         </div>
       )}
       <div role="status">
+        {passwordReset && (
+          <div className="panel notice">
+            <p>
+              <strong>{passwordReset.email}</strong>'s sessions have ended. Their new password is:
+            </p>
+            <p>
+              <code className="secret">{passwordReset.password}</code>
+            </p>
+            <p className="hint">
+              Give it to them yourself; it is not shown again. They can change it under{" "}
+              <strong>Your account</strong>.
+            </p>
+            <button
+              type="button"
+              className="secondary small"
+              onClick={() => setPasswordReset(undefined)}
+            >
+              Done
+            </button>
+          </div>
+        )}
         {reset && (
           <p className="panel notice">
             <strong>{reset}</strong>'s second factor is cleared and their sessions have ended. The
@@ -243,6 +273,17 @@ function Users({ api, me }: { api: Api; me: Me }) {
                       aria-label={`Change the roles of ${u.email}`}
                     >
                       Roles
+                    </button>
+                  )}
+                  {!self && (
+                    <button
+                      type="button"
+                      className="secondary small"
+                      disabled={busy}
+                      onClick={() => void resetPassword(u)}
+                      aria-label={`Reset password of ${u.email}`}
+                    >
+                      Reset password
                     </button>
                   )}
                   {!self && u.secondFactor && (

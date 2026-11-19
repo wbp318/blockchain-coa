@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type Api, ApiError, createApi } from "./api.ts";
 import { focusPageHeading, keepFocus } from "./focus.ts";
+import { AccountPage } from "./pages/account.tsx";
 import { AuditPage } from "./pages/audit.tsx";
 import { CoaList, CoaPage, NewCoa } from "./pages/coas.tsx";
 import { DashboardPage } from "./pages/dashboard.tsx";
@@ -129,6 +130,9 @@ export function Shell({
         <div className="who">
           <span className="email">{me.email}</span>
           <span className="roles">{me.roles.map((r) => ROLE_NAMES[r] ?? r).join(", ")}</span>
+          <Link href="/account" aria-current={route.name === "account" ? "page" : undefined}>
+            Your account
+          </Link>
           <button type="button" className="secondary small" onClick={signOut}>
             Sign out
           </button>
@@ -184,6 +188,8 @@ function Content({
       return <DashboardPage api={api} me={me} />;
     case "audit":
       return <AuditPage api={api} me={me} />;
+    case "account":
+      return <AccountPage api={api} me={me} />;
     case "settings":
       return <SettingsPage api={api} me={me} tab={route.tab} onChanged={onChanged} />;
     case "missing":
