@@ -126,7 +126,8 @@ const minBig = (a: bigint, b: bigint) => (a < b ? a : b);
 const maxBig = (a: bigint, b: bigint) => (a > b ? a : b);
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-function callData(ops: Op[], issuerId: number): Hex {
+/** The registry call the worker sends for these operations: one recordBatch, or one revoke. */
+export function callData(ops: Op[], issuerId: number): Hex {
   const first = ops[0] as Op;
   if (first.op === "revoke") {
     const p = first.payload as RevokePayload;
@@ -154,6 +155,27 @@ function callData(ops: Op[], issuerId: number): Hex {
       }),
     ],
   });
+}
+
+/** How many of `batch` can go in one transaction without a COA joining its own intake. */
+export async function intakeCut(tx: Tx, batch: Op[]): Promise<number> {
+  const coaHashes = batch
+    .filter((o) => o.op === "record" && (o.payload as RecordPayload).kind === 2)
+    .map((o) => o.recordHash);
+  if (coaHashes.length === 0) return batch.length;
+  const rows = await tx
+    .select({ coa: coas.recordHash, intake: intakes.recordHash })
+    .from(coas)
+    .innerJoin(intakes, and(eq(intakes.orgId, coas.orgId), eq(intakes.intakeId, coas.intakeId)))
+    .where(inArray(coas.recordHash, coaHashes));
+  const intakeOf = new Map(rows.map((r) => [r.coa, r.intake]));
+  const before = new Set<string>();
+  for (const [i, op] of batch.entries()) {
+    const intake = intakeOf.get(op.recordHash);
+    if (intake !== undefined && before.has(intake)) return i;
+    before.add(op.recordHash);
+  }
+  return batch.length;
 }
 
 function endpointData(r: EndpointCheck): Record<string, unknown> {
@@ -751,27 +773,6 @@ export class AnchorWorker {
 
   // ---------------------------------------------------------------- 3. send
 
-  /** How many of `batch` can go in one transaction without a COA joining its own intake. */
-  async #intakeCut(tx: Tx, batch: Op[]): Promise<number> {
-    const coaHashes = batch
-      .filter((o) => o.op === "record" && (o.payload as RecordPayload).kind === 2)
-      .map((o) => o.recordHash);
-    if (coaHashes.length === 0) return batch.length;
-    const rows = await tx
-      .select({ coa: coas.recordHash, intake: intakes.recordHash })
-      .from(coas)
-      .innerJoin(intakes, and(eq(intakes.orgId, coas.orgId), eq(intakes.intakeId, coas.intakeId)))
-      .where(inArray(coas.recordHash, coaHashes));
-    const intakeOf = new Map(rows.map((r) => [r.coa, r.intake]));
-    const before = new Set<string>();
-    for (const [i, op] of batch.entries()) {
-      const intake = intakeOf.get(op.recordHash);
-      if (intake !== undefined && before.has(intake)) return i;
-      before.add(op.recordHash);
-    }
-    return batch.length;
-  }
-
   async #send(org: WorkerOrg, port: ChainPort, signer: Signer) {
     const now = this.#now();
     const cfg = this.#cfg;
@@ -808,7 +809,7 @@ export class AnchorWorker {
       // A COA never goes in the same transaction as its own intake: one block would give both the
       // same recordedAt, and the verifier would warn that the intake was not recorded first
       // (intake.timing). The batch ends before such a COA; it goes in the next transaction.
-      const batch = taken.slice(0, await this.#intakeCut(tx, taken));
+      const batch = taken.slice(0, await intakeCut(tx, taken));
 
       // Pre-check: drop what the chain already has identically (spec 9.3).
       const pending: Op[] = [];

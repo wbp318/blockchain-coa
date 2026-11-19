@@ -8,6 +8,13 @@ export {
   ViemChainPort,
 } from "./chain.ts";
 export {
+  type ForcePlan,
+  minimumGasLimit,
+  PORTAL_ABI,
+  planForcedInclusion,
+  sendForcedInclusion,
+} from "./force.ts";
+export {
   type AzureKeyVaultOptions,
   awsKms,
   azureKeyVault,

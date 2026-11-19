@@ -28,6 +28,7 @@ import {
 } from "@vcoa/core";
 import {
   alerts,
+  auditLog,
   chainOps,
   enqueueChainOp,
   moveRecordsChain,
@@ -35,7 +36,15 @@ import {
   setSealer,
 } from "@vcoa/db";
 import { eq, sql } from "drizzle-orm";
-import { createPublicClient, createWalletClient, type Hex, http, type PublicClient } from "viem";
+import {
+  createPublicClient,
+  createWalletClient,
+  decodeFunctionData,
+  getAddress,
+  type Hex,
+  http,
+  type PublicClient,
+} from "viem";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import {
   type Client,
@@ -53,8 +62,12 @@ import {
 import {
   AnchorWorker,
   type ChainPort,
+  minimumGasLimit,
+  PORTAL_ABI,
+  planForcedInclusion,
   queueReattestation,
   queueRedo,
+  sendForcedInclusion,
   voidReport,
 } from "../src/index.ts";
 import { type LocalChain, startChain } from "./chain.ts";
@@ -1028,5 +1041,70 @@ describe("a compromised key, with the operator's tools (spec 7.3, S8; runbook RB
     const r = await l.verify(l.link(after.coaId));
     expect(r.verdict).toBe("REVOKED");
     expect((await chain.port.record(chain.registry, l.issuerId, forged))?.effective).toBe(4);
+  });
+});
+
+describe("forced inclusion through Ethereum (spec 8.4, rule R4; runbook RB-07), rehearsed locally", () => {
+  test("T13: while the sequencer refuses the service, deposits carry the waiting records; the worker then confirms them from the chain", async () => {
+    const l = await lab({ seal: true });
+    const signer = l.signer();
+    await sealChain.fund(signer.address);
+    // The sequencer stops taking the service's transactions: here, the worker cannot reach it.
+    l.state.down = true;
+    const { pub, coaId, intake } = await coaFlow(l.env, "approved");
+    await l.settle();
+    expect((await coaRow(pub, coaId)).state).toBe("approved");
+
+    // A stand-in for the portal: on local chains nothing derives the deposit, so the test runs
+    // what the records chain would, the same call from the same address.
+    const portal = { chainId: SEAL_CHAIN_ID, address: `0x${"0f".repeat(20)}` as Hex };
+    const org = {
+      id: l.env.orgId,
+      chainId: chain.chainId,
+      registry: chain.registry,
+      issuerId: l.issuerId,
+    };
+    const forceOnce = async () => {
+      const plan = await planForcedInclusion(l.env.db, org, chain.port, signer.address, portal);
+      if (plan === undefined) throw new Error("nothing to force");
+      const l1Tx = await sendForcedInclusion(
+        l.env.db,
+        l.env.orgId,
+        plan,
+        sealChain.port,
+        signer,
+        undefined,
+        l.env.clock.now(),
+      );
+      expect((await sealChain.pub.waitForTransactionReceipt({ hash: l1Tx })).status).toBe(
+        "success",
+      );
+      const { args } = decodeFunctionData({ abi: PORTAL_ABI, data: plan.l1.data });
+      const [to, value, gasLimit, isCreation, data] = args;
+      expect([to, value, isCreation]).toEqual([getAddress(chain.registry), 0n, false]);
+      expect(gasLimit).toBeGreaterThanOrEqual(minimumGasLimit(data));
+      await chain.call("hardhat_impersonateAccount", [signer.address]);
+      const derived = (await chain.call("eth_sendTransaction", [
+        { from: signer.address, to, data, gas: `0x${gasLimit.toString(16)}` },
+      ])) as Hex;
+      expect((await chain.pub.waitForTransactionReceipt({ hash: derived })).status).toBe("success");
+      return plan.ops.map((o) => o.recordHash);
+    };
+    // The intake first, alone: a COA never goes in the same transaction as its own intake (9.3).
+    expect(await forceOnce()).toEqual([intake.recordHash]);
+    const coaHash = (await coaRow(pub, coaId)).recordHash;
+    expect(await forceOnce()).toEqual([coaHash]);
+
+    // The sequencer takes the service's transactions again: the worker finds both records on the
+    // chain and confirms them from its log, sending nothing.
+    l.state.down = false;
+    await l.settle();
+    expect((await coaRow(pub, coaId)).state).toBe("recorded");
+    expect(await l.recordedTimes(coaHash)).toBe(1);
+    expect((await l.verify(l.link(coaId))).verdict).toBe("VALID");
+    const forced = await l.env.db.withOrg(l.env.orgId, (tx) =>
+      tx.select().from(auditLog).where(eq(auditLog.action, "chain.force")),
+    );
+    expect(forced).toHaveLength(2);
   });
 });

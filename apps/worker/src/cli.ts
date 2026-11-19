@@ -22,6 +22,11 @@
 //   signer:reattest --org <slug> --chain <id> --signer <address> --from <time> [--yes]
 //     The same list; with --yes, queue the genuine actions again, in their original order, for the
 //     current signer to send. Run it once the new signer is authorized on that chain.
+//   chain:force --org <slug> --l1 <chain id> --portal <address> [--limit <n>] [--send]
+//     When the records chain's sequencer will not take the service's transactions (spec 8.4, rule
+//     R4; runbook RB-07): the deposit, on Ethereum, of the worker's oldest waiting operations,
+//     through the records chain's portal contract. It prints the plan; with --send, and the worker
+//     stopped, it signs the deposit with the service's key and sends it. CHAINS gives both chains.
 import { parseArgs } from "node:util";
 import { prepareSetSigner } from "@vcoa/chain";
 import {
@@ -34,10 +39,11 @@ import {
 import { eq } from "drizzle-orm";
 import type { Hex } from "viem";
 import { ViemChainPort } from "./chain.ts";
+import { planForcedInclusion, sendForcedInclusion } from "./force.ts";
 import { keyServiceFromEnv } from "./kms-signer.ts";
 import { queueRedo, voidReport } from "./operator.ts";
 import { reconcile } from "./reconcile.ts";
-import { addSignerChain, createDevSigner, registerKmsSigner } from "./signers.ts";
+import { addSignerChain, createDevSigner, orgSigners, registerKmsSigner } from "./signers.ts";
 
 const [command, ...rest] = process.argv.slice(2);
 const { values } = parseArgs({
@@ -51,6 +57,10 @@ const { values } = parseArgs({
     signer: { type: "string" },
     from: { type: "string" },
     yes: { type: "boolean" },
+    l1: { type: "string" },
+    portal: { type: "string" },
+    limit: { type: "string" },
+    send: { type: "boolean" },
   },
 });
 const known =
@@ -58,6 +68,7 @@ const known =
   (command === "signer:register-kms" && values.org && values["key-id"]) ||
   (command === "signer:add-chain" && values.org && values.chain) ||
   (command === "chain:reconcile" && values.org) ||
+  (command === "chain:force" && values.org && values.l1 && values.portal) ||
   ((command === "signer:void-report" || command === "signer:reattest") &&
     values.org &&
     values.chain &&
@@ -65,7 +76,7 @@ const known =
     values.from);
 if (!known) {
   process.stderr.write(
-    "usage:\n  signer:create --org <slug>\n  signer:register-kms --org <slug> --key-id <key>\n  signer:add-chain --org <slug> --chain <id>\n  chain:reconcile --org <slug> [--fix] [--from-block <n>]\n  signer:void-report --org <slug> --chain <id> --signer <address> --from <time>\n  signer:reattest --org <slug> --chain <id> --signer <address> --from <time> [--yes]\n",
+    "usage:\n  signer:create --org <slug>\n  signer:register-kms --org <slug> --key-id <key>\n  signer:add-chain --org <slug> --chain <id>\n  chain:reconcile --org <slug> [--fix] [--from-block <n>]\n  signer:void-report --org <slug> --chain <id> --signer <address> --from <time>\n  signer:reattest --org <slug> --chain <id> --signer <address> --from <time> [--yes]\n  chain:force --org <slug> --l1 <chain id> --portal <address> [--limit <n>] [--send]\n",
   );
   process.exit(2);
 }
@@ -89,6 +100,70 @@ try {
       .where(eq(organizations.slug, values.org as string)),
   );
   if (org === undefined) throw new Error(`no organization ${values.org}`);
+  if (command === "chain:force") {
+    const l1ChainId = Number(values.l1);
+    const l2Rpc = rpcFor(org.chainId);
+    const l1Rpc = rpcFor(l1ChainId);
+    if (l2Rpc === undefined) throw new Error(`CHAINS has no endpoint for chain ${org.chainId}`);
+    if (l1Rpc === undefined) throw new Error(`CHAINS has no endpoint for chain ${l1ChainId}`);
+    if (!/^0x[0-9a-fA-F]{40}$/.test(values.portal as string))
+      throw new Error("--portal: the portal contract's address on Ethereum");
+    const signerFor = orgSigners(
+      db,
+      secretStoreFromEnv(env, storageFromEnv(env)),
+      keyServiceFromEnv(env),
+    );
+    const workerOrg = {
+      id: org.id,
+      slug: org.slug,
+      chainId: org.chainId,
+      registry: org.registry as Hex,
+      issuerId: org.issuerId,
+      settings: org.settings,
+    };
+    const l2Signer = await signerFor(workerOrg);
+    if (l2Signer === undefined)
+      throw new Error(`${org.slug} has no signer on chain ${org.chainId}`);
+    const plan = await planForcedInclusion(
+      db,
+      workerOrg,
+      new ViemChainPort(org.chainId, l2Rpc),
+      l2Signer.address as Hex,
+      { chainId: l1ChainId, address: (values.portal as string).toLowerCase() as Hex },
+      Number(values.limit ?? 50),
+    );
+    if (plan === undefined) {
+      process.stdout.write(`${org.slug}: nothing waits to be recorded on chain ${org.chainId}\n`);
+      process.exit(0);
+    }
+    process.stdout.write(
+      [
+        `${plan.ops.length} operation(s): ${plan.ops.map((o) => `${o.id} ${o.op} ${o.recordHash}`).join(", ")}`,
+        `on chain ${plan.l2.chainId}: to ${plan.l2.to}, gas limit ${plan.l2.gasLimit}`,
+        `deposit on chain ${plan.l1.chainId}: from ${l2Signer.address}, to ${plan.l1.to}, value 0`,
+        `data ${plan.l1.data}`,
+        "",
+      ].join("\n"),
+    );
+    if (values.send !== true) {
+      process.stdout.write("Nothing sent: stop the worker, then run again with --send.\n");
+      process.exit(0);
+    }
+    const l1Signer = await signerFor({ ...workerOrg, chainId: l1ChainId });
+    if (l1Signer === undefined || l1Signer.address !== l2Signer.address)
+      throw new Error(`${org.slug}'s signer is not set up on chain ${l1ChainId}: signer:add-chain`);
+    const txHash = await sendForcedInclusion(
+      db,
+      org.id,
+      plan,
+      new ViemChainPort(l1ChainId, l1Rpc),
+      l1Signer,
+    );
+    process.stdout.write(
+      `Sent ${txHash} on chain ${l1ChainId}. The records chain must include the deposit within 12 hours; start the worker again, and it confirms each record when it sees it.\n`,
+    );
+    process.exit(0);
+  }
   if (command === "signer:void-report" || command === "signer:reattest") {
     const chainId = Number(values.chain);
     const rpc = rpcFor(chainId);
