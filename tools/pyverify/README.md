@@ -38,7 +38,7 @@ Exit codes match `coa-verify`: 0 VALID, 10 VALID_SUPERSEDED, 11 REVOKED, 12 PEND
 | [chain.py](pyverify/chain.py) | 6.7 chain reads over JSON-RPC (two or more endpoints at one block, answers must agree), Appendix A selectors and return layouts, 7.3 effective status recomputed for every record read |
 | [registry.py](pyverify/registry.py) | 7.2 to 7.4, Appendix A.1: the registry's state rebuilt from its event logs, answering the same reads as chain.py |
 | [seal.py](pyverify/seal.py) | 8.5: leaf hashes, roots, leaf lists, seal proofs, the chain of seals |
-| [verify.py](pyverify/verify.py), [consistency.py](pyverify/consistency.py) | 6.7: bundle, link, and file-only modes, the trust configuration, every core and extended check, status and batch history, intake bundles |
+| [verify.py](pyverify/verify.py), [consistency.py](pyverify/consistency.py) | 6.7: bundle, link, and file-only modes, the trust configuration, every core and extended check, status and batch history, intake bundles; 6.5 linked registries (a lab that moved to another chain, plan P10.7) |
 | [replay.py](pyverify/replay.py) | 8.5 replay: seals and leaf lists checked, state rebuilt, bundles verified against it |
 | [scenario.py](pyverify/scenario.py) | runs a verdict scenario of the test vectors |
 
@@ -46,7 +46,7 @@ It reproduces every vector in [packages/core/test-vectors](../../packages/core/t
 references, Merkle trees, the seal, and every verdict scenario, with the verdict, each check's
 id, outcome, and order, the status, and the batch history. Its document shapes agree member for
 member with the JSON Schema in [packages/core/json-schema](../../packages/core/json-schema), and each verdict scenario reaches the
-same result again when its logs are sealed and replayed. It agrees with `coa-verify` on every
+same result again when its logs are sealed and replayed, each registry of a lab that moved from its own seals. It agrees with `coa-verify` on every
 record `pnpm demo` checks.
 
 Tests: `python -m unittest discover -s tests -t .`

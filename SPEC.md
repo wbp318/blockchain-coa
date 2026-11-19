@@ -532,6 +532,13 @@ Rules on the members: `domain` is a lowercase host name. `verifyBaseUrl` is `htt
 
 A verifier run by the lab ships with the lab's issuer pinned. A neutral verifier resolves the issuer from the domain in the verification link and shows that domain prominently.
 
+**Linked registries.** A lab that moves its records to another chain (8.7) has an issuer on each registry, and its records on the old one must keep verifying under the new one, and the other way round. Both sides say so:
+
+- The lab's metadata lists each registry with role `records`. The trusted issuer's admin sets that document, so the trusted side vouches for the other.
+- Each registry records, under its own issuer, a **registry link** naming the other: the document `{ type: "registry-link", v: 1, issuer, linked }`, `issuer` the registry it is recorded in and `linked` the other, each an issuer reference as in 6.2 (`chainId`, `registry`, `issuerId`). It is recorded as a record of kind `Statement` whose `recordHash` is the hash of the document's canonical form (6.1), with `batchRef`, `fileHash`, `supersedes`, and `purpose` all zero. Only a signer of that issuer can record it, so the other side vouches too. Nobody needs the document: a verifier computes its hash from the two references.
+
+A registry `X` is **linked** to the trusted issuer `T` when `X`'s registry holds, under `X`'s `issuerId`, the registry link `{ issuer: X, linked: T }` as a record of kind `Statement` whose effective status is `Active`. A link that is void, or that the lab has revoked, links nothing. Both conditions are needed: a lab cannot claim another lab's records by listing its registry, nor push its records onto another lab by recording a link alone.
+
 ### 6.6 Proof bundle
 
 The bundle is what the API returns for a verification link and what a client can archive. It is not trusted; every part is checked.
@@ -558,7 +565,7 @@ Binary values other than digests (`sigma`, `publicKey`, a log's `data`) are writ
 
 ### 6.7 Verification algorithm
 
-**Inputs.** One of: a verification link or `coaId`; a file; a bundle, with or without the file. Plus a trust configuration: the issuer on the records chain and on the seal chain (each a `chainId`, registry address, and `issuerId`); two or more independent RPC endpoints per chain; the batch authorities and sealers to accept, which by default are the issuer itself; and whether the issuer was pinned in advance or resolved from a domain (6.5).
+**Inputs.** One of: a verification link or `coaId`; a file; a bundle, with or without the file. Plus a trust configuration: the issuer on the records chain and on the seal chain (each a `chainId`, registry address, and `issuerId`); two or more independent RPC endpoints per chain, for every chain the lab's registries are on; the batch authorities and sealers to accept, which by default are the issuer itself; and whether the issuer was pinned in advance or resolved from a domain (6.5).
 
 **Chain reads.** A verifier reads from at least two independently operated endpoints. It takes the latest block number from the first, performs every read at that block on both, and the answers MUST agree. If the second endpoint has not reached that block, the verifier waits briefly and retries. Disagreement, or no agreement within the timeout, is an `ERROR` and never a failure of the COA. So is a record whose effective status, as the contract reports it, differs from the one 7.3 gives for its raw fields and its signers' state: the verifier recomputes it for every record it reads.
 
@@ -572,7 +579,7 @@ Core checks:
 | `record.schema` | The record conforms to 6.1 and 6.2 | Fail if not. Nothing else is checked. |
 | `record.hash` | `SHA-256(JCS(record))` equals the bundle's `recordHash` | Fail on mismatch. Every chain read uses the hash computed here, never the bundle's `recordHash`. |
 | `record.id` | `record.coaId` equals the `coaId` in the link | Fail on mismatch. Link mode only. |
-| `record.issuer` | `record.issuer` equals the trusted records-chain issuer | Fail on mismatch |
+| `record.issuer` | `record.issuer` equals the trusted records-chain issuer, or is a registry the issuer's verified metadata lists with role `records` and that is linked to it (6.5). The issuer's verified metadata is the bundle's `issuerMetadata` when it hashes to the trusted issuer's on-chain `metadataHash`, and otherwise the document the binding check fetches, when that check passes. | Fail otherwise. Every chain read for the record, and its status, then uses the registry `record.issuer` names. |
 | `file.hash` | SHA-256 of the file equals `record.file.sha256` | Fail on mismatch. Only when a file is present. |
 | `chain.exists` | The registry has this `recordHash` under the issuer, with kind `Coa`, and it is not void | Fail if not found, wrong kind, or void |
 | `chain.fields` | On-chain `fileHash` equals `record.file.sha256`; on-chain `purpose` is the code for `report.purpose`; on-chain `supersedes` equals `report.supersedes.recordHash`, or is zero when the record has none | Fail on mismatch. Only when `chain.exists` passes. |
@@ -585,16 +592,16 @@ Extended checks:
 |---|---|---|
 | `chain.finality` | `recordedAt` is not later than the timestamp of the chain's latest finalized block | Warn if not yet |
 | `time.issue` | `recordedAt − issuedAt` is between −5 minutes and the late-recording threshold (default 24 hours) | Warn outside the window |
-| `intake.exists` | `sample.intake.recordHash` is on-chain under the issuer with kind `Intake` | Warn if the record names no intake. Fail if it names one that is not found or is void. Warn if that intake is revoked. |
+| `intake.exists` | `sample.intake.recordHash` is on-chain under the issuer with kind `Intake`: on the record's registry, or else on another of the lab's registries (below) | Warn if the record names no intake. Fail if it names one that is not found or is void. Warn if that intake is revoked. |
 | `intake.batch` | The intake's on-chain `batchRef` equals the COA's | Fail on mismatch |
 | `intake.timing` | The intake's `recordedAt` is earlier than the COA's and, when `sample.receivedAt` is present, no more than the late-intake threshold (default 4 hours) after it | Warn if not. An intake recorded in the same second as its COA, or later, was not committed before the result. |
-| `batch.proof` | For every VRF key in the authority's metadata that is not `lost`, the bundle supplies a proof and it verifies (6.3); and the on-chain `batchRef` equals the reference derived from one of the verified proofs. For the record's own issuer, the metadata is the bundle's `issuerMetadata` when it hashes to the on-chain `metadataHash`; otherwise the document the binding check fetched, when that check passes (with a pinned issuer, the verifier runs the binding check at this point). A proof under a `lost` key is used when it verifies and ignored when it does not. | Skip when the record has no tracking key; the on-chain `batchRef` must then be zero, else fail. Fail if no metadata matches the on-chain hash, if a required proof is missing or invalid, or if no proof matches; a tracking id that does not normalize (6.3) has no valid proof. Warn if any key is `lost`. |
-| `batch.history` | Read `batchIndex` under the trusted issuer for each verified reference and take the union, each record once, ordered by `recordedAt` (records with the same time in the order read) | Skip when no reference verified. Never fails. Yields every record as `{ recordHash, kind, purpose, recordedAt, status }`, `kind` and `purpose` as their on-chain codes and `status` one of `active`, `superseded`, `revoked`, `void`. Void records are included and marked, with `voidFrom`, the time their signer was invalidated from. |
+| `batch.proof` | For every VRF key in the authority's metadata that is not `lost`, the bundle supplies a proof and it verifies (6.3); and the on-chain `batchRef` equals the reference derived from one of the verified proofs. For the record's own issuer, which is the lab whichever of its registries the record is in, the metadata is the bundle's `issuerMetadata` when it hashes to the trusted issuer's on-chain `metadataHash`; otherwise the document the binding check fetched, when that check passes (with a pinned issuer, the verifier runs the binding check at this point). A proof under a `lost` key is used when it verifies and ignored when it does not. | Skip when the record has no tracking key; the on-chain `batchRef` must then be zero, else fail. Fail if no metadata matches the on-chain hash, if a required proof is missing or invalid, or if no proof matches; a tracking id that does not normalize (6.3) has no valid proof. Warn if any key is `lost`. |
+| `batch.history` | Read `batchIndex` for each verified reference under the issuer on each of the lab's registries and take the union, each record once, ordered by `recordedAt` (records with the same time in the order read: the record's registry first, then the others in the order the metadata lists them) | Skip when no reference verified. Never fails. Yields every record as `{ recordHash, kind, purpose, recordedAt, status }`, `kind` and `purpose` as their on-chain codes and `status` one of `active`, `superseded`, `revoked`, `void`. Void records are included and marked, with `voidFrom`, the time their signer was invalidated from. |
 | `results.consistency` | The arithmetic checks below | Warn only |
-| `evidence.inclusion` | Each supplied evidence proof verifies to a root recorded under the issuer with kind `EvidenceRoot`, and its `leafHash` is listed in the record's `evidence` | Fail if a supplied proof is invalid or its leaf is not listed. Warn if a root was recorded after the COA. |
+| `evidence.inclusion` | Each supplied evidence proof verifies to a root recorded under the issuer with kind `EvidenceRoot`, on any of the lab's registries, and its `leafHash` is listed in the record's `evidence` | Fail if a supplied proof is invalid or its leaf is not listed. Warn if a root was recorded after the COA. |
 | `seal.inclusion` | Each supplied seal proof verifies (8.5) | Fail if a supplied proof is invalid. Warn if the record is more than 48 hours old and has none. |
 
-**File-only mode.** Look the file's hash up with `recordHashByFile` under the issuer, on each records registry in the trust configuration (by default the trusted issuer's own; a verifier holding the issuer's metadata may add the registries it lists with role `records`). If the record found is void, follow its `supersedes` to the record before it, at most 8 times, until one is not void. The record reached MUST have kind `Coa` and an on-chain `fileHash` equal to the file's hash; a verifier MUST check both, and the result is `NOT_FOUND` when either differs. Then run `chain.status`. With the record's hash the verifier can fetch its bundle (9.2) and run every other check. A verifier with no issuer configured asks which lab issued the file; in state mode it tries every licensed lab.
+**File-only mode.** Look the file's hash up with `recordHashByFile` under the issuer, on each records registry in the trust configuration (by default the trusted issuer's own; a verifier holding the issuer's verified metadata may add the registries it lists with role `records`). A registry other than the trusted issuer's is searched only when it is linked to it (6.5). If the record found is void, follow its `supersedes` to the record before it, at most 8 times, until one is not void. The record reached MUST have kind `Coa` and an on-chain `fileHash` equal to the file's hash; a verifier MUST check both, and the result is `NOT_FOUND` when either differs. Then run `chain.status`. With the record's hash the verifier can fetch its bundle (9.2) and run every other check. A verifier with no issuer configured asks which lab issued the file; in state mode it tries every licensed lab.
 
 **Intake bundles** are verified the same way with kind `Intake`, leaving out the file, supersession, intake, and consistency checks. For an intake, `chain.fields` expects a zero `fileHash` and `supersedes` and the code for its `purpose`, and `time.issue` measures `recordedAt − receivedAt` against the late-intake threshold.
 
@@ -615,6 +622,8 @@ Extended checks:
 Precedence: `ERROR`, then `PENDING`, then `INVALID`.
 
 `PENDING` is never an affirmative result and is never shown for a bundle a user supplies as a file; there, a record that is not on-chain is `INVALID`. Without this rule a forged bundle could sit at "recording in progress" indefinitely.
+
+**The lab's registries.** For a record, the registry it is in, then each other registry the issuer's verified metadata lists with role `records` that is the trusted issuer's or linked to it (6.5). A lab that has never moved has one.
 
 **Extended results never change the verdict and are never hidden.** A failed extended check is shown beside the verdict with the weight of a warning banner. In particular, when `batch.proof` fails, the page says the lab did not supply a valid batch proof and the batch's history could not be checked. The lab controls the server that supplies the proof, so its absence is the lab's doing, and a reader should be told.
 
@@ -713,7 +722,7 @@ struct RecordInput {
 | `batchIndex` | `issuerId`, `batchRef` → list of `recordHash` |
 | `batchIssuers` | `batchRef` → list of `issuerId` that have recorded under it |
 
-`Seal` is the kind for an Ethereum seal (8.5). `Statement` is a general-purpose kind for any other hash an issuer wants on record. Version 1 does not use `Statement`; section 14 does (transparency reports, brand acknowledgments, regulator lists), and including it now avoids a second deployment.
+`Seal` is the kind for an Ethereum seal (8.5). `Statement` is a general-purpose kind for any other hash an issuer wants on record. Version 1 uses it for registry links (6.5), when a lab moves its records to another chain; section 14 uses it more (transparency reports, brand acknowledgments, regulator lists), and including it now avoids a second deployment.
 
 `batchIssuers` costs one storage write the first time an issuer uses a batch reference. With per-lab VRF keys each reference has exactly one issuer. In state mode, where labs share a reference, it is what makes a batch's history across labs readable from the chain.
 
@@ -987,7 +996,7 @@ The result reports `log.blockTimestamp` as when the record was made and the seal
 
 **Published leaf lists.** The service publishes each seal document with its ordered list of logs (9.2). Anyone can mirror them.
 
-**Replay: verifying without the records chain.** Given every seal for an issuer and its leaf lists, each list checked against its seal's root and each seal against the seal chain, a verifier replays the logs in order and rebuilds the issuer's state exactly as the contract would hold it: signers and their validity, every record with its `recordedAt` taken from the block timestamp, status changes, re-attestations, and so the effective status of every record. Verification then proceeds as in 6.7 with the rebuilt state in place of chain reads, the latest finalized block being the last sealed log's, so every sealed record is final. This is the exit in 8.7. It requires that the events contain everything the contract stores, which 7.4 guarantees and invariant I10 tests.
+**Replay: verifying without the records chain.** Given every seal for an issuer and its leaf lists, each list checked against its seal's root and each seal against the seal chain, a verifier replays the logs in order and rebuilds the issuer's state exactly as the contract would hold it: signers and their validity, every record with its `recordedAt` taken from the block timestamp, status changes, re-attestations, and so the effective status of every record. Verification then proceeds as in 6.7 with the rebuilt state in place of chain reads, the latest finalized block being the last sealed log's, so every sealed record is final. A lab with linked registries (6.5) has seals for each; each registry is replayed from its own seals, and verification reads each from its rebuilt state. This is the exit in 8.7. It requires that the events contain everything the contract stores, which 7.4 guarantees and invariant I10 tests.
 
 ### 8.6 Operating details
 
@@ -1012,7 +1021,14 @@ The result reports `log.blockTimestamp` as when the record was made and the seal
 
 ### 8.7 Changing chains later
 
-The contract deploys to any EVM chain at the same address. An issuer's metadata lists every registry it uses, each with a role (`records` or `seal`) and the block range it was in use, and verifiers check all of them. To move: register the issuer on the new chain, publish metadata listing both, and point new records at the new chain. Old records keep verifying on the old chain for as long as it runs, and from their seals after that.
+The contract deploys to any EVM chain at the same address. An issuer's metadata lists every registry it uses, each with a role (`records` or `seal`) and the block range it was in use, and verifiers accept records on every `records` registry linked to the trusted one (6.5). To move:
+
+1. The lab's admin registers the issuer on the new chain and authorizes the service's signer there.
+2. The service records a registry link on each registry naming the other (6.5).
+3. The admin sets metadata listing both registries, the old one with `toBlock`, on the new registry, and on the old one too while it runs, so that a verifier pinned to the old issuer accepts the new records.
+4. The service points new records at the new chain.
+
+A change to a record on the old registry, a correction or a withdrawal, is made on that registry while it runs: a superseding record must be on the same registry as the one it replaces (7.4). Old records keep verifying on the old chain for as long as it runs, and from their seals after that. The operator's runbook is [docs/runbooks/RB-08-move-to-another-chain.md](./docs/runbooks/RB-08-move-to-another-chain.md).
 
 ## 9. Application
 

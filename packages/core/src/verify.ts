@@ -20,6 +20,7 @@ import {
   type SignerState,
   ZERO_HASH,
 } from "./registry.ts";
+import { registryLinkHash } from "./registry-link.ts";
 import { type Hash, timestampToSeconds } from "./scalars.ts";
 import {
   type BatchProof,
@@ -90,7 +91,10 @@ export interface TrustConfig {
   resolvedFromDomain: boolean;
   /** Sealers whose seals are accepted (8.5). Default: the seal registries in the issuer's verified metadata. */
   sealers?: IssuerRef[];
-  /** File-only mode: every records registry of the issuer. Default: just `issuer`. */
+  /**
+   * File-only mode: every records registry of the issuer. Default: just `issuer`. Any other than
+   * `issuer` counts only when it is linked to it (6.5).
+   */
   recordsRegistries?: IssuerRef[];
   /**
    * State mode (14.1): batch history across every issuer that recorded under the reference
@@ -319,6 +323,44 @@ function bindingToCheck(b: BindingResult, core: boolean): Check {
   return { id: "issuer.binding", outcome: "warn", detail: `${b.state}: ${b.detail}` };
 }
 
+/**
+ * Whether registry `x` is another of the trusted issuer's own (6.5): it holds, under its issuer,
+ * the registry link naming `t`, as a Statement that is not void and has not been revoked.
+ */
+async function isLinked(x: IssuerRef, t: IssuerRef, deps: VerifyDeps): Promise<boolean> {
+  const snap = await read("snapshot", () => deps.chain.snapshot(x.chainId, x.registry));
+  const v = await readRecord(snap, x.issuerId, registryLinkHash(x, t));
+  return v !== undefined && v.record.kind === KIND.Statement && v.effective === EFFECTIVE.Active;
+}
+
+const refOf = (r: { chainId: number; address: IssuerRef["registry"]; issuerId: number }) => ({
+  chainId: r.chainId,
+  registry: r.address,
+  issuerId: r.issuerId,
+});
+
+/** The records registries a lab's metadata lists. */
+const recordsRegistriesOf = (md: IssuerMetadata): IssuerRef[] =>
+  md.registries.filter((r) => r.role === "records").map(refOf);
+
+/**
+ * The lab's metadata, verified against the trusted issuer's on-chain metadataHash: the bundle's
+ * document, or else the one on the verification host.
+ */
+async function trustedMetadata(
+  trust: TrustConfig,
+  bundleMetadata: IssuerMetadata,
+  baseUrl: string,
+  tSnap: RegistrySnapshot,
+  deps: VerifyDeps,
+): Promise<IssuerMetadata | undefined> {
+  const info = await read("getIssuer", () => tSnap.getIssuer(trust.issuer.issuerId));
+  if (info === undefined) return undefined;
+  if (computeRecordHash(bundleMetadata) === info.metadataHash) return bundleMetadata;
+  const b = await bindingCheck(trust, baseUrl, tSnap, deps);
+  return b.state === "pass" ? b.document : undefined;
+}
+
 /** Internal state passed from the core checks to the extended checks. */
 interface Context {
   kind: "coa" | "intake";
@@ -326,7 +368,14 @@ interface Context {
   record: CoaRecord | IntakeRecord;
   recordHash: Hash;
   view: RecordView;
+  /** The registry the record is in, and a snapshot of it. */
+  at: IssuerRef;
   snap: RegistrySnapshot;
+  /** The trusted issuer, and a snapshot of its registry: the same as `at` and `snap` unless linked. */
+  trusted: IssuerRef;
+  tSnap: RegistrySnapshot;
+  /** The lab's registries for this record, its own first (6.5); computed when first needed. */
+  labRegistries?: { ref: IssuerRef; snap: RegistrySnapshot }[];
   baseUrl: string;
   binding?: BindingResult;
   /** With a pinned issuer: the binding check, run when a check first needs its document. */
@@ -389,6 +438,7 @@ async function fileOnly(
 ): Promise<CoreResult> {
   const fileHash = sha256Hex(file);
   for (const reg of trust.recordsRegistries ?? [trust.issuer]) {
+    if (!sameIssuer(reg, trust.issuer) && !(await isLinked(reg, trust.issuer, deps))) continue;
     const snap = await read("snapshot", () => deps.chain.snapshot(reg.chainId, reg.registry));
     let hash = await read("recordHashByFile", () => snap.recordHashByFile(reg.issuerId, fileHash));
     let view: RecordView | undefined;
@@ -484,11 +534,25 @@ async function bundleCore(
     });
   }
 
-  // record.issuer
+  // record.issuer: the trusted issuer, or another registry of the same lab, listed in its
+  // verified metadata and linked to it (6.5).
+  const trusted = trust.issuer;
+  const baseUrl = input.mode === "link" ? input.baseUrl : bundle.issuerMetadata.verifyBaseUrl;
+  let linked = false;
+  if (!sameIssuer(record.issuer, trusted)) {
+    const tSnap = await read("snapshot", () =>
+      deps.chain.snapshot(trusted.chainId, trusted.registry),
+    );
+    const md = await trustedMetadata(trust, bundle.issuerMetadata, baseUrl, tSnap, deps);
+    linked =
+      md !== undefined &&
+      recordsRegistriesOf(md).some((r) => sameIssuer(r, record.issuer)) &&
+      (await isLinked(record.issuer, trusted, deps));
+  }
   core.push({
     id: "record.issuer",
-    outcome: sameIssuer(record.issuer, trust.issuer) ? "pass" : "fail",
-    values: { record: record.issuer, trusted: trust.issuer },
+    outcome: sameIssuer(record.issuer, trusted) || linked ? "pass" : "fail",
+    values: { record: record.issuer, trusted, ...(linked ? { linked: true } : {}) },
   });
 
   // file.hash
@@ -502,10 +566,15 @@ async function bundleCore(
     });
   }
 
-  // chain.exists, chain.fields, chain.status
-  const { chainId, registry, issuerId } = trust.issuer;
-  const snap = await read("snapshot", () => deps.chain.snapshot(chainId, registry));
-  const view = await readRecord(snap, issuerId, hash);
+  // chain.exists, chain.fields, chain.status: read where the record is.
+  const tSnap = await read("snapshot", () =>
+    deps.chain.snapshot(trusted.chainId, trusted.registry),
+  );
+  const at = linked ? record.issuer : trusted;
+  const snap = linked
+    ? await read("snapshot", () => deps.chain.snapshot(at.chainId, at.registry))
+    : tSnap;
+  const view = await readRecord(snap, at.issuerId, hash);
   const wantKind = kind === "coa" ? KIND.Coa : KIND.Intake;
   let exists: Check;
   if (view === undefined) exists = { id: "chain.exists", outcome: "fail", detail: "not found" };
@@ -556,10 +625,9 @@ async function bundleCore(
     core.push({ id: "chain.status", outcome: "pass", values: { ...status } });
 
   // issuer.binding: core only when resolved from a domain.
-  const baseUrl = input.mode === "link" ? input.baseUrl : bundle.issuerMetadata.verifyBaseUrl;
   let binding: BindingResult | undefined;
   if (trust.resolvedFromDomain) {
-    binding = await bindingCheck(trust, baseUrl, snap, deps);
+    binding = await bindingCheck(trust, baseUrl, tSnap, deps);
     if (binding.state === "unreachable") {
       core.push({ id: "issuer.binding", outcome: "fail", detail: binding.detail });
       return {
@@ -592,7 +660,18 @@ async function bundleCore(
   if (core.some((c) => c.outcome === "fail") || view === undefined || status === undefined) {
     return { ...invalid(), recordHash: hash };
   }
-  const context: Context = { kind, bundle, record, recordHash: hash, view, snap, baseUrl };
+  const context: Context = {
+    kind,
+    bundle,
+    record,
+    recordHash: hash,
+    view,
+    at,
+    snap,
+    trusted,
+    tSnap,
+    baseUrl,
+  };
   if (binding !== undefined) context.binding = binding;
   return {
     verdict: verdictFromStatus(view.effective),
@@ -621,8 +700,38 @@ export async function verifyExtended(
   const out: Check[] = [];
   const { snap, view, record } = ctx;
   if (!trust.resolvedFromDomain)
-    ctx.bindingLater = () => bindingCheck(trust, ctx.baseUrl, snap, deps);
-  const issuerId = trust.issuer.issuerId;
+    ctx.bindingLater = () => bindingCheck(trust, ctx.baseUrl, ctx.tSnap, deps);
+  const issuerId = ctx.at.issuerId;
+  /**
+   * The lab's registries for this record (6.5): its own, then the others its verified metadata
+   * lists as records registries that are the trusted issuer's or linked to it.
+   */
+  const labRegistries = async () => {
+    if (ctx.labRegistries !== undefined) return ctx.labRegistries;
+    const out = [{ ref: ctx.at, snap }];
+    const md = await metadataFor(ctx.trusted, ctx, deps);
+    for (const r of md === undefined ? [] : recordsRegistriesOf(md)) {
+      if (out.some((o) => sameIssuer(o.ref, r))) continue;
+      if (sameIssuer(r, ctx.trusted)) out.push({ ref: r, snap: ctx.tSnap });
+      else if (await isLinked(r, ctx.trusted, deps))
+        out.push({
+          ref: r,
+          snap: await read("snapshot", () => deps.chain.snapshot(r.chainId, r.registry)),
+        });
+    }
+    ctx.labRegistries = out;
+    return out;
+  };
+  /** A record of the lab's: in the record's own registry, else in another of the lab's. */
+  const findRecord = async (hash: Hash) => {
+    const own = await readRecord(snap, issuerId, hash);
+    if (own !== undefined) return own;
+    for (const { ref, snap: s } of (await labRegistries()).slice(1)) {
+      const v = await readRecord(s, ref.issuerId, hash);
+      if (v !== undefined) return v;
+    }
+    return undefined;
+  };
   const recordedAt = view.record.recordedAt;
   let history: HistoryEntry[] | undefined;
 
@@ -667,7 +776,7 @@ export async function verifyExtended(
           { id: "intake.timing", outcome: "skip" },
         ];
       }
-      const intake = await readRecord(snap, issuerId, ref);
+      const intake = await findRecord(ref);
       if (
         intake === undefined ||
         intake.record.kind !== KIND.Intake ||
@@ -794,27 +903,30 @@ export async function verifyExtended(
   await run("batch.history", async () => {
     if (verifiedRefs.length === 0) return { id: "batch.history", outcome: "skip" };
     const across = trust.batchAcrossIssuers === true && snap.batchIssuers !== undefined;
-    // Each record once, with its issuer: the record's own, or in state mode every lab's (14.1).
-    const found = new Map<string, { issuer: number; hash: Hash }>();
-    for (const ref of verifiedRefs) {
-      const issuers = across
-        ? await read("batchIssuers", () =>
-            (snap.batchIssuers as (b: Hash) => Promise<number[]>)(ref),
-          )
-        : [issuerId];
-      for (const id of issuers) {
-        for (const h of await read("batchRecords", () => snap.batchRecords(id, ref)))
-          found.set(`${id}:${h}`, { issuer: id, hash: h });
+    // Each record once, with its issuer: the lab's, on each of its registries (6.5), or in state
+    // mode every lab's (14.1).
+    const found = new Map<string, { s: RegistrySnapshot; issuer: number; hash: Hash }>();
+    for (const { ref: reg, snap: s } of across ? [{ ref: ctx.at, snap }] : await labRegistries()) {
+      for (const ref of verifiedRefs) {
+        const issuers = across
+          ? await read("batchIssuers", () =>
+              (s.batchIssuers as (b: Hash) => Promise<number[]>)(ref),
+            )
+          : [reg.issuerId];
+        for (const id of issuers) {
+          for (const h of await read("batchRecords", () => s.batchRecords(id, ref)))
+            found.set(`${reg.chainId}:${reg.registry}:${id}:${h}`, { s, issuer: id, hash: h });
+        }
       }
     }
     history = [];
-    for (const { issuer: id, hash: h } of found.values()) {
-      const v = await readRecord(snap, id, h);
+    for (const { s, issuer: id, hash: h } of found.values()) {
+      const v = await readRecord(s, id, h);
       const status = v === undefined ? "none" : (STATUS_NAMES[v.effective] ?? "none");
       // A void record stays in the history (7.3), with when its key stopped being the lab's.
       const voidFrom =
         v !== undefined && status === "void"
-          ? (await read("getSigner", () => snap.getSigner(id, v.record.signer))).invalidFrom
+          ? (await read("getSigner", () => s.getSigner(id, v.record.signer))).invalidFrom
           : undefined;
       history.push({
         recordHash: h,
@@ -860,7 +972,7 @@ export async function verifyExtended(
         problems.push(`proof ${i}: leaf is not listed in record.evidence`);
       const v = verifyEvidenceProof(p.value);
       if (!v.ok) problems.push(`proof ${i}: ${v.reason}`);
-      const root = await readRecord(snap, issuerId, p.value.root);
+      const root = await findRecord(p.value.root);
       if (
         root === undefined ||
         root.record.kind !== KIND.EvidenceRoot ||
@@ -931,7 +1043,7 @@ export async function verifyExtended(
 
   if (!trust.resolvedFromDomain) {
     await run("issuer.binding", async () => {
-      const b = ctx.binding ?? (await bindingCheck(trust, ctx.baseUrl, snap, deps));
+      const b = ctx.binding ?? (await bindingCheck(trust, ctx.baseUrl, ctx.tSnap, deps));
       ctx.binding = b;
       return bindingToCheck(b, false);
     });
@@ -958,8 +1070,11 @@ async function metadataFor(
   ctx: Context,
   deps: VerifyDeps,
 ): Promise<IssuerMetadata | undefined> {
-  if (!sameIssuer(authority, ctx.record.issuer)) return deps.authorityMetadata?.(authority);
-  const info = await read("getIssuer", () => ctx.snap.getIssuer(authority.issuerId));
+  // The lab's own, whichever of its registries the record is in: verified against the trusted
+  // issuer's on-chain metadataHash (6.5).
+  if (!sameIssuer(authority, ctx.record.issuer) && !sameIssuer(authority, ctx.trusted))
+    return deps.authorityMetadata?.(authority);
+  const info = await read("getIssuer", () => ctx.tSnap.getIssuer(ctx.trusted.issuerId));
   if (info === undefined) return undefined;
   if (computeRecordHash(ctx.bundle.issuerMetadata) === info.metadataHash)
     return ctx.bundle.issuerMetadata;

@@ -147,8 +147,17 @@ async function trustFor(env: Env): Promise<TrustConfig> {
 
 async function baseTrust(env: Env): Promise<TrustConfig> {
   const dev = env.config.allowDevelopmentHosts === true;
-  if (env.config.pin)
-    return { issuer: env.config.pin, resolvedFromDomain: false, allowDevelopmentHosts: dev };
+  if (env.config.pin) {
+    return {
+      issuer: env.config.pin,
+      resolvedFromDomain: false,
+      allowDevelopmentHosts: dev,
+      // A lab that moved (8.7): a file is looked for on its linked registries too (6.5).
+      ...(env.config.recordsRegistries?.length
+        ? { recordsRegistries: [env.config.pin, ...env.config.recordsRegistries] }
+        : {}),
+    };
+  }
   const url = `${env.base}/.well-known/coa-issuer.json`;
   let r: { status: number; bytes: Uint8Array };
   try {
@@ -170,7 +179,17 @@ async function baseTrust(env: Env): Promise<TrustConfig> {
   );
   if (reg === undefined) throw new Stop(`${url} lists no current records registry`);
   const issuer: IssuerRef = { chainId: reg.chainId, registry: reg.address, issuerId: reg.issuerId };
-  return { issuer, resolvedFromDomain: true, allowDevelopmentHosts: dev };
+  // Every records registry it lists, the current one first: core looks for a file on each that
+  // is linked to the current one (6.5), as for a lab that moved (8.7).
+  const records = (v.value as IssuerMetadata).registries
+    .filter((x) => x.role === "records")
+    .map((x) => ({ chainId: x.chainId, registry: x.address, issuerId: x.issuerId }));
+  return {
+    issuer,
+    resolvedFromDomain: true,
+    allowDevelopmentHosts: dev,
+    ...(records.length > 1 ? { recordsRegistries: [issuer, ...records] } : {}),
+  };
 }
 
 /** One snapshot per registry for a whole verification, so it can be started early and shared. */

@@ -40,6 +40,7 @@ import {
   revocationNotice,
   sealDocument,
 } from "../test/fixtures.ts";
+import { Moved, NEW, OLD } from "../test/moved.ts";
 import { runScenario, type Scenario } from "../test/scenario.ts";
 import { BASE_URL, ISSUED, REGISTRY_KEY, S1, S2, SK, World } from "../test/world.ts";
 
@@ -579,6 +580,53 @@ const results: string[] = [];
         "The bundle's issuer metadata is not the one on record; the document on the verification host is, and the batch proof is checked against it.",
         w,
         linkInput(w, w.bundle({ issuerMetadata: stale })),
+      ),
+    ),
+  );
+}
+// A lab that moved its records to another chain (spec 8.7, plan P10.7): the trusted issuer is the
+// new registry, and the lab's metadata lists both; each registry has recorded its link (6.5).
+const movedScenario = (description: string, m: Moved, input: Scenario["input"]): Scenario =>
+  scenario(description, m.w, input, {
+    trust: { issuer: { ...NEW }, resolvedFromDomain: false },
+    chain: { finalizedTimestamp: m.w.finalized, registries: m.logs() },
+    documents: { [`${BASE_URL}/.well-known/coa-issuer.json`]: JSON.stringify(m.metadata) },
+  });
+{
+  const m = new Moved();
+  results.push(
+    await finish(
+      "VALID-linked-registry",
+      movedScenario(
+        "A COA recorded before the lab moved to another chain, verified under the new registry: the old one is listed in the lab's metadata and has recorded its link, so record.issuer passes, the chain checks read the old registry, and the batch history spans both.",
+        m,
+        m.link(m.w.coa, OLD),
+      ),
+    ),
+  );
+}
+{
+  const m = new Moved();
+  results.push(
+    await finish(
+      "VALID-linked-intake",
+      movedScenario(
+        "A COA recorded after the move, on the new registry, naming an intake recorded on the old one: intake.exists finds it there.",
+        m,
+        m.link(m.coaB, NEW),
+      ),
+    ),
+  );
+}
+{
+  const m = new Moved({ linkOld: false });
+  results.push(
+    await finish(
+      "INVALID-unlinked-registry",
+      movedScenario(
+        "The lab's metadata lists the old registry, but the old registry has recorded no link to the new one: its records are not the lab's, and record.issuer fails.",
+        m,
+        m.link(m.w.coa, OLD),
       ),
     ),
   );

@@ -125,6 +125,12 @@ def _key(ref):
     return (ref["chainId"], ref["registry"], ref["issuerId"])
 
 
+def registry_link_hash(issuer, linked):
+    """The hash of the registry link (6.5) that `issuer`'s registry records, as a Statement, to
+    name `linked` as another registry of the same lab."""
+    return record_hash({"type": "registry-link", "v": 1, "issuer": issuer_ref(issuer), "linked": issuer_ref(linked)})
+
+
 class _Run:
     def __init__(self, trust, network, now, fetch=None, evidence=(), batch_verify=None, production=False):
         self.trust = trust
@@ -144,6 +150,9 @@ class _Run:
         self._document = None
         self._own_metadata = None
         self._binding = None
+        self._lab = None
+        # The registry the record is in: the trusted issuer's, or a linked one (6.5).
+        self.at = self.issuer
 
     # --- plumbing ---
 
@@ -160,7 +169,45 @@ class _Run:
         return {"verdict": verdict, "checks": self.checks, **self.result, **extra}
 
     def reader(self):
+        """The trusted issuer's registry."""
         return self.network.registry(self.issuer["chainId"], self.issuer["registry"])
+
+    def at_reader(self):
+        """The registry the record is in."""
+        return self.network.registry(self.at["chainId"], self.at["registry"])
+
+    def is_linked(self, ref):
+        """Whether registry `ref` is another of the trusted issuer's own (6.5): it holds the
+        registry link naming the trusted issuer, as a Statement that is not void or revoked."""
+        reader = self.network.registry(ref["chainId"], ref["registry"])
+        v = read_record(reader, ref["issuerId"], registry_link_hash(ref, self.issuer))
+        return v is not None and v["record"]["kind"] == KIND["Statement"] and v["effective"] == 1
+
+    def lab_registries(self):
+        """The lab's registries for this record: its own first, then the others its verified
+        metadata lists as records registries that are the trusted issuer's or linked to it."""
+        if self._lab is None:
+            out = [self.at]
+            meta = self.own_metadata()
+            for r in (meta or {}).get("registries", []):
+                ref = issuer_ref(r)
+                if r["role"] != "records" or any(_key(o) == _key(ref) for o in out):
+                    continue
+                if _key(ref) == _key(self.issuer) or self.is_linked(ref):
+                    out.append(ref)
+            self._lab = out
+        return self._lab
+
+    def find_record(self, h):
+        """A record of the lab's: in the record's own registry, else in another of the lab's."""
+        own = read_record(self.at_reader(), self.at["issuerId"], h)
+        if own is not None:
+            return own, self.at
+        for ref in self.lab_registries()[1:]:
+            v = read_record(self.network.registry(ref["chainId"], ref["registry"]), ref["issuerId"], h)
+            if v is not None:
+                return v, ref
+        return None, None
 
     def extended(self, cid, fn):
         try:
@@ -249,11 +296,11 @@ class _Run:
         doc, why, _ = self.document()
         if doc is None:
             raise FetchError(f"could not resolve the issuer from the domain: {why}")
-        records = [issuer_ref(r) for r in doc["registries"] if r["role"] == "records"]
+        records = [issuer_ref(r) for r in doc["registries"] if r["role"] == "records" and "toBlock" not in r]
         if not records:
-            raise FetchError("the issuer document lists no records registry")
-        match = [r for r in records if r == record.get("issuer")]
-        self.issuer = (match or records)[0]
+            raise FetchError("the issuer document lists no current records registry")
+        self.issuer = records[0]
+        self.at = self.issuer
         self.resolved = True
 
     # --- bundles ---
@@ -300,9 +347,25 @@ class _Run:
                 self.resolve_issuer(record)
             except FetchError as e:
                 return self.finish("ERROR", error=str(e))
+        # record.issuer: the trusted issuer, or another registry of the same lab, listed in its
+        # verified metadata and linked to it (6.5).
         ok = record["issuer"] == self.issuer
-        self.add("record.issuer", "pass" if ok else "fail", "" if ok else "the record names another issuer",
-                 {"record": record["issuer"], "trusted": self.issuer})
+        linked = False
+        if not ok:
+            mine = issuer_ref(record["issuer"])
+            try:
+                meta = self.own_metadata()
+                linked = (
+                    meta is not None
+                    and any(r["role"] == "records" and _key(issuer_ref(r)) == _key(mine) for r in meta["registries"])
+                    and self.is_linked(mine)
+                )
+            except ChainError as e:
+                return self.finish("ERROR", error=str(e))
+            if linked:
+                self.at = mine
+        self.add("record.issuer", "pass" if ok or linked else "fail", "" if ok or linked else "the record names another issuer",
+                 {"record": record["issuer"], "trusted": self.issuer, **({"linked": True} if linked else {})})
 
         if file_bytes is not None and kind == KIND["Coa"]:
             h = sha256_hex(file_bytes)
@@ -311,8 +374,7 @@ class _Run:
                      {"file": h, "record": record["file"]["sha256"]})
 
         try:
-            reader = self.reader()
-            view = read_record(reader, self.issuer["issuerId"], computed)
+            view = read_record(self.at_reader(), self.at["issuerId"], computed)
         except ChainError as e:
             return self.finish("ERROR", error=str(e))
         if view is None:
@@ -419,7 +481,7 @@ class _Run:
 
     def chain_finality(self):
         at = self.view["record"]["recordedAt"]
-        if self.reader().is_final(at):
+        if self.at_reader().is_final(at):
             return "pass", "", None
         return "warn", "the record is not yet in a finalized block", None
 
@@ -442,7 +504,7 @@ class _Run:
             self.add("intake.timing", "skip")
             return
         try:
-            iv = read_record(self.reader(), self.issuer["issuerId"], ref["recordHash"])
+            iv, _ = self.find_record(ref["recordHash"])
         except ChainError as e:
             self.add("intake.exists", "warn", f"could not read the chain: {e}")
             self.add("intake.batch", "skip")
@@ -494,7 +556,9 @@ class _Run:
         self.add("batch.history", "pass", f"{len(history)} record(s)")
 
     def authority_metadata(self, auth):
-        if _key(auth) == _key(self.issuer):
+        # The lab's own, whichever of its registries the record is in: verified against the
+        # trusted issuer's on-chain metadataHash (6.5).
+        if _key(auth) in (_key(self.issuer), _key(self.at)):
             return self.own_metadata()
         meta = auth.get("metadata")
         if meta is None:
@@ -511,7 +575,7 @@ class _Run:
                 return "skip", "the record has no tracking key", []
             return "fail", "the record has no tracking key but its on-chain batchRef is not zero", []
         authorities = [issuer_ref(a) | ({"metadata": a["metadata"]} if "metadata" in a else {})
-                       for a in (self.trust.get("authorities") or [self.issuer])]
+                       for a in (self.trust.get("authorities") or [self.at])]
         proofs = (self.bundle.get("batch") or {}).get("proofs", [])
         refs, problems, lost = [], [], False
         for auth in authorities:
@@ -539,31 +603,34 @@ class _Run:
         return "pass", "", refs
 
     def batch_history(self, refs):
-        reader, iid = self.reader(), self.issuer["issuerId"]
+        """Each record once, from each of the lab's registries (6.5), ordered by recordedAt."""
         out, seen = [], set()
-        for ref in refs:
-            for h in reader.batch_records(iid, ref):
-                if h in seen:
-                    continue
-                seen.add(h)
-                v = read_record(reader, iid, h)
-                if v is None:
-                    raise ChainError(f"batchIndex lists {h}, which has no record")
-                r = v["record"]
-                out.append({
-                    "recordHash": h,
-                    "kind": r["kind"],
-                    "purpose": r["purpose"],
-                    "recordedAt": r["recordedAt"],
-                    "status": EFFECTIVE[v["effective"]],
-                })
+        for reg in self.lab_registries():
+            reader, iid = self.network.registry(reg["chainId"], reg["registry"]), reg["issuerId"]
+            for ref in refs:
+                for h in reader.batch_records(iid, ref):
+                    if (_key(reg), h) in seen:
+                        continue
+                    seen.add((_key(reg), h))
+                    v = read_record(reader, iid, h)
+                    if v is None:
+                        raise ChainError(f"batchIndex lists {h}, which has no record")
+                    r = v["record"]
+                    out.append({
+                        "recordHash": h,
+                        "kind": r["kind"],
+                        "purpose": r["purpose"],
+                        "recordedAt": r["recordedAt"],
+                        "status": EFFECTIVE[v["effective"]],
+                    })
+        out.sort(key=lambda e: e["recordedAt"])
         return out
 
     def evidence_inclusion(self):
         if not self.evidence:
             return "skip", "no evidence proof supplied", None
         listed = {e["leaf"] for e in self.record.get("evidence", [])}
-        reader, iid = self.reader(), self.issuer["issuerId"]
+        lab = {_key(r) for r in self.lab_registries()}
         problems, late = [], []
         for i, p in enumerate(self.evidence):
             try:
@@ -576,13 +643,13 @@ class _Run:
             if lh != p["leafHash"]:
                 problems.append(f"evidence[{i}]: the leaf does not hash to leafHash")
                 continue
-            if p["leaf"]["issuer"] != self.issuer:
+            if _key(issuer_ref(p["leaf"]["issuer"])) not in lab:
                 problems.append(f"evidence[{i}]: the leaf names another issuer")
                 continue
             if not merkle.verify_inclusion(bytes.fromhex(lh), p["index"], p["size"], [bytes.fromhex(x) for x in p["path"]], bytes.fromhex(p["root"])):
                 problems.append(f"evidence[{i}]: the path does not lead to the root")
                 continue
-            rv = read_record(reader, iid, p["root"])
+            rv, _ = self.find_record(p["root"])
             if rv is None or rv["record"]["kind"] != KIND["EvidenceRoot"] or rv["effective"] == VOID:
                 problems.append(f"evidence[{i}]: the root is not recorded under the issuer with kind EvidenceRoot")
                 continue
@@ -613,10 +680,10 @@ class _Run:
             if _key(a) not in accepted:
                 continue  # ignored, as if not supplied
             s, log = p["seal"], p["log"]
-            if issuer_ref(s["issuer"]) != self.issuer:
+            if issuer_ref(s["issuer"]) != self.at:
                 problems.append(f"seals[{i}]: the seal is of another issuer's logs")
                 continue
-            if not recorded_log_matches(log, self.issuer["issuerId"], self.computed, self.view):
+            if not recorded_log_matches(log, self.at["issuerId"], self.computed, self.view):
                 problems.append(f"seals[{i}]: the log is not this record's Recorded event")
                 continue
             path = [bytes.fromhex(x) for x in p["path"]]
@@ -648,11 +715,15 @@ class _Run:
         if self.issuer is None:
             return self.finish("ERROR", error="file-only mode needs the issuer")
         h = sha256_hex(file_bytes)
-        registries = [self.issuer] + [issuer_ref(r) for r in self.trust.get("registries", [])]
+        listed = self.trust.get("recordsRegistries") or self.trust.get("registries") or []
+        registries = [self.issuer] + [issuer_ref(r) for r in listed]
         found = None
         try:
             for reg in dict.fromkeys(map(_key, registries)):
                 chain_id, address, iid = reg
+                # Another registry than the trusted issuer's counts only when linked to it (6.5).
+                if reg != _key(self.issuer) and not self.is_linked({"chainId": chain_id, "registry": address, "issuerId": iid}):
+                    continue
                 reader = self.network.registry(chain_id, address)
                 rh = reader.record_hash_by_file(iid, h)
                 if rh == ZERO:

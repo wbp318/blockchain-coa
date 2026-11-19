@@ -1,0 +1,370 @@
+{
+  "description": "The lab's metadata lists the old registry, but the old registry has recorded no link to the new one: its records are not the lab's, and record.issuer fails.",
+  "now": 1794243600,
+  "trust": {
+    "issuer": {
+      "chainId": 10,
+      "registry": "0x3333333333333333333333333333333333333333",
+      "issuerId": 3
+    },
+    "resolvedFromDomain": false
+  },
+  "chain": {
+    "finalizedTimestamp": 1794240000,
+    "registries": {
+      "8453:0x1111111111111111111111111111111111111111": [
+        {
+          "blockNumber": 100,
+          "logIndex": 0,
+          "blockTimestamp": 1793372400,
+          "topics": [
+            "c4fb92daead11d6f97f0278882b9559549a22b51ec87fb457a442c3201eb822e",
+            "0000000000000000000000000000000000000000000000000000000000000001",
+            "000000000000000000000000aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          "data": "16c96010cf0a9c47343e6b2380abc36289e99b4d5c05536c46122bbc5b4ddef900000000000000000000000000000000000000000000000000000000000000400000000000000000000000000000000000000000000000000000000000000000"
+        },
+        {
+          "blockNumber": 101,
+          "logIndex": 0,
+          "blockTimestamp": 1793458800,
+          "topics": [
+            "176175f838ef29621f7b3b157eb9e4e747eca2bfe6b8c3cb5cbe74ec34bd0f47",
+            "0000000000000000000000000000000000000000000000000000000000000001",
+            "0000000000000000000000000101010101010101010101010101010101010101"
+          ],
+          "data": "000000000000000000000000000000000000000000000000000000006ae602700000000000000000000000000000000000000000000000000000000000000000"
+        },
+        {
+          "blockNumber": 102,
+          "logIndex": 0,
+          "blockTimestamp": 1794154200,
+          "topics": [
+            "900b79f1c853d38cfcdb72113bca33f420f977696713147d534837d557502547",
+            "0000000000000000000000000000000000000000000000000000000000000001",
+            "37d9664bc37c9197752d025ce053d62efc54fdddf7c71a136ed66362812b37a1",
+            "f7113139c262e7d1fa2a40e6889d37a4fa06ebd7091acced47fc3aa1decf7fb5"
+          ],
+          "data": "00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000001000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000101010101010101010101010101010101010101"
+        },
+        {
+          "blockNumber": 103,
+          "logIndex": 0,
+          "blockTimestamp": 1794236460,
+          "topics": [
+            "900b79f1c853d38cfcdb72113bca33f420f977696713147d534837d557502547",
+            "0000000000000000000000000000000000000000000000000000000000000001",
+            "50562ff33d696a1caf47f5db0dff8849f8b707bc0373e932e8e9838a1ee8bc5a",
+            "f7113139c262e7d1fa2a40e6889d37a4fa06ebd7091acced47fc3aa1decf7fb5"
+          ],
+          "data": "00000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000001ac9c2a3a6a91364c38e5df4d0eeac83f060b934a8220c521384c9132613f089d00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000101010101010101010101010101010101010101"
+        }
+      ],
+      "10:0x3333333333333333333333333333333333333333": [
+        {
+          "blockNumber": 100,
+          "logIndex": 0,
+          "blockTimestamp": 1794236700,
+          "topics": [
+            "c4fb92daead11d6f97f0278882b9559549a22b51ec87fb457a442c3201eb822e",
+            "0000000000000000000000000000000000000000000000000000000000000003",
+            "000000000000000000000000aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          "data": "3ff3a1bab829c0bdd2294ff081024481c86306ea56d89046008447f57ddd8f4e00000000000000000000000000000000000000000000000000000000000000400000000000000000000000000000000000000000000000000000000000000000"
+        },
+        {
+          "blockNumber": 101,
+          "logIndex": 0,
+          "blockTimestamp": 1794236700,
+          "topics": [
+            "176175f838ef29621f7b3b157eb9e4e747eca2bfe6b8c3cb5cbe74ec34bd0f47",
+            "0000000000000000000000000000000000000000000000000000000000000003",
+            "0000000000000000000000000101010101010101010101010101010101010101"
+          ],
+          "data": "000000000000000000000000000000000000000000000000000000006af1e11c0000000000000000000000000000000000000000000000000000000000000000"
+        },
+        {
+          "blockNumber": 102,
+          "logIndex": 0,
+          "blockTimestamp": 1794237100,
+          "topics": [
+            "900b79f1c853d38cfcdb72113bca33f420f977696713147d534837d557502547",
+            "0000000000000000000000000000000000000000000000000000000000000003",
+            "9d22e5a6d6002b0e7e5048271920f1d75758d249c8202f2f5ea9420cb982c7b6",
+            "0000000000000000000000000000000000000000000000000000000000000000"
+          ],
+          "data": "00000000000000000000000000000000000000000000000000000000000000040000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000101010101010101010101010101010101010101"
+        },
+        {
+          "blockNumber": 103,
+          "logIndex": 0,
+          "blockTimestamp": 1794237660,
+          "topics": [
+            "900b79f1c853d38cfcdb72113bca33f420f977696713147d534837d557502547",
+            "0000000000000000000000000000000000000000000000000000000000000003",
+            "3cd0f7b3c70e1282922ea2ac28f139def23505be4b19530695cd9d7e70a0e9e2",
+            "f7113139c262e7d1fa2a40e6889d37a4fa06ebd7091acced47fc3aa1decf7fb5"
+          ],
+          "data": "000000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000000014b86135d245967768f0111d7f7659501479781017f2e7aa8599b98a3e853dc4900000000000000000000000000000000000000000000000000000000000000000000000000000000000000000101010101010101010101010101010101010101"
+        }
+      ]
+    }
+  },
+  "documents": {
+    "https://verify.examplelab.com/.well-known/coa-issuer.json": "{\"type\":\"issuer\",\"v\":1,\"name\":\"Example Lab LLC\",\"displayName\":\"Example Lab\",\"domain\":\"examplelab.com\",\"verifyBaseUrl\":\"https://verify.examplelab.com\",\"licenses\":[{\"jurisdiction\":\"US-TX\",\"authority\":\"Texas DSHS\",\"number\":\"DSHS-123\"}],\"accreditations\":[{\"standard\":\"ISO/IEC 17025:2017\",\"body\":\"A2LA\",\"certificate\":\"1234.01\",\"lookupUrl\":\"https://example.org/cert/1234.01\"}],\"registries\":[{\"chainId\":8453,\"address\":\"0x1111111111111111111111111111111111111111\",\"issuerId\":1,\"role\":\"records\",\"fromBlock\":100,\"toBlock\":120},{\"chainId\":10,\"address\":\"0x3333333333333333333333333333333333333333\",\"issuerId\":3,\"role\":\"records\",\"fromBlock\":0},{\"chainId\":1,\"address\":\"0x2222222222222222222222222222222222222222\",\"issuerId\":7,\"role\":\"seal\",\"fromBlock\":50}],\"vrfKeys\":[{\"id\":\"k1\",\"alg\":\"bls12381-basic-v1\",\"publicKey\":\"a491d1b0ecd9bb917989f0e74f0dea0422eac4a873e5e2644f368dffb9a6e20fd6e10c1b77654d067c0618f6e5a7f79a\",\"status\":\"active\",\"validFrom\":\"2026-11-01T00:00:00Z\"}],\"disclosure\":{\"batchHistory\":\"count-status\"},\"contact\":{\"email\":\"qa@examplelab.com\"},\"updatedAt\":\"2026-11-01T00:00:00Z\"}"
+  },
+  "input": {
+    "mode": "link",
+    "id": "3N8KQ2T7VWXYZ0123456789ABC",
+    "baseUrl": "https://verify.examplelab.com",
+    "bundle": {
+      "type": "coa-bundle",
+      "v": 1,
+      "record": {
+        "type": "coa",
+        "v": 1,
+        "nonce": "0123456789abcdef0123456789abcdef",
+        "issuer": {
+          "chainId": 8453,
+          "registry": "0x1111111111111111111111111111111111111111",
+          "issuerId": 1
+        },
+        "coaId": "3N8KQ2T7VWXYZ0123456789ABC",
+        "report": {
+          "number": "TX-2026-00123",
+          "revision": 0,
+          "issuedAt": "2026-11-09T15:00:00Z",
+          "purpose": "compliance",
+          "result": "pass",
+          "jurisdiction": "US-TX",
+          "profile": "us-tx-hemp",
+          "expiresOn": "2027-11-09",
+          "approvedBy": [
+            {
+              "name": "Dana Ruiz",
+              "title": "Laboratory Director"
+            }
+          ]
+        },
+        "lab": {
+          "name": "Example Lab LLC",
+          "licenses": [
+            {
+              "jurisdiction": "US-TX",
+              "number": "DSHS-123"
+            }
+          ],
+          "accreditations": [
+            {
+              "standard": "ISO/IEC 17025:2017",
+              "body": "A2LA",
+              "certificate": "1234.01"
+            }
+          ],
+          "address": "1 Main St, San Angelo, TX"
+        },
+        "parties": [
+          {
+            "role": "client",
+            "name": "Example Hemp Co",
+            "license": "HEMP-9"
+          }
+        ],
+        "sample": {
+          "labSampleId": "S-0001",
+          "name": "Hemp Gummies 25mg",
+          "matrix": "edible",
+          "tracking": {
+            "scheme": "lot",
+            "jurisdiction": "US-TX",
+            "id": "HEMP-9|LOT-42"
+          },
+          "batch": {
+            "number": "LOT-42",
+            "size": {
+              "value": "5000",
+              "unit": "units"
+            }
+          },
+          "sampleSize": {
+            "value": "10",
+            "unit": "units"
+          },
+          "collectedAt": "2026-11-08T14:00:00Z",
+          "receivedAt": "2026-11-08T16:00:00Z",
+          "collectedBy": "lab",
+          "sampler": {
+            "name": "J. Smith",
+            "id": "SMP-7"
+          },
+          "intake": {
+            "recordHash": "37d9664bc37c9197752d025ce053d62efc54fdddf7c71a136ed66362812b37a1"
+          },
+          "photoSha256": [
+            "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          ]
+        },
+        "file": {
+          "name": "TX-2026-00123.pdf",
+          "mediaType": "application/pdf",
+          "size": 43,
+          "sha256": "ac9c2a3a6a91364c38e5df4d0eeac83f060b934a8220c521384c9132613f089d"
+        },
+        "results": {
+          "basis": "as-received",
+          "summary": {
+            "delta9Thc": {
+              "value": "0.21",
+              "unit": "%"
+            },
+            "thca": {
+              "value": "0.00",
+              "unit": "%"
+            },
+            "totalDelta9Thc": {
+              "value": "0.21",
+              "unit": "%"
+            }
+          },
+          "panels": [
+            {
+              "code": "cannabinoids",
+              "status": "tested",
+              "method": {
+                "technique": "HPLC-DAD",
+                "sop": "SOP-CAN-01"
+              },
+              "analyzedAt": "2026-11-09T10:00:00Z",
+              "analytes": [
+                {
+                  "name": "Delta-9 THC",
+                  "key": "delta_9_thc",
+                  "qualifier": "eq",
+                  "value": "0.21",
+                  "unit": "%",
+                  "uncertainty": "0.02",
+                  "loq": "0.01"
+                },
+                {
+                  "name": "THCA",
+                  "key": "thca",
+                  "qualifier": "nd",
+                  "unit": "%",
+                  "lod": "0.005"
+                }
+              ]
+            },
+            {
+              "code": "pesticides",
+              "status": "pass"
+            }
+          ]
+        },
+        "evidence": [
+          {
+            "leaf": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "kind": "raw-data",
+            "label": "HPLC run 2026-11-09"
+          }
+        ]
+      },
+      "recordHash": "50562ff33d696a1caf47f5db0dff8849f8b707bc0373e932e8e9838a1ee8bc5a",
+      "anchor": {
+        "chainId": 8453,
+        "registry": "0x1111111111111111111111111111111111111111",
+        "issuerId": 1,
+        "txHash": "0x9999999999999999999999999999999999999999999999999999999999999999",
+        "blockNumber": 103,
+        "recordedAt": "2026-11-09T15:01:00Z"
+      },
+      "batch": {
+        "proofs": [
+          {
+            "authority": {
+              "chainId": 8453,
+              "registry": "0x1111111111111111111111111111111111111111",
+              "issuerId": 1
+            },
+            "keyId": "k1",
+            "sigma": "a9c8d9b5527bace2871b2977496776f5e2f81519195adbfb7546cfd2cb1ababdaf084b3c52a0c1010e949a40476c572704063aa776fa6c58e79808a493d61f3d340c085e03af71808631abbaec01c60146b13d224359c0e894459e59f538e7d8"
+          }
+        ]
+      },
+      "issuerMetadata": {
+        "type": "issuer",
+        "v": 1,
+        "name": "Example Lab LLC",
+        "displayName": "Example Lab",
+        "domain": "examplelab.com",
+        "verifyBaseUrl": "https://verify.examplelab.com",
+        "licenses": [
+          {
+            "jurisdiction": "US-TX",
+            "authority": "Texas DSHS",
+            "number": "DSHS-123"
+          }
+        ],
+        "accreditations": [
+          {
+            "standard": "ISO/IEC 17025:2017",
+            "body": "A2LA",
+            "certificate": "1234.01",
+            "lookupUrl": "https://example.org/cert/1234.01"
+          }
+        ],
+        "registries": [
+          {
+            "chainId": 8453,
+            "address": "0x1111111111111111111111111111111111111111",
+            "issuerId": 1,
+            "role": "records",
+            "fromBlock": 100,
+            "toBlock": 120
+          },
+          {
+            "chainId": 10,
+            "address": "0x3333333333333333333333333333333333333333",
+            "issuerId": 3,
+            "role": "records",
+            "fromBlock": 0
+          },
+          {
+            "chainId": 1,
+            "address": "0x2222222222222222222222222222222222222222",
+            "issuerId": 7,
+            "role": "seal",
+            "fromBlock": 50
+          }
+        ],
+        "vrfKeys": [
+          {
+            "id": "k1",
+            "alg": "bls12381-basic-v1",
+            "publicKey": "a491d1b0ecd9bb917989f0e74f0dea0422eac4a873e5e2644f368dffb9a6e20fd6e10c1b77654d067c0618f6e5a7f79a",
+            "status": "active",
+            "validFrom": "2026-11-01T00:00:00Z"
+          }
+        ],
+        "disclosure": {
+          "batchHistory": "count-status"
+        },
+        "contact": {
+          "email": "qa@examplelab.com"
+        },
+        "updatedAt": "2026-11-01T00:00:00Z"
+      }
+    }
+  },
+  "expected": {
+    "verdict": "INVALID",
+    "checks": {
+      "bundle.schema": "pass",
+      "record.schema": "pass",
+      "record.hash": "pass",
+      "record.id": "pass",
+      "record.issuer": "fail",
+      "chain.exists": "fail"
+    },
+    "recordHash": "50562ff33d696a1caf47f5db0dff8849f8b707bc0373e932e8e9838a1ee8bc5a"
+  }
+}

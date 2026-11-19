@@ -5,8 +5,9 @@ import { zipSync } from "fflate";
 import { describe, expect, test } from "vitest";
 import { auditPackage } from "../../core/test/audit-world.ts";
 import { revocationNotice } from "../../core/test/fixtures.ts";
+import { Moved, NEW, OLD } from "../../core/test/moved.ts";
 import { sealChain, sealedLab } from "../../core/test/replay-world.ts";
-import { ISSUED, S1, World } from "../../core/test/world.ts";
+import { BASE_URL, ISSUED, S1, World } from "../../core/test/world.ts";
 import { type CliIO, EXIT, type FetchResponse, runCli, USAGE_EXIT } from "../src/index.ts";
 import { joinPath } from "../src/node-io.ts";
 
@@ -500,5 +501,68 @@ describe("coa-verify replay (spec 8.5, 8.7)", () => {
       USAGE_EXIT,
     );
     expect(e.err.join("\n")).toContain("which sealer do you trust?");
+  });
+});
+
+describe("a lab that moved to another chain (spec 8.7)", () => {
+  /** coa-verify against a lab whose records are on two registries (6.5). */
+  function moved(withSite: boolean) {
+    const m = new Moved();
+    const seen: Record<number, string[]>[] = [];
+    const files: Record<string, Uint8Array> = {
+      "old.json": json(m.bundle(m.w.coa, OLD)),
+      "coa.pdf": m.w.file,
+    };
+    const site = `${BASE_URL}/.well-known/coa-issuer.json`;
+    const io: CliIO = {
+      out: () => {},
+      err: () => {},
+      readFile: async (p) => {
+        const f = files[p];
+        if (f === undefined) throw new Error(`ENOENT ${p}`);
+        return f;
+      },
+      fetch: async (url): Promise<FetchResponse> =>
+        withSite && url === site
+          ? { status: 200, bytes: json(m.metadata) }
+          : { status: 404, bytes: new Uint8Array() },
+      chain: (endpoints) => {
+        seen.push(endpoints);
+        return m.deps().chain;
+      },
+      now: () => m.w.now,
+    };
+    return { io, seen };
+  }
+  const PIN_NEW = [
+    "--chain",
+    String(NEW.chainId),
+    "--registry",
+    NEW.registry,
+    "--issuer",
+    String(NEW.issuerId),
+    "--rpc",
+    "http://a",
+    "--rpc",
+    "http://b",
+    "--rpc",
+    "8453=http://c",
+    "--rpc",
+    "8453=http://d",
+  ];
+
+  test("--rpc <chain>=<url> names another chain's endpoints; an old COA verifies under the new registry", async () => {
+    const { io, seen } = moved(false);
+    expect(await runCli(["old.json", ...PIN_NEW], io)).toBe(EXIT.VALID);
+    expect(seen[0]).toEqual({
+      [NEW.chainId]: ["http://a", "http://b"],
+      8453: ["http://c", "http://d"],
+    });
+  });
+
+  test("a file alone is looked for on the lab's linked registries when its metadata is verified", async () => {
+    expect(await runCli(["coa.pdf", ...PIN_NEW], moved(false).io)).toBe(EXIT.NOT_FOUND);
+    const { io } = moved(true);
+    expect(await runCli(["coa.pdf", ...PIN_NEW, "--base-url", BASE_URL], io)).toBe(EXIT.VALID);
   });
 });

@@ -12,6 +12,11 @@ export interface VerifierConfig {
   allowDevelopmentHosts?: boolean;
   /** A lab's own verifier pins its issuer (6.5); a neutral one resolves it from the domain. */
   pin?: IssuerRef;
+  /**
+   * A lab that moved to another chain (spec 8.7): its other records registries, where a dropped
+   * file is also looked for. Each counts only if it is linked to the pinned issuer (6.5).
+   */
+  recordsRegistries?: IssuerRef[];
   /** Chain id to a block explorer's transaction URL prefix, for the technical details. */
   explorers?: Record<string, string>;
   /** Where the lab's API is; by default this page's own origin, the verification host. */

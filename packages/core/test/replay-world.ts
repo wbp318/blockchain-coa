@@ -4,6 +4,7 @@ import {
   type Address,
   type ChainAccess,
   encodeRegistryLog,
+  type IssuerRef,
   KIND,
   type Log,
   type PublishedSeal,
@@ -25,7 +26,11 @@ export const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
  * The World's logs sealed in consecutive ranges, each starting at the block after the last (the
  * first at the issuer's registration), cut before the given log positions.
  */
-export function sealsOf(logs: readonly Log[], cuts: number[]): PublishedSeal[] {
+export function sealsOf(
+  logs: readonly Log[],
+  cuts: number[],
+  sealed: IssuerRef = issuer,
+): PublishedSeal[] {
   const out: PublishedSeal[] = [];
   const bounds = [0, ...cuts, logs.length];
   let prev: string | undefined;
@@ -35,7 +40,7 @@ export function sealsOf(logs: readonly Log[], cuts: number[]): PublishedSeal[] {
     const seal: SealDocument = {
       type: "seal",
       v: 1,
-      issuer: { ...issuer },
+      issuer: { ...sealed },
       fromBlock:
         i === 0
           ? (part[0] as Log).blockNumber

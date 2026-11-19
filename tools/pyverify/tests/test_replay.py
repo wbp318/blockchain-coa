@@ -16,14 +16,14 @@ RECORDS_KEY = (ISSUER["chainId"], ISSUER["registry"])
 SEAL_KEY = (SEALER["chainId"], SEALER["registry"])
 
 
-def make_seals(logs, cut):
+def make_seals(logs, cut, issuer=ISSUER):
     """Two seals over a scenario's logs, split before log `cut`, chained by `prev`."""
     out, prev = [], None
     for part in (logs[:cut], logs[cut:]):
         s = {
             "type": "seal",
             "v": 1,
-            "issuer": ISSUER,
+            "issuer": issuer,
             "fromBlock": part[0]["blockNumber"] if prev is None else out[-1]["seal"]["toBlock"] + 1,
             "toBlock": part[-1]["blockNumber"],
             "count": len(part),
@@ -113,11 +113,17 @@ class Replay(unittest.TestCase):
         for name, s in SCENARIOS.items():
             if s["chain"] is None:
                 continue
-            logs = s["chain"]["registries"]["8453:" + ISSUER["registry"]]
-            leaves = make_seals(logs, 2)
             with self.subTest(name):
-                rep = replay(leaves, ISSUER, seal_network([seal.seal_hash(e["seal"]) for e in leaves]), sealers=[SEALER])
-                net = rep.network()
+                # A lab with linked registries (6.5) is replayed registry by registry, each from
+                # its own seals (8.5); verification reads each from its rebuilt state.
+                readers = {}
+                for key, logs in s["chain"]["registries"].items():
+                    chain_id, registry = key.split(":")
+                    issuer = {"chainId": int(chain_id), "registry": registry, "issuerId": int(logs[0]["topics"][1], 16)}
+                    leaves = make_seals(logs, 2, issuer)
+                    rep = replay(leaves, issuer, seal_network([seal.seal_hash(e["seal"]) for e in leaves]), sealers=[SEALER])
+                    readers[(issuer["chainId"], issuer["registry"])] = rep.reader
+                net = Network(readers)
                 self.assertEqual(scenario.summary(scenario.run(s, network=net)), s["expected"])
 
     def test_replay_refuses_seals_that_do_not_hold(self):

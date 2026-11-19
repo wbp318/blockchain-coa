@@ -50,6 +50,9 @@ Values that do not come from this codebase alone, and so anchor the rest:
 | [INVALID-wrong-link.json](verdicts/INVALID-wrong-link.json) | Not yet on-chain, but the link names another COA: never `PENDING` | `INVALID` |
 | [INVALID-file.json](verdicts/INVALID-file.json) | A genuine bundle with another file: on-chain, but a core check fails, so no extended check runs and no status is given | `INVALID` |
 | [ERROR-domain.json](verdicts/ERROR-domain.json) | Resolved from its domain, which does not answer, for a record not yet on-chain: `ERROR` outranks `PENDING` | `ERROR` |
+| [VALID-linked-registry.json](verdicts/VALID-linked-registry.json) | A lab that moved to another chain (spec 8.7): a COA on the old registry, verified under the new one, which the metadata lists and which has recorded its link (6.5); the chain checks read the old registry, and the batch history spans both | `VALID` |
+| [VALID-linked-intake.json](verdicts/VALID-linked-intake.json) | The same lab: a COA on the new registry whose intake is on the old one | `VALID` |
+| [INVALID-unlinked-registry.json](verdicts/INVALID-unlinked-registry.json) | The same, but the old registry has recorded no link: its records are not the lab's, and `record.issuer` fails | `INVALID` |
 
-The fixed test key, issuer, and times are in [packages/core/test/world.ts](../test/world.ts) and
+The fixed test key, issuer, and times are in [packages/core/test/world.ts](../test/world.ts), the moved lab in [packages/core/test/moved.ts](../test/moved.ts), and
 [packages/core/test/fixtures.ts](../test/fixtures.ts). Never use the test secret key for anything real.

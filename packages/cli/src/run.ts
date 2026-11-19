@@ -17,10 +17,11 @@ import {
   parseJsonBytes,
   parseLink,
   recordHash,
-  replayedChainAccess,
+  replayedRegistriesAccess,
   replaySeals,
   type SealDocument,
   SealDocumentSchema,
+  sameIssuer,
   sealRoot,
   type TrustConfig,
   type Verdict,
@@ -82,7 +83,9 @@ const USAGE = `Usage:
   coa-verify replay <domain | base URL | seals folder> [bundle.json ...] --seal-rpc <url> [options]
 
 Options:
-  --rpc <url>          records-chain RPC endpoint; give two or more, run by different parties
+  --rpc <url>          records-chain RPC endpoint; give two or more, run by different parties.
+                       <chain id>=<url> is an endpoint for another chain: a lab that moved
+                       to another chain has records on both (spec 8.7)
   --chain <id>         pin the issuer: chain id,
   --registry <addr>    registry address,
   --issuer <id>        and issuer id. Without these the issuer is resolved from the domain.
@@ -182,10 +185,24 @@ function pinnedIssuer(v: Options): IssuerRef | undefined {
   return { chainId, registry, issuerId };
 }
 
+/**
+ * The --rpc endpoints by chain: a plain URL is for the records chain, `<chain id>=<url>` for that
+ * chain, such as the other chain of a lab that moved (spec 8.7).
+ */
+function rpcEndpoints(v: Options, recordsChainId: number): Record<number, string[]> {
+  const out: Record<number, string[]> = {};
+  for (const arg of v.rpc ?? []) {
+    const m = /^(\d+)=(.+)$/.exec(arg);
+    const chainId = m ? Number(m[1]) : recordsChainId;
+    out[chainId] = [...(out[chainId] ?? []), m ? (m[2] as string) : arg];
+  }
+  return out;
+}
+
 function makeChain(v: Options, io: CliIO, recordsChainId: number): ChainAccess {
-  const rpcs = v.rpc ?? [];
-  if (rpcs.length === 0) throw new UsageError("give the records chain's RPC endpoints with --rpc");
-  const endpoints: Record<number, string[]> = { [recordsChainId]: rpcs };
+  const endpoints = rpcEndpoints(v, recordsChainId);
+  if ((endpoints[recordsChainId] ?? []).length === 0)
+    throw new UsageError("give the records chain's RPC endpoints with --rpc");
   const sealRpcs = v["seal-rpc"] ?? [];
   if (sealRpcs.length > 0) endpoints[Number(v["seal-chain"] ?? 1)] = sealRpcs;
   const single = v["single-rpc"] === true;
@@ -327,7 +344,19 @@ async function verifyCommand(target: string, v: Options, io: CliIO): Promise<num
 
   // A file: look it up by its hash; with a base URL, fetch its bundle and run every check.
   const bytes = await io.readFile(target);
-  const byFile = await verify({ mode: "file", file: bytes }, trust, d);
+  // With the lab's domain, every records registry its verified metadata lists; core searches
+  // those linked to the trusted one (6.5), as for a lab that moved (8.7).
+  let fileTrust = trust;
+  if (baseUrl !== undefined) {
+    const b = await checkIssuerBinding(trust, baseUrl, d);
+    if (b.state === "pass") {
+      const listed = b.document.registries
+        .filter((r) => r.role === "records")
+        .map((r) => ({ chainId: r.chainId, registry: r.address, issuerId: r.issuerId }));
+      fileTrust = { ...trust, recordsRegistries: [issuer, ...listed] };
+    }
+  }
+  const byFile = await verify({ mode: "file", file: bytes }, fileTrust, d);
   if (byFile.recordHash === undefined || baseUrl === undefined || byFile.verdict === "ERROR") {
     return report(byFile, v, io);
   }
@@ -525,7 +554,9 @@ async function replayCommand(rest: string[], v: Options, io: CliIO): Promise<num
   let issuer = pinnedIssuer(v);
   const resolvedFromDomain = issuer === undefined;
   if (issuer === undefined) {
-    const records = meta?.registries.find((r) => r.role === "records");
+    const records =
+      meta?.registries.find((r) => r.role === "records" && r.toBlock === undefined) ??
+      meta?.registries.find((r) => r.role === "records");
     if (records === undefined) {
       throw new UsageError(
         "which lab? pin it with --chain, --registry, and --issuer, or give its domain with --base-url",
@@ -588,9 +619,39 @@ async function replayCommand(rest: string[], v: Options, io: CliIO): Promise<num
         },
         allowSingleEndpoint: single,
       });
+  // A lab that moved (6.5, 8.7) publishes seals for each of its registries: those of another
+  // registry its metadata lists are replayed from their own seals; any other seal stays with the
+  // trusted issuer's, whose replay reports it.
+  const trusted = issuer;
+  const others = new Map<string, { issuer: IssuerRef; seals: PublishedSeal[] }>();
+  const own: PublishedSeal[] = [];
+  for (const p of published) {
+    const of = (p.seal as { issuer?: IssuerRef } | undefined)?.issuer;
+    const listed =
+      of !== undefined &&
+      !sameIssuer(of, trusted) &&
+      (meta?.registries ?? []).some(
+        (r) =>
+          r.role === "records" &&
+          sameIssuer({ chainId: r.chainId, registry: r.address, issuerId: r.issuerId }, of),
+      );
+    if (!listed) {
+      own.push(p);
+      continue;
+    }
+    const k = `${of.chainId}:${of.registry}:${of.issuerId}`;
+    others.set(k, { issuer: of, seals: [...(others.get(k)?.seals ?? []), p] });
+  }
   let replayed: Awaited<ReturnType<typeof replaySeals>>;
+  const linked: { replayed: Awaited<ReturnType<typeof replaySeals>>; issuer: IssuerRef }[] = [];
   try {
-    replayed = await replaySeals(published, { issuer, sealers, sealChain });
+    replayed = await replaySeals(own, { issuer, sealers, sealChain });
+    for (const o of others.values()) {
+      linked.push({
+        replayed: await replaySeals(o.seals, { issuer: o.issuer, sealers, sealChain }),
+        issuer: o.issuer,
+      });
+    }
   } catch (e) {
     return fail(`could not read the seal chain: ${(e as Error).message}`, EXIT.ERROR);
   }
@@ -601,7 +662,7 @@ async function replayCommand(rest: string[], v: Options, io: CliIO): Promise<num
     sealers,
     allowDevelopmentHosts: v.dev === true,
   };
-  const d = deps(io, replayedChainAccess(replayed, issuer, sealChain));
+  const d = deps(io, replayedRegistriesAccess([{ replayed, issuer }, ...linked], sealChain));
   const file = v.file !== undefined ? await io.readFile(v.file) : undefined;
   const results: { path: string; result: VerificationResult }[] = [];
   for (const path of bundles) {
@@ -612,7 +673,7 @@ async function replayCommand(rest: string[], v: Options, io: CliIO): Promise<num
     });
   }
   const code = Math.max(
-    replayed.ok ? 0 : EXIT.INVALID,
+    replayed.ok && linked.every((l) => l.replayed.ok) ? 0 : EXIT.INVALID,
     ...results.map((r) => EXIT[r.result.verdict]),
   );
   if (v.json) {

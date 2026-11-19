@@ -182,12 +182,27 @@ export function replayedChainAccess(
   issuer: IssuerRef,
   sealChain: ChainAccess,
 ): ChainAccess {
+  return replayedRegistriesAccess([{ replayed, issuer }], sealChain);
+}
+
+/**
+ * The same for a lab with linked registries (6.5, 8.7): each registry replayed from its own seals
+ * and read from its rebuilt state. Any other registry on a chain a replay covers is refused; other
+ * chains, such as the seal chain, are read through `sealChain`.
+ */
+export function replayedRegistriesAccess(
+  parts: readonly { replayed: ReplayResult; issuer: IssuerRef }[],
+  sealChain: ChainAccess,
+): ChainAccess {
   return {
     snapshot: async (chainId, registry) => {
-      if (chainId === issuer.chainId && registry.toLowerCase() === issuer.registry.toLowerCase()) {
-        return replayed.chain.snapshot(chainId, issuer.registry);
-      }
-      if (chainId === issuer.chainId) {
+      const part = parts.find(
+        (p) =>
+          p.issuer.chainId === chainId &&
+          p.issuer.registry.toLowerCase() === registry.toLowerCase(),
+      );
+      if (part !== undefined) return part.replayed.chain.snapshot(chainId, part.issuer.registry);
+      if (parts.some((p) => p.issuer.chainId === chainId)) {
         throw new ProtocolError(
           "chain.unknown",
           `a replay does not read the records chain: no registry ${registry} on chain ${chainId}`,
