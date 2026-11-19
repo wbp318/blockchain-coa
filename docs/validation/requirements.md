@@ -399,6 +399,8 @@ Tests:
 - [apps/api/test/coas.test.ts](../../apps/api/test/coas.test.ts) › needs the approver role and a fresh second factor
 - [tests/e2e/specs/console-corrections.spec.ts](../../tests/e2e/specs/console-corrections.spec.ts) › correct a COA: a new draft from it, approved, and the old one shown as replaced
 - [apps/api/test/organization.test.ts](../../apps/api/test/organization.test.ts) › administrators only, with a fresh code
+- [apps/api/test/auth.test.ts](../../apps/api/test/auth.test.ts) › the TOTP secret is kept in the secret store; the database holds only its reference
+- [apps/api/test/admin.test.ts](../../apps/api/test/admin.test.ts) › a lost authenticator: an admin resets the user's second factor, and they set it up again
 
 Not shown by these tests: a stale second factor refused on correction and withdrawal at the API; the browser tests show the console asking for a fresh one.
 

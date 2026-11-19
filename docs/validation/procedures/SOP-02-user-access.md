@@ -77,7 +77,8 @@ The qualification run ([SOP-01](SOP-01-validation-and-change-control.md)) signs 
 2. When a person leaves, or no longer needs access, an administrator chooses **Disable** beside them the same working day. Their sessions end at once. The account stays in the list and in the audit log; accounts are never deleted.
 3. Revoke any API key the person could have copied, and replace it.
 4. If they hold an issuer admin wallet key, follow [SOP-08](SOP-08-issuer-keys.md).
-5. The console cannot reset a password or a second factor yet. For a forgotten password or a lost authenticator, disable the account and add a new one. Email addresses are unique within the lab's organization, so the new account needs a different address [the lab's convention].
+5. For a lost or replaced authenticator, an administrator first confirms the request comes from the person [the lab's way of confirming identity], then chooses **Reset second factor** beside them, with a fresh code. Their sessions end at once, and at their next sign-in they set up an authenticator app again. An administrator's own second factor is reset by another administrator.
+6. The console cannot reset a password yet. For a forgotten password, disable the account and add a new one. Email addresses are unique within the lab's organization, so the new account needs a different address [the lab's convention].
 
 ### API keys
 

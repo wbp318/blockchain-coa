@@ -1,3 +1,5 @@
+import { users } from "@vcoa/db";
+import { eq } from "drizzle-orm";
 import { describe, expect, test } from "vitest";
 import {
   base32Decode,
@@ -110,6 +112,35 @@ describe("sign-in", () => {
     expect(enrol.uri).toMatch(/^otpauth:\/\/totp\//);
     expect(enrol.uri).toContain(`secret=${enrol.secret}`);
     expect(enrol.qrSvg).toMatch(/^<svg[^>]*>/);
+  });
+
+  test("the TOTP secret is kept in the secret store; the database holds only its reference", async () => {
+    const env = await makeEnv();
+    const c = await signedIn(env, "admin@lab.example", ["admin"]);
+    const [row] = await env.db.withOrg(env.orgId, (tx) =>
+      tx.select().from(users).where(eq(users.email, "admin@lab.example")),
+    );
+    const stored = row?.totpSecret ?? "";
+    expect(stored).toMatch(/^memory:totp-[a-z0-9]+-[0-9a-f]{16}$/);
+    expect(stored).not.toContain(c.secret);
+    expect(await env.secrets.get(stored)).toEqual(base32Decode(c.secret));
+  });
+
+  test("a secret kept in the row before still works, and moves into the store when used", async () => {
+    const env = await makeEnv();
+    const c = await signedIn(env, "admin@lab.example", ["admin"]);
+    // As a row written before this change: the base32 secret itself.
+    await env.db.withOrg(env.orgId, (tx) =>
+      tx.update(users).set({ totpSecret: c.secret }).where(eq(users.email, "admin@lab.example")),
+    );
+    await secondFactor(env, c);
+    const [row] = await env.db.withOrg(env.orgId, (tx) =>
+      tx.select().from(users).where(eq(users.email, "admin@lab.example")),
+    );
+    expect(row?.totpSecret).toMatch(/^memory:totp-/);
+    expect(await env.secrets.get(row?.totpSecret ?? "")).toEqual(base32Decode(c.secret));
+    // And it goes on working from the store.
+    await secondFactor(env, c);
   });
 
   test("a wrong password, unknown user, or unknown organization gives the same 401", async () => {

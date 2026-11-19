@@ -50,12 +50,11 @@ Found while building, each with where it is described. None lets anyone forge, a
 - [ ] `chain:force --send` needs the worker stopped, but staging runs operator commands inside the worker's container.
 - [ ] The contract deploys only to the five chains its script knows, and nothing verifies its source on a block explorer or Sourcify.
 - [ ] No command prints the admin's `registerIssuer` call.
-- [ ] No tool re-encrypts the secret store under a new `SECRETS_MASTER_KEY`.
+- [ ] No tool re-encrypts the secret store under a new `SECRETS_MASTER_KEY`. Storage keeps every version for the retention period, so a leaked key still opens the old versions: rotate the secrets themselves (VRF keys, second factors), not just the key that seals them.
 - [ ] No command revokes a registry link (spec 6.5 allows it).
 
 ### Security, before launch ([docs/security.md](docs/security.md#open-items))
 
-- [ ] Encrypt TOTP secrets at rest under `SECRETS_MASTER_KEY`.
 - [ ] Password change and reset; passkeys.
 - [ ] Pin container base images by digest.
 - [ ] Review error logging before logs are shipped elsewhere.

@@ -133,6 +133,50 @@ export function adminRoutes(ctx: Ctx): void {
   registry.add(
     app,
     {
+      method: "post",
+      path: "/api/v1/users/:id/reset-second-factor",
+      summary:
+        "Clear a user's second factor (a lost authenticator): their sessions end, and they set up a new one at their next sign-in",
+      access: "admin",
+      stepUp: true,
+      mutating: true,
+      tags: ["admin"],
+    },
+    async (c) => {
+      const p = ctx.principal(c);
+      const id = c.req.param("id") ?? "";
+      if (!UUID.test(id)) throw new Problem(404, "Not found", "no such user");
+      // An admin's own reset would end the session making it; another admin does it.
+      if (p.kind === "user" && id === p.userId) {
+        throw new Problem(409, "Conflict", "another administrator must reset your second factor");
+      }
+      const at = now();
+      await ctx.mutate(
+        p.orgId,
+        async (tx, audit) => {
+          const [u] = await tx.select({ id: users.id }).from(users).where(eq(users.id, id));
+          if (u === undefined) throw new Problem(404, "Not found", "no such user");
+          // The old secret stays in the secret store, unreferenced: the store never deletes.
+          await tx
+            .update(users)
+            .set({ totpSecret: null, totpConfirmedAt: null, totpLastStep: null })
+            .where(eq(users.id, id));
+          // Sessions that passed the old factor end now.
+          await tx
+            .update(sessions)
+            .set({ revokedAt: at })
+            .where(and(eq(sessions.userId, id), isNull(sessions.revokedAt)));
+          await audit({ action: "user.second-factor.reset", subject: `user:${id}` });
+        },
+        actorOf(p),
+      );
+      return c.json({ ok: true });
+    },
+  );
+
+  registry.add(
+    app,
+    {
       method: "get",
       path: "/api/v1/api-keys",
       summary: "The organization's API keys, without their secrets",

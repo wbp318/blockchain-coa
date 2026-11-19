@@ -10,6 +10,7 @@ import { verifyNobody, verifyPassword } from "../auth/password.ts";
 import { SESSION_COOKIE } from "../auth/principal.ts";
 import { newToken, tokenHash } from "../auth/tokens.ts";
 import { base32Decode, newTotpSecret, otpauthUri, verifyTotp } from "../auth/totp.ts";
+import { isSecretRef, storeTotpSecret, totpKey } from "../auth/totp-secret.ts";
 import { clientAddress } from "../client.ts";
 import { type Env, Problem, problemResponse } from "../http.ts";
 import { qrSvg } from "../qr.ts";
@@ -125,7 +126,9 @@ export function authRoutes(ctx: Ctx): void {
         const [u] = await tx.select().from(users).where(eq(users.id, p.userId));
         if (u?.totpConfirmedAt)
           throw new Problem(409, "Conflict", "a second factor is already enrolled");
-        await tx.update(users).set({ totpSecret: secret }).where(eq(users.id, p.userId));
+        // The row keeps only a reference into the secret store (auth/totp-secret.ts).
+        const ref = await storeTotpSecret(ctx.secrets, p.userId, base32Decode(secret));
+        await tx.update(users).set({ totpSecret: ref }).where(eq(users.id, p.userId));
         await audit({
           actor: `user:${p.userId}`,
           action: "auth.totp.enrol",
@@ -159,15 +162,11 @@ export function authRoutes(ctx: Ctx): void {
       const token = newToken();
       const ok = await ctx.mutate(p.orgId, async (tx, audit) => {
         const [u] = await tx.select().from(users).where(eq(users.id, p.userId));
+        const key = u?.totpSecret == null ? undefined : await totpKey(ctx.secrets, u.totpSecret);
         const step =
-          u?.totpSecret == null
+          key === undefined
             ? undefined
-            : verifyTotp(
-                base32Decode(u.totpSecret),
-                body.code,
-                at.getTime() / 1000,
-                u.totpLastStep ?? undefined,
-              );
+            : verifyTotp(key, body.code, at.getTime() / 1000, u?.totpLastStep ?? undefined);
         if (step === undefined) {
           await audit({
             actor: `user:${p.userId}`,
@@ -176,9 +175,18 @@ export function authRoutes(ctx: Ctx): void {
           });
           return false;
         }
+        // A secret kept in the row itself, from before, moves into the secret store now.
+        const moved =
+          u?.totpSecret != null && key !== undefined && !isSecretRef(u.totpSecret)
+            ? { totpSecret: await storeTotpSecret(ctx.secrets, p.userId, key) }
+            : {};
         await tx
           .update(users)
-          .set({ totpLastStep: step, ...(u?.totpConfirmedAt ? {} : { totpConfirmedAt: at }) })
+          .set({
+            totpLastStep: step,
+            ...(u?.totpConfirmedAt ? {} : { totpConfirmedAt: at }),
+            ...moved,
+          })
           .where(eq(users.id, p.userId));
         await tx
           .update(sessions)

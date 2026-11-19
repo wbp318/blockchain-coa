@@ -121,11 +121,19 @@ function Users({ api, me }: { api: Api; me: Me }) {
   const [editing, setEditing] = useState<string>();
   const [adding, setAdding] = useState(false);
   const [created, setCreated] = useState<{ email: string; password: string }>();
+  const [reset, setReset] = useState<string>();
 
   const update = (id: string, change: { roles?: Role[]; disabled?: boolean }) =>
     act(async () => {
       await api.send("PATCH", `/api/v1/users/${id}`, change);
       setEditing(undefined);
+      list.reload();
+    });
+
+  const resetSecondFactor = (u: User) =>
+    act(async () => {
+      await api.post(`/api/v1/users/${u.id}/reset-second-factor`);
+      setReset(u.email);
       list.reload();
     });
 
@@ -179,6 +187,14 @@ function Users({ api, me }: { api: Api; me: Me }) {
           </button>
         </div>
       )}
+      <div role="status">
+        {reset && (
+          <p className="panel notice">
+            <strong>{reset}</strong>'s second factor is cleared and their sessions have ended. The
+            next time they sign in, they set up an authenticator app again.
+          </p>
+        )}
+      </div>
       {adding && <AddUser busy={busy} onSubmit={add} onCancel={() => setAdding(false)} />}
       <table className="list">
         <thead>
@@ -227,6 +243,17 @@ function Users({ api, me }: { api: Api; me: Me }) {
                       aria-label={`Change the roles of ${u.email}`}
                     >
                       Roles
+                    </button>
+                  )}
+                  {!self && u.secondFactor && (
+                    <button
+                      type="button"
+                      className="secondary small"
+                      disabled={busy}
+                      onClick={() => void resetSecondFactor(u)}
+                      aria-label={`Reset second factor of ${u.email}`}
+                    >
+                      Reset second factor
                     </button>
                   )}
                   {!self && (

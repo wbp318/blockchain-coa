@@ -13,7 +13,12 @@ import {
 } from "./console-helpers.ts";
 
 test("add a user, who signs in; change their roles; disable them", async ({ browser, request }) => {
-  const { page: admin } = await signedInAs(browser, request, ["admin"], "/settings/users");
+  const { page: admin, secret: adminSecret } = await signedInAs(
+    browser,
+    request,
+    ["admin"],
+    "/settings/users",
+  );
   const csp = watchCsp(admin);
   await expect(admin.getByRole("heading", { name: "Users" })).toBeVisible();
   await expectAccessible(admin);
@@ -26,7 +31,7 @@ test("add a user, who signs in; change their roles; disable them", async ({ brow
   const password = await admin.getByLabel("First password").inputValue();
   expect(password).toHaveLength(16);
   await admin.getByRole("button", { name: "Add the user" }).click();
-  const notice = admin.getByRole("status");
+  const notice = admin.getByRole("status").filter({ hasText: "can now sign in" });
   await expect(notice).toContainText(email);
   await expect(notice.locator("code.secret")).toHaveText(password);
   await expectAccessible(admin);
@@ -48,6 +53,24 @@ test("add a user, who signs in; change their roles; disable them", async ({ brow
   await expect(row).toContainText("Sample receiver, Publisher");
   await sam.reload();
   await expect.poll(() => navLinks(sam)).toEqual(["Dashboard", "Intakes", "COAs", "Evidence"]);
+
+  // A lost authenticator: the admin resets it, Sam's session ends, and Sam sets up a new one.
+  await expect(row).toContainText("Set up");
+  await advance(request, 301);
+  await row.getByRole("button", { name: `Reset second factor of ${email}` }).click();
+  const dialog = admin.getByRole("dialog", { name: "Confirm it's you" });
+  await dialog.getByLabel("Code").fill(await code(request, adminSecret));
+  await dialog.getByRole("button", { name: "Confirm" }).click();
+  await expect(
+    admin.getByRole("status").filter({ hasText: "second factor is cleared" }),
+  ).toContainText(email);
+  await expect(row).toContainText("Not yet");
+  await expectAccessible(admin);
+  await sam.reload();
+  await firstSignIn(sam, request, { organization: "demo-lab", email, password });
+  await expect.poll(() => navLinks(sam)).toEqual(["Dashboard", "Intakes", "COAs", "Evidence"]);
+  await admin.reload();
+  await expect(row).toContainText("Set up");
 
   // Disabled: their session ends.
   await row.getByRole("button", { name: `Disable ${email}` }).click();

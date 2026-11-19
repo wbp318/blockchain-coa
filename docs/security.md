@@ -24,7 +24,7 @@ flowchart LR
 | Control | Where | Proof |
 |---|---|---|
 | The signing key lives in a key service (Azure Key Vault HSM, or AWS KMS) and never leaves it; the worker refuses a software key, a plain-http vault, and sending its token to another origin | [apps/worker/src/kms-signer.ts](../apps/worker/src/kms-signer.ts) | [kms-signer.test.ts](../apps/worker/test/kms-signer.test.ts) |
-| Secrets the service holds (VRF keys) are encrypted with AES-256-GCM under `SECRETS_MASTER_KEY` | [packages/db/src/secrets.ts](../packages/db/src/secrets.ts) | [secrets.test.ts](../packages/db/test/secrets.test.ts) |
+| Secrets the service holds (VRF keys, users' TOTP secrets) are encrypted with AES-256-GCM under `SECRETS_MASTER_KEY`; the database keeps only references. A TOTP secret stored in its row before 2026-11-19 moves into the store when next used | [packages/db/src/secrets.ts](../packages/db/src/secrets.ts), [auth/totp-secret.ts](../apps/api/src/auth/totp-secret.ts) | [secrets.test.ts](../packages/db/test/secrets.test.ts), [auth.test.ts](../apps/api/test/auth.test.ts) |
 | Deployed secrets reach the apps as Key Vault references read through managed identities; none is in the template or an image | [tools/infra/main.bicep](../tools/infra/main.bicep) | [main.test.ts](../tools/infra/test/main.test.ts) |
 | `.env*`, `*.key`, `*.pem`, and local data are never committed | [.gitignore](../.gitignore) | review |
 | The only key material in the repository is test material, published as such: the test vectors' BLS key; development chains use keys made at random for each run | [packages/core/test-vectors/README.md](../packages/core/test-vectors/README.md) | [check-secrets.test.ts](../scripts/check-secrets.test.ts) |
@@ -49,7 +49,7 @@ flowchart LR
 | Control | Where | Proof |
 |---|---|---|
 | Passwords: scrypt (N 2^15, r 8, p 1), at least 12 characters, compared in constant time | [apps/api/src/auth/password.ts](../apps/api/src/auth/password.ts) | [auth.test.ts](../apps/api/test/auth.test.ts) |
-| A second factor (TOTP, RFC 6238, a code never accepted twice) before anything but enrolment; a fresh one within 5 minutes for approval, supersession, revocation, and settings | [auth/totp.ts](../apps/api/src/auth/totp.ts), [app.ts](../apps/api/src/app.ts) | [auth.test.ts](../apps/api/test/auth.test.ts) |
+| A second factor (TOTP, RFC 6238, a code never accepted twice) before anything but enrolment; a fresh one within 5 minutes for approval, supersession, revocation, and settings. Only another administrator, with a fresh code, resets a user's second factor, which ends their sessions | [auth/totp.ts](../apps/api/src/auth/totp.ts), [app.ts](../apps/api/src/app.ts) | [auth.test.ts](../apps/api/test/auth.test.ts) |
 | Failed sign-ins are limited per account (10), per address (50), and second-factor codes per user (5) in 15-minute windows; an unknown organization or user costs the same scrypt as a wrong password | [routes/auth.ts](../apps/api/src/routes/auth.ts) | [hardening.test.ts](../apps/api/test/hardening.test.ts) |
 | Session cookie `HttpOnly`, `Secure`, `SameSite=Strict`, 12 hours; the token (32 random bytes) is stored only as SHA-256 and is replaced when the second factor is confirmed; sign-out and disabling a user end sessions | [routes/auth.ts](../apps/api/src/routes/auth.ts), [auth/principal.ts](../apps/api/src/auth/principal.ts) | [hardening.test.ts](../apps/api/test/hardening.test.ts), [auth.test.ts](../apps/api/test/auth.test.ts), [admin.test.ts](../apps/api/test/admin.test.ts) |
 | A cookie-authenticated write needs the `x-vcoa-csrf` header, which a cross-site form cannot send | [app.ts](../apps/api/src/app.ts) | [auth.test.ts](../apps/api/test/auth.test.ts) |
@@ -99,7 +99,6 @@ alter, or hide a record; those defences are the ones above.
 
 | Item | Why it is open | Settled by |
 |---|---|---|
-| TOTP secrets are stored unencrypted in the database | Row-level security and the database's own encryption at rest protect them; encrypting them under `SECRETS_MASTER_KEY` like VRF keys is better | before launch |
 | API keys do not expire; sessions end after 12 hours, not after idleness | A product choice: labs' agents run unattended | owner, before launch |
 | No password change or reset; no passkeys (spec 9.1 allows passkey or TOTP; TOTP is built) | Admins can disable a user and create a new one | before launch |
 | The API connects to Postgres as the server's administrator login, switching to the `app` role; migrations run at start-up | Staging only; production needs a login role with only `app`'s rights and migrations run apart | Phase 11 deployment |

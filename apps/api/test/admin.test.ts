@@ -4,7 +4,7 @@
 import { auditLog } from "@vcoa/db";
 import { desc } from "drizzle-orm";
 import { describe, expect, test } from "vitest";
-import { Client, type Env, makeEnv, PASSWORD, signedIn } from "./helpers.ts";
+import { Client, type Env, makeEnv, PASSWORD, secondFactor, signedIn } from "./helpers.ts";
 
 const lastAudit = async (env: Env) =>
   (
@@ -104,6 +104,47 @@ describe("users", () => {
       ).status,
     ).toBe(404);
     expect((await other.req("PATCH", `/api/v1/users/${me}`, { roles: [] })).status).toBe(400);
+  });
+
+  test("a lost authenticator: an admin resets the user's second factor, and they set it up again", async () => {
+    const env = await makeEnv();
+    const admin = await signedIn(env, "admin@lab.example", ["admin"]);
+    const pub = await signedIn(env, "pub@lab.example", ["publisher"]);
+    const id = (await pub.get("/api/v1/auth/me")).json.userId as string;
+
+    // Not their own: that would end the session making the change. Nor by a non-admin.
+    const me = (await admin.get("/api/v1/auth/me")).json.userId as string;
+    expect((await admin.post(`/api/v1/users/${me}/reset-second-factor`)).status).toBe(409);
+    expect((await pub.post(`/api/v1/users/${id}/reset-second-factor`)).status).toBe(403);
+    // A fresh code is needed.
+    env.clock.advance(301);
+    const stale = await admin.post(`/api/v1/users/${id}/reset-second-factor`);
+    expect(stale.json.stepUp).toBe(true);
+    env.clock.advance(-301);
+
+    expect((await admin.post(`/api/v1/users/${id}/reset-second-factor`)).status).toBe(200);
+    expect(await lastAudit(env)).toMatchObject({
+      action: "user.second-factor.reset",
+      subject: `user:${id}`,
+    });
+    // Their session has ended, and the list shows no second factor.
+    expect((await pub.get("/api/v1/auth/me")).status).toBe(401);
+    const listed = (await admin.get("/api/v1/users")).json.items.find(
+      (u: { id: string }) => u.id === id,
+    );
+    expect(listed.secondFactor).toBe(false);
+    // With the password they are asked to set up a new one, which then works.
+    const again = new Client(env) as Client & { secret: string };
+    const login = await again.post("/api/v1/auth/login", {
+      organization: "demo-lab",
+      email: "pub@lab.example",
+      password: PASSWORD,
+    });
+    expect(login.json.secondFactor).toBe("enrol");
+    again.secret = (await again.post("/api/v1/auth/totp/enrol")).json.secret;
+    expect(again.secret).not.toBe(pub.secret);
+    await secondFactor(env, again);
+    expect((await again.get("/api/v1/auth/me")).json.email).toBe("pub@lab.example");
   });
 });
 

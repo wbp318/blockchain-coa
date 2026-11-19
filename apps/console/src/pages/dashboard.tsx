@@ -66,6 +66,7 @@ export const ACTIONS: Record<string, string> = {
   "auth.totp.enrol": "set up an authenticator app",
   "user.create": "added a user",
   "user.update": "changed a user's roles or access",
+  "user.second-factor.reset": "reset a user's second factor",
   "api-key.create": "created an API key",
   "api-key.revoke": "revoked an API key",
   "intake.create": "recorded an intake",

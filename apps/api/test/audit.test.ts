@@ -210,6 +210,12 @@ describe("every state change writes an audit entry", () => {
       const id = (await other.get("/api/v1/auth/me")).json.userId as string;
       return () => admin.patch(`/api/v1/users/${id}`, { roles: ["auditor"] });
     },
+    "POST /api/v1/users/:id/reset-second-factor": async (env) => {
+      const admin = await signedIn(env, "admin-reset@lab.example", ["admin"]);
+      const other = await signedIn(env, "reset-target@lab.example", ["receiver"]);
+      const id = (await other.get("/api/v1/auth/me")).json.userId as string;
+      return () => admin.post(`/api/v1/users/${id}/reset-second-factor`);
+    },
     "POST /api/v1/audit-packages": async (env) => {
       await publishIssuerMetadata(env);
       const auditor = await signedIn(env, "auditor-package@lab.example", ["auditor"]);
