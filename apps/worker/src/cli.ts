@@ -15,13 +15,27 @@
 //     difference, and with --fix rebuild what the chain shows. CHAINS gives the RPC endpoints, as
 //     for the worker; --from-block defaults to EVENTS_FROM_BLOCK for the chain, else 0. Exits 1
 //     while differences remain.
+//   signer:void-report --org <slug> --chain <id> --signer <address> --from <time>
+//     After the issuer admin invalidated a signer from <time> (spec 7.3, S8; runbook RB-04):
+//     every action it took on that chain's registry since, each marked genuine (a transaction the
+//     worker signed, confirmed in the outbox) or not. <time> is ISO 8601, e.g. 2026-11-19T14:00:00Z.
+//   signer:reattest --org <slug> --chain <id> --signer <address> --from <time> [--yes]
+//     The same list; with --yes, queue the genuine actions again, in their original order, for the
+//     current signer to send. Run it once the new signer is authorized on that chain.
 import { parseArgs } from "node:util";
 import { prepareSetSigner } from "@vcoa/chain";
-import { openDatabase, organizations, secretStoreFromEnv, storageFromEnv } from "@vcoa/db";
+import {
+  openDatabase,
+  organizations,
+  pastRecordsOf,
+  secretStoreFromEnv,
+  storageFromEnv,
+} from "@vcoa/db";
 import { eq } from "drizzle-orm";
 import type { Hex } from "viem";
 import { ViemChainPort } from "./chain.ts";
 import { keyServiceFromEnv } from "./kms-signer.ts";
+import { queueRedo, voidReport } from "./operator.ts";
 import { reconcile } from "./reconcile.ts";
 import { addSignerChain, createDevSigner, registerKmsSigner } from "./signers.ts";
 
@@ -34,16 +48,24 @@ const { values } = parseArgs({
     chain: { type: "string" },
     fix: { type: "boolean" },
     "from-block": { type: "string" },
+    signer: { type: "string" },
+    from: { type: "string" },
+    yes: { type: "boolean" },
   },
 });
 const known =
   (command === "signer:create" && values.org) ||
   (command === "signer:register-kms" && values.org && values["key-id"]) ||
   (command === "signer:add-chain" && values.org && values.chain) ||
-  (command === "chain:reconcile" && values.org);
+  (command === "chain:reconcile" && values.org) ||
+  ((command === "signer:void-report" || command === "signer:reattest") &&
+    values.org &&
+    values.chain &&
+    values.signer &&
+    values.from);
 if (!known) {
   process.stderr.write(
-    "usage:\n  signer:create --org <slug>\n  signer:register-kms --org <slug> --key-id <key>\n  signer:add-chain --org <slug> --chain <id>\n  chain:reconcile --org <slug> [--fix] [--from-block <n>]\n",
+    "usage:\n  signer:create --org <slug>\n  signer:register-kms --org <slug> --key-id <key>\n  signer:add-chain --org <slug> --chain <id>\n  chain:reconcile --org <slug> [--fix] [--from-block <n>]\n  signer:void-report --org <slug> --chain <id> --signer <address> --from <time>\n  signer:reattest --org <slug> --chain <id> --signer <address> --from <time> [--yes]\n",
   );
   process.exit(2);
 }
@@ -67,6 +89,50 @@ try {
       .where(eq(organizations.slug, values.org as string)),
   );
   if (org === undefined) throw new Error(`no organization ${values.org}`);
+  if (command === "signer:void-report" || command === "signer:reattest") {
+    const chainId = Number(values.chain);
+    const rpc = rpcFor(chainId);
+    if (rpc === undefined) throw new Error(`CHAINS has no endpoint for chain ${chainId}`);
+    // The organization's registry on that chain: its records, its seals, or one it moved from.
+    const past = pastRecordsOf(org.settings).find((p) => p.chainId === chainId);
+    const at =
+      chainId === org.chainId
+        ? { registry: org.registry, issuerId: org.issuerId }
+        : chainId === org.sealChainId
+          ? { registry: org.sealRegistry as string, issuerId: org.sealIssuerId as number }
+          : past
+            ? { registry: past.registry, issuerId: past.issuerId }
+            : undefined;
+    if (at === undefined) throw new Error(`${org.slug} has no registry on chain ${chainId}`);
+    const from = Date.parse(values.from as string);
+    if (Number.isNaN(from)) throw new Error("--from: a time, e.g. 2026-11-19T14:00:00Z");
+    const actions = await voidReport(
+      db,
+      { id: org.id, registry: at.registry as Hex, issuerId: at.issuerId },
+      new ViemChainPort(chainId, rpc),
+      values.signer as Hex,
+      Math.floor(from / 1000),
+      BigInt(values["from-block"] ?? 0),
+    );
+    for (const a of actions) {
+      process.stdout.write(
+        `${a.genuine ? "genuine " : "NOT OURS"}  ${new Date(a.at * 1000).toISOString()}  block ${a.blockNumber}  ${a.event.padEnd(10)}  ${a.recordHash}  tx ${a.txHash}\n`,
+      );
+    }
+    const genuine = actions.filter((a) => a.genuine).length;
+    process.stdout.write(
+      `${actions.length} actions by ${values.signer} on chain ${chainId} since ${values.from}: ${genuine} genuine, ${actions.length - genuine} not the service's\n`,
+    );
+    if (command === "signer:reattest") {
+      if (values.yes !== true) {
+        process.stdout.write("Nothing queued: run again with --yes to queue the genuine ones.\n");
+      } else {
+        const n = await queueRedo(db, org.id, chainId, actions, "operator");
+        process.stdout.write(`${n} queued for the current signer, in their original order.\n`);
+      }
+    }
+    process.exit(0);
+  }
   if (command === "chain:reconcile") {
     const rpc = rpcFor(org.chainId);
     if (rpc === undefined) throw new Error(`CHAINS has no endpoint for chain ${org.chainId}`);

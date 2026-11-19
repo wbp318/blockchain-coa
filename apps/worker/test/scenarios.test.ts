@@ -50,7 +50,13 @@ import {
   sha256,
   signedIn,
 } from "../../api/test/helpers.ts";
-import { AnchorWorker, type ChainPort, queueReattestation } from "../src/index.ts";
+import {
+  AnchorWorker,
+  type ChainPort,
+  queueReattestation,
+  queueRedo,
+  voidReport,
+} from "../src/index.ts";
 import { type LocalChain, startChain } from "./chain.ts";
 
 const SEAL_CHAIN_ID = 31338;
@@ -961,5 +967,66 @@ describe("moving to another chain (spec 8.7; plan P10.7)", () => {
     } finally {
       next.stop();
     }
+  });
+});
+
+describe("a compromised key, with the operator's tools (spec 7.3, S8; runbook RB-04)", () => {
+  test("T9: the void report tells the genuine actions from a forgery; only the genuine are redone, in order", async () => {
+    const l = await lab();
+    const before = await coaFlow(l.env, "approved", "a");
+    await l.settle();
+    const t0 = Number((await chain.pub.getBlock()).timestamp);
+    await chain.call("evm_increaseTime", [100]);
+    await chain.mine();
+
+    // After the key is taken: genuine work through the service, a genuine withdrawal, and a
+    // record the thief made with the key directly.
+    const after = await coaFlow(l.env, "approved", "b");
+    await l.settle();
+    await after.ap.post(`/api/v1/coas/${after.coaId}/revoke`, {
+      reasonCode: 1,
+      reason: "Issued in error",
+    });
+    await l.settle();
+    const forged = "f0".repeat(32);
+    const thief = chain.writer(l.signer());
+    await thief.record(l.issuerId, {
+      recordHash: forged,
+      kind: 2,
+      purpose: 1,
+      batchRef: ZERO_HASH,
+      fileHash: "f1".repeat(32),
+      supersedes: ZERO_HASH,
+    });
+    expect((await l.verify(l.link(after.coaId))).verdict).toBe("REVOKED");
+
+    // The lab's admin invalidates the key from a time between the two COAs.
+    const old = l.signer();
+    await l.admin.invalidateSigner(l.issuerId, old.address, t0 + 50);
+    expect((await l.verify(l.link(before.coaId))).verdict).toBe("VALID");
+    expect((await l.verify(l.link(after.coaId))).verdict).toBe("INVALID");
+
+    const org = { id: l.env.orgId, registry: chain.registry, issuerId: l.issuerId };
+    const report = await voidReport(l.env.db, org, chain.port, old.address, t0 + 50);
+    const afterRow = await coaRow(after.pub, after.coaId);
+    expect(report.map((a) => [a.event, a.recordHash, a.genuine])).toEqual([
+      ["Recorded", after.intake.recordHash, true],
+      ["Recorded", afterRow.recordHash, true],
+      ["Revoked", afterRow.recordHash, true],
+      ["Recorded", forged, false],
+    ]);
+
+    // A new key, authorized by the admin; the genuine actions redone with it, the forgery not.
+    const fresh = LocalKeySigner.random();
+    await chain.fund(fresh.address);
+    await l.admin.setSigner(l.issuerId, fresh.address);
+    l.setSigner(fresh);
+    expect(
+      await queueRedo(l.env.db, l.env.orgId, chain.chainId, report, "operator", l.env.clock.now()),
+    ).toBe(3);
+    await l.settle();
+    const r = await l.verify(l.link(after.coaId));
+    expect(r.verdict).toBe("REVOKED");
+    expect((await chain.port.record(chain.registry, l.issuerId, forged))?.effective).toBe(4);
   });
 });

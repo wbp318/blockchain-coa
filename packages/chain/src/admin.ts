@@ -49,3 +49,102 @@ export function prepareSetSigner(p: {
     }),
   };
 }
+
+/**
+ * `setSigner(issuerId, signer, 0, validUntil)`: end a signer normally, as in a rotation (7.3).
+ * What it recorded stays valid; it may not write from `validUntil` on.
+ */
+export function prepareEndSigner(p: {
+  chainId: number;
+  registry: Address;
+  issuerId: number;
+  signer: Address;
+  validUntil: number;
+}): PreparedCall {
+  if (!Number.isSafeInteger(p.validUntil) || p.validUntil < 1)
+    throw new Error("validUntil: a time");
+  return prepareSetSigner({ ...p, validFrom: 0 });
+}
+
+/**
+ * `invalidateSigner(issuerId, signer, invalidFrom)`: the key was not the lab's from this time on
+ * (7.3). Everything it did from then is void until a current signer re-attests the genuine
+ * records. An invalidated key can never be authorized again.
+ */
+export function prepareInvalidateSigner(p: {
+  chainId: number;
+  registry: Address;
+  issuerId: number;
+  signer: Address;
+  invalidFrom: number;
+}): PreparedCall {
+  if (!Number.isSafeInteger(p.invalidFrom) || p.invalidFrom < 1)
+    throw new Error("invalidFrom: a time");
+  return {
+    chainId: p.chainId,
+    to: p.registry,
+    data: encodeFunctionData({
+      abi: coaRegistryAbi,
+      functionName: "invalidateSigner",
+      args: [BigInt(p.issuerId), p.signer as Hex, p.invalidFrom],
+    }),
+  };
+}
+
+/** `transferIssuerAdmin(issuerId, newAdmin)`: the first of two steps; the zero address cancels. */
+export function prepareTransferIssuerAdmin(p: {
+  chainId: number;
+  registry: Address;
+  issuerId: number;
+  newAdmin: Address;
+}): PreparedCall {
+  return {
+    chainId: p.chainId,
+    to: p.registry,
+    data: encodeFunctionData({
+      abi: coaRegistryAbi,
+      functionName: "transferIssuerAdmin",
+      args: [BigInt(p.issuerId), p.newAdmin as Hex],
+    }),
+  };
+}
+
+/** `acceptIssuerAdmin(issuerId)`: the second step, sent from the new admin's wallet. */
+export function prepareAcceptIssuerAdmin(p: {
+  chainId: number;
+  registry: Address;
+  issuerId: number;
+}): PreparedCall {
+  return {
+    chainId: p.chainId,
+    to: p.registry,
+    data: encodeFunctionData({
+      abi: coaRegistryAbi,
+      functionName: "acceptIssuerAdmin",
+      args: [BigInt(p.issuerId)],
+    }),
+  };
+}
+
+/**
+ * `registerIssuer(metadataHash, metadataURI)`: a new issuer, the sender its admin (7.4). For a
+ * new lab, or a lab moving to another chain (8.7); the document can be set later.
+ */
+export function prepareRegisterIssuer(p: {
+  chainId: number;
+  registry: Address;
+  metadataHash?: Hash;
+  metadataURI?: string;
+}): PreparedCall {
+  const hash = p.metadataHash ?? "0".repeat(64);
+  if (!/^[0-9a-f]{64}$/.test(hash)) throw new Error("metadataHash is 64 lowercase hex");
+  return {
+    chainId: p.chainId,
+    to: p.registry,
+    data: encodeFunctionData({
+      abi: coaRegistryAbi,
+      functionName: "registerIssuer",
+      args: [`0x${hash}`, p.metadataURI ?? ""],
+    }),
+  };
+}

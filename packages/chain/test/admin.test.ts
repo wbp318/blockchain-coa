@@ -1,6 +1,18 @@
-import { decodeFunctionData } from "viem";
+import { decodeFunctionData, getAddress } from "viem";
 import { describe, expect, test } from "vitest";
-import { coaRegistryAbi, prepareSetIssuerMetadata } from "../src/index.ts";
+import {
+  coaRegistryAbi,
+  prepareAcceptIssuerAdmin,
+  prepareEndSigner,
+  prepareInvalidateSigner,
+  prepareRegisterIssuer,
+  prepareSetIssuerMetadata,
+  prepareTransferIssuerAdmin,
+} from "../src/index.ts";
+
+const at = { chainId: 8453, registry: `0x${"11".repeat(20)}` as const, issuerId: 7 };
+const signer = `0x${"0a".repeat(20)}` as const;
+const decode = (data: `0x${string}`) => decodeFunctionData({ abi: coaRegistryAbi, data });
 
 describe("admin calls", () => {
   test("setIssuerMetadata is encoded for the registry, to be sent from the admin's wallet", () => {
@@ -25,5 +37,35 @@ describe("admin calls", () => {
         metadataURI: "",
       }),
     ).toThrow();
+  });
+
+  test("the signer: ended normally, or invalidated from a time (7.3)", () => {
+    expect(decode(prepareEndSigner({ ...at, signer, validUntil: 1_800_000_000 }).data)).toEqual({
+      functionName: "setSigner",
+      args: [7n, getAddress(signer), 0, 1_800_000_000],
+    });
+    expect(
+      decode(prepareInvalidateSigner({ ...at, signer, invalidFrom: 1_700_000_000 }).data),
+    ).toEqual({ functionName: "invalidateSigner", args: [7n, getAddress(signer), 1_700_000_000] });
+    expect(() => prepareInvalidateSigner({ ...at, signer, invalidFrom: 0 })).toThrow();
+    expect(() => prepareEndSigner({ ...at, signer, validUntil: 0 })).toThrow();
+  });
+
+  test("the admin role, in two steps; and a new issuer, its sender the admin", () => {
+    const next = `0x${"0b".repeat(20)}` as const;
+    expect(decode(prepareTransferIssuerAdmin({ ...at, newAdmin: next }).data)).toEqual({
+      functionName: "transferIssuerAdmin",
+      args: [7n, getAddress(next)],
+    });
+    expect(decode(prepareAcceptIssuerAdmin(at).data)).toEqual({
+      functionName: "acceptIssuerAdmin",
+      args: [7n],
+    });
+    const reg = prepareRegisterIssuer({ chainId: 10, registry: at.registry });
+    expect(reg.chainId).toBe(10);
+    expect(decode(reg.data)).toEqual({
+      functionName: "registerIssuer",
+      args: [`0x${"0".repeat(64)}`, ""],
+    });
   });
 });

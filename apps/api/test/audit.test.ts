@@ -196,6 +196,14 @@ describe("every state change writes an audit entry", () => {
       const admin = await signedIn(env, "admin-org@lab.example", ["admin"]);
       return () => admin.req("PUT", "/api/v1/settings/organization", { autoPublish: true });
     },
+    "POST /api/v1/settings/admin-calls": async (env) => {
+      const admin = await signedIn(env, "admin-calls@lab.example", ["admin"]);
+      return () =>
+        admin.post("/api/v1/settings/admin-calls", {
+          action: "transfer-admin",
+          to: `0x${"0b".repeat(20)}`,
+        });
+    },
     "PATCH /api/v1/users/:id": async (env) => {
       const admin = await signedIn(env, "admin-roles@lab.example", ["admin"]);
       const other = await signedIn(env, "roles-target@lab.example", ["receiver"]);

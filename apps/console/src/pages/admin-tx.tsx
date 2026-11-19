@@ -43,6 +43,7 @@ export function AdminTransaction({
   what,
   call,
   waiting,
+  status,
 }: {
   title: string;
   /** What the call does, in plain words. */
@@ -50,6 +51,8 @@ export function AdminTransaction({
   call: PreparedCall;
   /** Still waiting for the chain to show it. */
   waiting: boolean;
+  /** For a call the page does not follow on the chain: what to do once it is sent. */
+  status?: string;
 }) {
   return (
     <section className="panel admin-tx" aria-label={title}>
@@ -69,10 +72,11 @@ export function AdminTransaction({
         <Copyable label="To" value={call.to} />
         <Copyable label="Data" value={call.data} />
       </dl>
-      <p className={waiting ? "muted" : "ok-note"} role="status">
-        {waiting
-          ? "Waiting for the blockchain. This page updates when the anchor worker sees the transaction, usually within a minute of it being sent."
-          : "Done: the blockchain has it."}
+      <p className={status || waiting ? "muted" : "ok-note"} role="status">
+        {status ??
+          (waiting
+            ? "Waiting for the blockchain. This page updates when the anchor worker sees the transaction, usually within a minute of it being sent."
+            : "Done: the blockchain has it.")}
       </p>
     </section>
   );

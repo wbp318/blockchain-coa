@@ -30,7 +30,12 @@ export {
   unusualVolume,
   type Volume,
 } from "./monitor.ts";
-export { queueReattestation } from "./operator.ts";
+export {
+  queueReattestation,
+  queueRedo,
+  type SignerAction,
+  voidReport,
+} from "./operator.ts";
 export {
   type Difference,
   type DifferenceKind,

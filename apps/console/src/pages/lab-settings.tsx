@@ -7,6 +7,7 @@ import type { Api } from "../api.ts";
 import { when } from "../labels.ts";
 import { Cancelled, useStepUp } from "../session.tsx";
 import { ErrorNote, Hash, useLoad } from "../ui.tsx";
+import { AdminCalls } from "./admin-calls.tsx";
 import { AdminTransaction, type PreparedCall } from "./admin-tx.tsx";
 import { VrfKeys } from "./vrf-keys.tsx";
 
@@ -94,6 +95,7 @@ export function LabSettings({ api }: { api: Api }) {
         <ErrorNote error={signer.error} />
         {signer.data && <Signer s={signer.data} authorized={authorized} />}
       </section>
+      <AdminCalls api={api} />
       <VrfKeys api={api} version={meta.data?.active?.metadataHash ?? ""} onChanged={meta.reload} />
     </>
   );
@@ -247,6 +249,7 @@ function IssuerDocument({
           }
           call={call}
           waiting={false}
+          status="This page does not follow that chain: once the wallet shows the transaction confirmed, it is done."
         />
       ))}
       {editing && (

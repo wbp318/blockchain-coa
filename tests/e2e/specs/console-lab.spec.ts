@@ -5,6 +5,7 @@
 // replacing the key in use, after which earlier COAs still prove their batch (P7.2).
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
+import { toFunctionSelector } from "viem";
 import { expectAccessible, settle, signedInAs, watchCsp } from "./console-helpers.ts";
 
 test("the signer is authorized; new details are prepared, sent from the admin's wallet, and confirmed", async ({
@@ -123,5 +124,49 @@ test("the administrator replaces the batch reference key; earlier COAs still pro
     reader.getByText("This lab recorded 1 sample and 1 COA for this batch."),
   ).toBeVisible();
   await expect(reader.getByText(/did not supply a valid batch proof/)).toHaveCount(0);
+  expect(csp).toEqual([]);
+});
+
+test("the admin's calls for when the signer must stop are prepared for the admin's wallet, never sent", async ({
+  browser,
+  request,
+}) => {
+  const { page } = await signedInAs(browser, request, ["admin"], "/settings");
+  const csp = watchCsp(page);
+  const signer = page.getByRole("region", { name: "The service's signer" });
+  const address = ((await signer.locator("dd code").first().textContent()) ?? "").trim();
+  expect(address).toMatch(/^0x[0-9a-f]{40}$/);
+  const section = page.getByRole("region", {
+    name: "When the signer must stop, or the admin changes",
+  });
+  await section.getByRole("button", { name: "Invalidate the signer…" }).click();
+  const form = page.getByRole("form", { name: "Invalidate the service's signer" });
+  await expect(
+    form.getByRole("heading", { name: "Invalidate the service's signer" }),
+  ).toBeFocused();
+  // An hour ago, in the browser's own time zone, as the field takes it.
+  const hourAgo = await page.evaluate(() => {
+    const d = new Date(Date.now() - 3_600_000);
+    d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+    return d.toISOString().slice(0, 16);
+  });
+  await form.getByLabel("Not the lab's from (your local time)").fill(hourAgo);
+  await form.getByLabel(/I understand the records/).check();
+  await expectAccessible(page);
+  await form.getByRole("button", { name: "Prepare the calls" }).click();
+
+  // invalidateSigner(issuerId, the service's signer, the time), for the admin's wallet to send.
+  const call = section.getByRole("region", {
+    name: "Invalidate the service's signer, on the records chain",
+  });
+  await expect(call).toBeVisible();
+  const data = (await call.getByTestId("tx-data").textContent()) ?? "";
+  expect(data.slice(0, 10)).toBe(toFunctionSelector("invalidateSigner(uint64,address,uint40)"));
+  expect(data).toContain(address.slice(2));
+  await expect(call.getByRole("status")).toContainText("Send it from the admin wallet");
+  await expectAccessible(page);
+  // Nothing was sent: the signer is still authorized.
+  await page.reload();
+  await expect(signer.getByText(/^Authorized from .*, no end date$/)).toBeVisible();
   expect(csp).toEqual([]);
 });
