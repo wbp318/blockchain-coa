@@ -120,6 +120,7 @@ flowchart LR
 | Mutual NDA | Before any demo or sale talk | Covers the code, the specification, and inventions; survives termination |
 | Pilot agreement | The first issuer (a lab or manufacturer) | Free or discounted term; feedback rights; the company keeps all IP, including improvements; disclaimers; the issuer's own on-chain identity stays the issuer's (spec 5.1) |
 | Terms of service, service level agreement | The first paying customer | The disclosures in spec 10.3 (what the public blockchain shows); uptime; limits of liability; what a verification does and does not prove (spec 3.3) |
+| Client terms template, for each lab's own customers | Before the first lab issues COAs | What the lab must tell the producers it tests for before any sample is recorded (ISO/IEC 17025 4.2, spec 10.3): the template is [client-terms-template.md](client-terms-template.md), with its questions for counsel |
 | Privacy policy, data processing addendum | The first customer; any EU customer (GDPR) | Little personal data (staff accounts, contact details); nothing personal goes on-chain |
 | OEM, white-label, reseller | A LIMS or quality-software partner | Revenue share, minimums, support, brand use, who owns the customer |
 | Exclusive field-of-use licence | Licensing by industry ([exit-plan.md](../financials/exit-plan.md)) | Precise field definitions (by industry and region); exclusivity conditions and minimums; royalties and audit rights; improvements and who owns them; what happens to the protocol if it is later published |
@@ -182,6 +183,7 @@ Technology errors and omissions, and cyber liability, before the first paying cu
 8. For a sale: a non-competition clause within La. R.S. 23:921, and the warranties and indemnities to expect.
 9. For licensing by industry: how to define fields and protect improvements.
 10. Insurance needed before the first customer.
+11. Review the client terms template ([client-terms-template.md](client-terms-template.md)) and the questions in its Part D, before any lab offers it to its customers (plan P10.8).
 
 ## Timeline against the build
 

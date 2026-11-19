@@ -44,6 +44,7 @@ It was designed first for cannabis and hemp labs, but nothing in it is specific 
 - [docs/research/texas-2027-bills.md](docs/research/texas-2027-bills.md): the Texas bills filed for the 2027 session
 - [docs/financials/README.md](docs/financials/README.md): what the system is worth, who would buy it, and every way to sell it, with an interactive page ([docs/financials/financials.html](docs/financials/financials.html))
 - [docs/legal/legal-plan.md](docs/legal/legal-plan.md): the legal plan and the questions for counsel
+- [docs/legal/client-terms-template.md](docs/legal/client-terms-template.md): the wording a lab adds to its terms so its clients know in advance what becomes public (for a lawyer's review)
 - [LICENSE](LICENSE): proprietary, all rights reserved
 - Each part's own guide:
   - [apps/api/README.md](apps/api/README.md): the lab's API: sign-in, intakes, COAs, batch references, public endpoints, audit log

@@ -40,7 +40,7 @@ Engineering alignment, not legal or accreditation advice; clause numbers should 
 | 7.11.4 | A system managed off site, or by a provider, meets the same requirements | The operator's evidence in this pack; the lab's own qualification run on the hosted deployment |
 | 7.5 | Technical records enough to repeat the work, with changes traceable | UR-35 (raw-data evidence), UR-32 and UR-33 (the audit trail), [SOP-06](procedures/SOP-06-raw-data-evidence-and-lab-agent.md) |
 | 7.8.8 | Amendments to reports identified, with the reason | UR-10 and UR-11, [SOP-05](procedures/SOP-05-corrections-withdrawals-unpublishing.md) |
-| 4.2 | Customers told in advance what will be made public | UR-43; the client terms the lab's service agreement carries (plan P10.8, with a lawyer's review) |
+| 4.2 | Customers told in advance what will be made public | UR-43; the client terms template for the lab's service agreement ([docs/legal/client-terms-template.md](../legal/client-terms-template.md), awaiting a lawyer's review) |
 | 8.3, 8.4 | Documents and records controlled and kept | The procedure templates; UR-42 (retention) |
 
 ## Known limitations

@@ -1359,7 +1359,7 @@ Each threat with a defence has at least one test that names it (`T<n>:` at the s
 | Holder of a COA link | That COA, and the count, kind, purpose, date, and status of the lab's records for its batch |
 | Auditor with a package | Whatever the lab includes, each item provable |
 
-**Client confidentiality.** ISO/IEC 17025 clause 4.2 obliges a lab to tell customers in advance what it will make public. The lab's service terms must therefore say three things: fingerprints of intakes and reports are recorded publicly, grouped by batch without naming it; anyone holding a COA link can see how many samples and reports exist for that batch and their status; the COA is visible to anyone who has its link. Template wording is a deliverable of the plan and needs a lawyer's review.
+**Client confidentiality.** ISO/IEC 17025 clause 4.2 obliges a lab to tell customers in advance what it will make public. The lab's service terms must therefore say three things: fingerprints of intakes and reports are recorded publicly, grouped by batch without naming it; anyone holding a COA link can see how many samples and reports exist for that batch and their status; the COA is visible to anyone who has its link. The template wording, with the rest a client should know before agreeing (that the record is permanent, what a withdrawal shows, what is never public), is [docs/legal/client-terms-template.md](./docs/legal/client-terms-template.md); it needs a lawyer's review before any lab uses it.
 
 **Personal data.** Names of approvers, samplers, and client contacts appear only in off-chain records. If one is deleted, what remains on-chain is a salted hash that cannot be reversed.
 

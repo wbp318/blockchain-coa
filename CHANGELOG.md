@@ -12,7 +12,7 @@ Until launch no lab uses the system, so the impact is stated for the record and 
 
 ## Unreleased
 
-Phase 10, hardening (P10.1 to P10.7 so far).
+Phase 10, hardening (P10.1 to P10.8 so far).
 
 - **Threats (P10.1).** A test for every threat in the threat model that has a defence, kept so by `pnpm test`. Two defences added on the way: a link's `?rpc=` endpoints are added to the lab's and must agree with them, so they can make a check fail but never pass (T12); and an hour of unusual volume raises an alert (T9).
 - **A second verifier (P10.2).** `pyverify`, in Python with the standard library only, written from the protocol document, reaches the same verdict as `core` on every test vector and by replay. Two defects in `core` found and fixed: a record in the finalized block itself counted as not final, and a pinned issuer's batch proof ignored the verification host's document.
@@ -26,6 +26,7 @@ Phase 10, hardening (P10.1 to P10.7 so far).
   - **The console prepares the issuer admin's calls** to end or invalidate the service's signer and to hand over the admin role, as spec 9.1 says, on every registry each applies to.
   - **Re-attestation after a compromise.** `signer:void-report` lists what an invalidated key did, telling the service's own transactions from anything else; `signer:reattest` redoes the genuine ones in order.
   - **Forced inclusion through Ethereum** (rule R4): `chain:force` sends the worker's waiting operations through Base's portal on Ethereum when the sequencer refuses them. Rehearsed on local chains; the rehearsal on the test networks waits for the contract there.
+- **Client terms template (P10.8).** The wording a lab adds to its terms so the producers it tests for are told in advance what becomes public ([docs/legal/client-terms-template.md](docs/legal/client-terms-template.md)), for a lawyer's review.
 
 Validation impact: **Re-qualify**. Sign-in, the console's issuing flow, the verifier, and the API all changed.
 

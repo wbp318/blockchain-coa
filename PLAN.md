@@ -488,6 +488,12 @@ Notes:
   - Requirements UR-46 (moving chains) and UR-47 (forced inclusion) added to the validation pack, and the new tests traced under UR-37 and UR-38.
   - The gaps that remain are listed in [docs/runbooks/README.md](docs/runbooks/README.md#gaps-found-while-writing-these): no key onto a chain a lab moved from, no command to reactivate a retired signer, `chain:reconcile` blind to a past registry and to seals recorded after a backup, `chain:force --send` needing the worker stopped where staging runs commands inside it, no `registerIssuer` printer, no re-encryption under a new secrets master key. RB-09's notification times are bracketed for the owner to set.
 
+- P10.8 (in progress 2026-11-19; the legal review waits for the owner):
+  - The template is [docs/legal/client-terms-template.md](docs/legal/client-terms-template.md): the wording a lab adds to its terms with the producers it tests for, so they are told in advance what becomes public (ISO/IEC 17025 4.2; spec 10.3). A plain-language notice for quotes and submission forms; twelve clauses for the service terms; an acknowledgment line for the sample submission form; nine questions for counsel; and an appendix of what each kind of reader can see, field by field, so counsel can check the wording against the system.
+  - It says spec 10.3's three things and what else a client should know before agreeing: the record is permanent; a correction shows the old COA as replaced and a withdrawal as withdrawn, with the reason's category on the chain and its text in the COA's data for link holders; the public record never holds contents, identities, or batch identifiers; names printed on a COA are visible to link holders; the purpose code makes a batch's retests visible; and, optionally, a state program's history across labs.
+  - Linked from spec 10.3, the legal plan (a contract row and question 11 for counsel), the validation pack's ISO clause table, and SOP-03.
+  - **[OWNER]** The owner's counsel reviews it before any lab is offered it; each lab's counsel then adapts it. P10.8 is ticked when the review's changes are made.
+
 ## Phase 11 — Launch (M, owner in the loop throughout)
 
 - [ ] **P11.1** **[OWNER]** Company name, product name, and production domain (spec section 15). Confirm the protocol is ready to freeze (ground rule 4).
@@ -586,6 +592,6 @@ Work that is not code and can run alongside the build.
 | 7 Batch history | Done 2026-11-12 |
 | 8 Test networks, Ethereum seal, policy demo | In progress: P8.1, P8.6, P8.7, P8.8, and P8.10 done; P8.2 prepared up to the owner; P8.9's soak harness built and tested locally; P8.3, P8.4, P8.5, and P8.9's three-day run need the owner's Azure subscription, domain, RPC providers, and licence decision (O2) |
 | 9 Evidence, agent, audit | Done 2026-11-17 (started 2026-11-15 with the owner's agreement, while Phase 8 waits on the owner): S7 passes end to end, and a COA verifies by replay with the records chain never read |
-| 10 Hardening | In progress (started 2026-11-17, Phase 8 still waiting on the owner): P10.1 to P10.3 and P10.6 done; P10.4, P10.5, and P10.7 done up to the owner (the contract's independent review, the Spanish review, the forced-inclusion rehearsal on the test networks); CI waits on the owner's GitHub billing |
+| 10 Hardening | In progress (started 2026-11-17, Phase 8 still waiting on the owner): P10.1 to P10.3 and P10.6 done; P10.4, P10.5, P10.7, and P10.8 done up to the owner (the contract's independent review, the Spanish review, the forced-inclusion rehearsal on the test networks, the legal review of the client terms); CI waits on the owner's GitHub billing |
 | 11 Launch | Not started |
 | 12 State mode and transparency | Not started |

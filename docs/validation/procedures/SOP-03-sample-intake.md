@@ -27,7 +27,7 @@ Every sample [Lab name] receives for testing that may lead to a COA, whatever it
 
 ## Before the first sample from a client
 
-The client has accepted [the lab's service terms], which tell it in advance what becomes public: fingerprints of intakes and reports are recorded publicly, grouped by batch without naming it; anyone holding a COA's link can see how many samples and reports the lab recorded for that batch, and their status; and the COA is visible to anyone who has its link ([SPEC.md 10.3](../../../SPEC.md#103-privacy-and-disclosure)).
+The client has accepted [the lab's service terms] (template: [docs/legal/client-terms-template.md](../../legal/client-terms-template.md)), which tell it in advance what becomes public: fingerprints of intakes and reports are recorded publicly, grouped by batch without naming it; anyone holding a COA's link can see how many samples and reports the lab recorded for that batch, and their status; and the COA is visible to anyone who has its link ([SPEC.md 10.3](../../../SPEC.md#103-privacy-and-disclosure)).
 
 ## Procedure
 
