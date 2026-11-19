@@ -111,3 +111,19 @@ describe("the issuer admin's calls, prepared", () => {
     expect(stale.json.stepUp).toBe(true);
   });
 });
+
+test("after a rotation, the old key named: the call is for it, not the one the worker reports", async () => {
+  const env = await makeEnv();
+  const admin = await signedIn(env, "admin@lab.example", ["admin"]);
+  const old = `0x${"0d".repeat(20)}`;
+  const from = timestampFromSeconds(Math.floor(env.clock.now().getTime() / 1000) - 60);
+  const r = await admin.post("/api/v1/settings/admin-calls", {
+    action: "invalidate-signer",
+    from,
+    signer: old,
+  });
+  expect(r.status).toBe(200);
+  expect(decodeFunctionData({ abi: coaRegistryAbi, data: r.json.calls[0].data }).args?.[1]).toBe(
+    getAddress(old),
+  );
+});

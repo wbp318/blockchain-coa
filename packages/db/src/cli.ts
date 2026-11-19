@@ -7,9 +7,12 @@
 //              seal starting at --from-block, the block its issuer was registered on the records
 //              chain.
 //   org:move-chain --slug <s> --chain <id> --registry <addr> --issuer <id> --old-to-block <n>
+//                  [--from-block <n>]
 //              Move the organization's records to another chain (spec 8.7; runbook RB-08): new
 //              records go to the new registry; the old one, closed at --old-to-block, is kept for
-//              changes to the records on it; a registry link (6.5) is queued on each.
+//              changes to the records on it; a registry link (6.5) is queued on each. A lab
+//              that seals gives --from-block, the block its issuer was registered on the new chain,
+//              where the new registry's chain of seals starts (8.5).
 // The database is DATABASE_URL (PostgreSQL), or PGLITE_DIR, or an in-memory PGlite.
 import { parseArgs } from "node:util";
 import { eq } from "drizzle-orm";
@@ -36,7 +39,7 @@ const { values } = parseArgs({
 
 if (command !== "org:create" && command !== "org:sealer" && command !== "org:move-chain") {
   process.stderr.write(
-    "usage:\n  org:create --slug --name --chain --registry --issuer --domain --base-url [--profile]\n  org:sealer --slug --chain --registry --issuer --from-block\n  org:move-chain --slug --chain --registry --issuer --old-to-block\n",
+    "usage:\n  org:create --slug --name --chain --registry --issuer --domain --base-url [--profile]\n  org:sealer --slug --chain --registry --issuer --from-block\n  org:move-chain --slug --chain --registry --issuer --old-to-block [--from-block]\n",
   );
   process.exit(2);
 }
@@ -68,6 +71,7 @@ try {
         chainId: Number(need("chain")),
         registry: need("registry"),
         issuerId: Number(need("issuer")),
+        ...(values["from-block"] === undefined ? {} : { fromBlock: Number(values["from-block"]) }),
       },
       Number(need("old-to-block")),
     );

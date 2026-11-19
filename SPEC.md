@@ -1023,12 +1023,12 @@ The result reports `log.blockTimestamp` as when the record was made and the seal
 
 The contract deploys to any EVM chain at the same address. An issuer's metadata lists every registry it uses, each with a role (`records` or `seal`) and the block range it was in use, and verifiers accept records on every `records` registry linked to the trusted one (6.5). To move:
 
-1. The lab's admin registers the issuer on the new chain and authorizes the service's signer there.
-2. The service records a registry link on each registry naming the other (6.5).
-3. The admin sets metadata listing both registries, the old one with `toBlock`, on the new registry, and on the old one too while it runs, so that a verifier pinned to the old issuer accepts the new records.
-4. The service points new records at the new chain.
+1. The lab's admin registers the issuer on the new chain.
+2. The operator moves the organization: new records go to the new chain from then on, waiting until they can be sent, and the service's key is set up there. The console shows the call that authorizes the service's signer on the new registry, which the admin sends.
+3. The service records a registry link on each registry naming the other (6.5).
+4. The admin sets metadata listing both registries, the old one with `toBlock`, on the new registry, and on the old one too while it runs, so that a verifier pinned to the old issuer accepts the new records.
 
-A change to a record on the old registry, a correction or a withdrawal, is made on that registry while it runs: a superseding record must be on the same registry as the one it replaces (7.4). Old records keep verifying on the old chain for as long as it runs, and from their seals after that. The operator's runbook is [docs/runbooks/RB-08-move-to-another-chain.md](./docs/runbooks/RB-08-move-to-another-chain.md).
+Until step 4 is on the chain, a verifier that follows the lab's current details does not accept the old records, so steps 2 to 4 are done together, at a time agreed with the lab. A change to a record on the old registry, a correction or a withdrawal, is made on that registry while it runs: a superseding record must be on the same registry as the one it replaces (7.4). Each registry keeps its own chain of seals (8.5): the new registry's starts at its registration, and the old one's goes on, so changes made there are sealed too. Old records keep verifying on the old chain for as long as it runs, and from their seals after that. The operator's runbook is [docs/runbooks/RB-08-move-to-another-chain.md](./docs/runbooks/RB-08-move-to-another-chain.md).
 
 ## 9. Application
 

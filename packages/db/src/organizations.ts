@@ -124,6 +124,8 @@ export interface PastRecordsRegistry {
   issuerId: number;
   /** The last block of the old chain the organization recorded new records in. */
   toBlock: number;
+  /** Where its chain of seals started: the block its issuer was registered on that chain. */
+  fromBlock?: number;
 }
 
 /** The organization's past records registries, from its settings. */
@@ -143,7 +145,7 @@ export function pastRecordsOf(settings: unknown): PastRecordsRegistry[] {
 export async function moveRecordsChain(
   db: Database,
   orgId: string,
-  to: { chainId: number; registry: string; issuerId: number },
+  to: { chainId: number; registry: string; issuerId: number; fromBlock?: number },
   oldToBlock: number,
   now: Date = new Date(),
 ): Promise<{ from: PastRecordsRegistry; links: { onNew: string; onOld: string } }> {
@@ -162,11 +164,15 @@ export async function moveRecordsChain(
     if (to.chainId === org.sealChainId) throw new Error("the new registry is on the seal chain");
     if (past.some((p) => p.chainId === to.chainId))
       throw new Error(`chain ${to.chainId} already holds a past registry of this organization`);
+    // A lab that seals starts the new registry's chain of seals at its registration (8.5).
+    if (org.sealChainId !== null && (to.fromBlock === undefined || to.fromBlock < 0))
+      throw new Error("fromBlock: the block the issuer was registered on the new chain");
     const from: PastRecordsRegistry = {
       chainId: org.chainId,
       registry: org.registry.toLowerCase(),
       issuerId: org.issuerId,
       toBlock: oldToBlock,
+      ...(org.sealFromBlock === null ? {} : { fromBlock: org.sealFromBlock }),
     };
     const oldRef = { chainId: from.chainId, registry: from.registry, issuerId: from.issuerId };
     const newRef = { chainId: to.chainId, registry, issuerId: to.issuerId };
@@ -176,7 +182,17 @@ export async function moveRecordsChain(
         chainId: to.chainId,
         registry,
         issuerId: to.issuerId,
-        settings: { ...(org.settings as Record<string, unknown>), pastRecords: [...past, from] },
+        ...(org.sealChainId === null ? {} : { sealFromBlock: to.fromBlock as number }),
+        // What the chain showed of the old registry is no longer the console's: the worker
+        // records the new registry's signer and document as it sees them.
+        settings: {
+          ...Object.fromEntries(
+            Object.entries(org.settings as Record<string, unknown>).filter(
+              ([k]) => k !== "signerOnChain" && k !== "issuerMetadataOnChain",
+            ),
+          ),
+          pastRecords: [...past, from],
+        },
       })
       .where(eq(organizations.id, orgId));
     // Each registry vouches for the other: a Statement whose hash is the link document's.

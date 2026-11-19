@@ -527,6 +527,9 @@ Tests:
 - [packages/contracts/test/CoaRegistry.t.sol](../../packages/contracts/test/CoaRegistry.t.sol) › test_invalidateSigner_rules
 - [packages/contracts/test/CoaRegistry.t.sol](../../packages/contracts/test/CoaRegistry.t.sol) › test_rule3_identicalVoid_reattests_keepingOriginalTime
 - [packages/core/test/verify.test.ts](../../packages/core/test/verify.test.ts) › re-attested by a new signer, it is VALID again with its original time
+- [apps/worker/test/scenarios.test.ts](../../apps/worker/test/scenarios.test.ts) › T9: the void report tells the genuine actions from a forgery; only the genuine are redone, in order
+- [apps/api/test/admin-calls.test.ts](../../apps/api/test/admin-calls.test.ts) › invalidating the signer from a time: one call on the records chain and one on the seal chain
+- [apps/worker/test/signers.test.ts](../../apps/worker/test/signers.test.ts) › invalidated: recorded with its time, and never again
 
 ### UR-38 The lab owns its identity
 
@@ -539,6 +542,8 @@ Tests:
 - [apps/api/test/public.test.ts](../../apps/api/test/public.test.ts) › the service's signer: its address, whether the chain has authorized it, and the call
 - [packages/contracts/test/CoaRegistry.multisig.t.sol](../../packages/contracts/test/CoaRegistry.multisig.t.sol) › test_T10_oneStolenKeyAuthorizesNothing
 - [packages/contracts/test/CoaRegistry.multisig.t.sol](../../packages/contracts/test/CoaRegistry.multisig.t.sol) › test_T11_oneKeyLost_theOtherTwoManageSigners
+- [tests/e2e/specs/console-lab.spec.ts](../../tests/e2e/specs/console-lab.spec.ts) › the admin's calls for when the signer must stop are prepared for the admin's wallet, never sent
+- [apps/api/test/admin-calls.test.ts](../../apps/api/test/admin-calls.test.ts) › ending the signer normally, and handing over the admin role
 
 Not shown by these tests: that the service never holds the admin key, which is a matter of design: nothing in the code accepts one.
 
@@ -629,3 +634,29 @@ Tests:
 - [packages/core/test/threats.test.ts](../../packages/core/test/threats.test.ts) › T14: the voided COA stays in its batch's history, and its original entry is in the seal
 - [apps/api/test/threats.test.ts](../../apps/api/test/threats.test.ts) › a guesser trying ids, record hashes, or files is rate-limited like anyone else
 - [apps/worker/test/worker.test.ts](../../apps/worker/test/worker.test.ts) › T10: an admin transfer the service did not request is a critical alert
+
+### UR-46 Moving to another chain
+
+A lab can move its records to another chain. Its COAs from before the move keep verifying under its current details, its batch histories span both chains, and corrections and withdrawals of its old records are made where those records are. No lab can claim another lab's records by listing that lab's registry.
+
+Source: spec [8.7](../../SPEC.md#87-changing-chains-later), [6.5](../../SPEC.md#65-issuer-identity), [6.7](../../SPEC.md#67-verification-algorithm)
+
+Tests:
+- [apps/worker/test/scenarios.test.ts](../../apps/worker/test/scenarios.test.ts) › old COAs keep verifying, new records go to the new chain, and a correction of an old COA goes where it is
+- [packages/core/test/linked-registries.test.ts](../../packages/core/test/linked-registries.test.ts) › a COA on the old registry verifies under the new one, read from where it is recorded
+- [packages/core/test/linked-registries.test.ts](../../packages/core/test/linked-registries.test.ts) › T1: without the old registry's link, its records are not the lab's
+- [packages/core/test/linked-registries.test.ts](../../packages/core/test/linked-registries.test.ts) › replayed registry by registry, each from its own seals, the records chains never read (8.5)
+- [tools/pyverify/tests/test_vectors.py](../../tools/pyverify/tests/test_vectors.py) › test_every_scenario
+
+Not shown by these tests: a move between two real public chains; the operator's runbook ([docs/runbooks/RB-08-move-to-another-chain.md](../runbooks/RB-08-move-to-another-chain.md)) is rehearsed on local chains, sealing included.
+
+### UR-47 Recording when the sequencer refuses
+
+When the records chain's sequencer will not take the service's transactions, the operator can send them through Ethereum, where the chain must include them within 12 hours, and the service then confirms them as recorded.
+
+Source: spec [8.4](../../SPEC.md#84-why-base-and-what-it-costs-in-trust), [10.1](../../SPEC.md#101-threat-model)
+
+Tests:
+- [apps/worker/test/scenarios.test.ts](../../apps/worker/test/scenarios.test.ts) › T13: while the sequencer refuses the service, deposits carry the waiting records; the worker then confirms them from the chain
+
+Not shown by these tests: the chain's own derivation of the deposit, which the local rehearsal simulates; rule R4's rehearsal on the test networks waits for the contract there (plan P8.4; [docs/runbooks/RB-07-forced-inclusion.md](../runbooks/RB-07-forced-inclusion.md)).

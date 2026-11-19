@@ -18,9 +18,10 @@ export interface WorkerOrg {
   settings: Record<string, unknown>;
   /**
    * "seal": the organization as its own sealer on the seal chain (spec 8.5), whose operations are
-   * its seals. Otherwise the organization on its records chain.
+   * its seals. "past": a records registry it used before it moved to another chain (8.7), where
+   * changes to its old records go. Otherwise the organization on its records chain.
    */
-  role?: "records" | "seal";
+  role?: "records" | "seal" | "past";
   /** Where its seals are recorded, when it seals; and the block its first seal starts at. */
   seal?: { chainId: number; registry: `0x${string}`; issuerId: number; fromBlock: number };
 }
@@ -158,4 +159,48 @@ export async function addSignerChain(
   const address = row.address as `0x${string}`;
   await addSigner(db, orgId, toChainId, address, row.keyRef, now);
   return { address };
+}
+
+/**
+ * Record in the service that the issuer admin has ended or invalidated a signer on a chain (spec
+ * 7.3; runbooks RB-03 and RB-04), once the chain shows it: the worker stops using it there, and a
+ * new key can be registered. `at` is its validUntil, or its invalidFrom. Audited.
+ */
+export async function retireSigner(
+  db: Database,
+  orgId: string,
+  chainId: number,
+  address: string,
+  how: "ended" | "invalidated",
+  at: Date,
+  now: Date = new Date(),
+): Promise<void> {
+  const who = address.toLowerCase();
+  await db.withOrg(orgId, async (tx) => {
+    const [row] = await tx
+      .select()
+      .from(signers)
+      .where(and(eq(signers.chainId, chainId), eq(signers.address, who)));
+    if (row === undefined) throw new Error(`no signer ${who} on chain ${chainId}`);
+    if (row.status === "invalidated") throw new Error(`signer ${who} is already invalidated`);
+    await tx
+      .update(signers)
+      .set(
+        how === "ended"
+          ? { status: "ended", validUntil: at }
+          : { status: "invalidated", invalidFrom: at },
+      )
+      .where(eq(signers.id, row.id));
+    await appendAudit(
+      tx,
+      orgId,
+      {
+        actor: "operator",
+        action: "signer.retire",
+        subject: `signer:${who}`,
+        data: { chainId, as: how, at: at.toISOString() },
+      },
+      now,
+    );
+  });
 }

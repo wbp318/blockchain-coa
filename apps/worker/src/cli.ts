@@ -8,7 +8,8 @@
 //     organization's active signer; its address comes from the key. Azure Key Vault: the key's
 //     name (an EC-HSM key on P-256K); AWS KMS (KEY_SERVICE=aws): its id or ARN.
 //   signer:add-chain --org <slug> --chain <id>
-//     The organization's signer on another chain too, e.g. the seal chain (spec 10.2): the same key.
+//     The organization's signer on another chain too, e.g. the seal chain (spec 10.2), or after a
+//     move (8.7) its new records chain, copied from the one it left: the same key.
 //   Each prints the address and the setSigner call the issuer admin sends to authorize it.
 //   chain:reconcile --org <slug> [--fix] [--from-block <n>]
 //     After a restore (spec 9.8; plan P8.8): compare the database with the registry, report each
@@ -22,6 +23,10 @@
 //   signer:reattest --org <slug> --chain <id> --signer <address> --from <time> [--yes]
 //     The same list; with --yes, queue the genuine actions again, in their original order, for the
 //     current signer to send. Run it once the new signer is authorized on that chain.
+//   signer:retire --org <slug> --chain <id> --signer <address> [--from <time>] [--invalidated]
+//     Record that the issuer admin has ended (or, with --invalidated, invalidated) a signer on
+//     that chain, from <time> (default now), once the chain shows it: the worker stops using it,
+//     and a new key can be registered (runbooks RB-03, RB-04). Audited.
 //   chain:force --org <slug> --l1 <chain id> --portal <address> [--limit <n>] [--send]
 //     When the records chain's sequencer will not take the service's transactions (spec 8.4, rule
 //     R4; runbook RB-07): the deposit, on Ethereum, of the worker's oldest waiting operations,
@@ -43,7 +48,13 @@ import { planForcedInclusion, sendForcedInclusion } from "./force.ts";
 import { keyServiceFromEnv } from "./kms-signer.ts";
 import { queueRedo, voidReport } from "./operator.ts";
 import { reconcile } from "./reconcile.ts";
-import { addSignerChain, createDevSigner, orgSigners, registerKmsSigner } from "./signers.ts";
+import {
+  addSignerChain,
+  createDevSigner,
+  orgSigners,
+  registerKmsSigner,
+  retireSigner,
+} from "./signers.ts";
 
 const [command, ...rest] = process.argv.slice(2);
 const { values } = parseArgs({
@@ -61,6 +72,7 @@ const { values } = parseArgs({
     portal: { type: "string" },
     limit: { type: "string" },
     send: { type: "boolean" },
+    invalidated: { type: "boolean" },
   },
 });
 const known =
@@ -69,6 +81,7 @@ const known =
   (command === "signer:add-chain" && values.org && values.chain) ||
   (command === "chain:reconcile" && values.org) ||
   (command === "chain:force" && values.org && values.l1 && values.portal) ||
+  (command === "signer:retire" && values.org && values.chain && values.signer) ||
   ((command === "signer:void-report" || command === "signer:reattest") &&
     values.org &&
     values.chain &&
@@ -76,7 +89,7 @@ const known =
     values.from);
 if (!known) {
   process.stderr.write(
-    "usage:\n  signer:create --org <slug>\n  signer:register-kms --org <slug> --key-id <key>\n  signer:add-chain --org <slug> --chain <id>\n  chain:reconcile --org <slug> [--fix] [--from-block <n>]\n  signer:void-report --org <slug> --chain <id> --signer <address> --from <time>\n  signer:reattest --org <slug> --chain <id> --signer <address> --from <time> [--yes]\n  chain:force --org <slug> --l1 <chain id> --portal <address> [--limit <n>] [--send]\n",
+    "usage:\n  signer:create --org <slug>\n  signer:register-kms --org <slug> --key-id <key>\n  signer:add-chain --org <slug> --chain <id>\n  chain:reconcile --org <slug> [--fix] [--from-block <n>]\n  signer:void-report --org <slug> --chain <id> --signer <address> --from <time>\n  signer:reattest --org <slug> --chain <id> --signer <address> --from <time> [--yes]\n  chain:force --org <slug> --l1 <chain id> --portal <address> [--limit <n>] [--send]\n  signer:retire --org <slug> --chain <id> --signer <address> [--from <time>] [--invalidated]\n",
   );
   process.exit(2);
 }
@@ -161,6 +174,16 @@ try {
     );
     process.stdout.write(
       `Sent ${txHash} on chain ${l1ChainId}. The records chain must include the deposit within 12 hours; start the worker again, and it confirms each record when it sees it.\n`,
+    );
+    process.exit(0);
+  }
+  if (command === "signer:retire") {
+    const at = values.from === undefined ? new Date() : new Date(values.from);
+    if (Number.isNaN(at.getTime())) throw new Error("--from: a time, e.g. 2026-11-19T14:00:00Z");
+    const how = values.invalidated === true ? "invalidated" : "ended";
+    await retireSigner(db, org.id, Number(values.chain), values.signer as string, how, at);
+    process.stdout.write(
+      `${values.signer} recorded as ${how} on chain ${values.chain} from ${at.toISOString()}; a new key can be registered there.\n`,
     );
     process.exit(0);
   }
@@ -263,13 +286,20 @@ try {
     let address: `0x${string}`;
     if (command === "signer:add-chain") {
       const chainId = Number(values.chain);
-      if (org.sealChainId !== chainId || org.sealRegistry === null || org.sealIssuerId === null) {
-        throw new Error(
-          `chain ${chainId} is not ${org.slug}'s seal chain (set it with org:sealer)`,
-        );
+      // A lab that moved (8.7): the same key on its new records chain, from the one it left.
+      const left = pastRecordsOf(org.settings).at(-1);
+      if (chainId === org.chainId && left !== undefined) {
+        target = { chainId, registry: org.registry, issuerId: org.issuerId };
+        ({ address } = await addSignerChain(db, org.id, left.chainId, chainId));
+      } else {
+        if (org.sealChainId !== chainId || org.sealRegistry === null || org.sealIssuerId === null) {
+          throw new Error(
+            `chain ${chainId} is neither ${org.slug}'s seal chain (set it with org:sealer) nor a records chain it moved to`,
+          );
+        }
+        target = { chainId, registry: org.sealRegistry, issuerId: org.sealIssuerId };
+        ({ address } = await addSignerChain(db, org.id, org.chainId, chainId));
       }
-      target = { chainId, registry: org.sealRegistry, issuerId: org.sealIssuerId };
-      ({ address } = await addSignerChain(db, org.id, org.chainId, chainId));
     } else if (command === "signer:create") {
       ({ address } = await createDevSigner(
         db,

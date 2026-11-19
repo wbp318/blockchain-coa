@@ -31,7 +31,7 @@ Staff never handle cryptocurrency in daily work. The signer's gas balance is the
 | [Key holder 1], [Key holder 2] | Each holds one hardware key and signs admin transactions |
 | [Offline key custodian] | Keeps the third key offline at [location] |
 | Console administrators | Prepare changes in **Settings > Lab and blockchain**; download key backups |
-| Operator | Runs the signing key; supplies calls the console does not prepare |
+| Operator | Runs the signing key; after an invalidation, re-attests the genuine records |
 
 ## Procedure
 
@@ -55,9 +55,10 @@ The console never holds the admin key. For a change that needs it, the console s
 
 1. **Settings > Lab and blockchain > The service's signer** shows its address and whether it is "Authorized from" a date, "Not authorized: records cannot be sent", or "Invalidated from" a date.
 2. To authorize a new signer, send the call the console prepares under **Authorize the service's signer** (records chain). The operator supplies the same signer's call for the seal chain; send it the same way.
-3. To end a signer normally, for example when changing operator, authorize the new signer first, then set an end time on the old one (`setSigner` with `validUntil`, on both chains). Ending voids nothing.
-4. Invalidating a signer (`invalidateSigner`) voids everything it did from a chosen time, and it can never be authorized again. Use it only for misuse ([SOP-09](SOP-09-incidents.md)).
-5. The console does not yet prepare the calls in steps 3 and 4. The admin makes them from the wallet against the registry, with the operator's help, and checks them as above.
+3. To end a signer normally, for example when changing operator, authorize the new signer first, then end the old one: under **When the signer must stop, or the admin changes**, choose **End the signer…**, check that **Signer address** is the old key's (it starts with the signer the service last reported), give the end time, and choose **Prepare the calls**. The console asks for a fresh code and prepares one call for each registry the signer is on (the records chain, the seal chain, and any chain the lab moved from). Send each from the admin wallet. Ending voids nothing.
+4. Invalidating a signer voids everything it did from a chosen time, and it can never be authorized again. Use it only for misuse ([SOP-09](SOP-09-incidents.md)). Choose **Invalidate the signer…**, check that **Signer address** is the misused key's, give the last time the key is known to have been safe, confirm, and send each call the console prepares. Then tell the operator, who re-attests the genuine records with a new signer.
+5. To hand the issuer admin role to a new wallet, choose **Hand over the admin role…** and give the new address. Send each call from the current admin wallet; nothing changes until the new wallet accepts (`acceptIssuerAdmin`). Record who holds the new wallet's keys.
+6. The console prepares these calls and never sends them: the service never holds the admin key. Each preparation is in the audit log.
 
 ### The lab's public details
 

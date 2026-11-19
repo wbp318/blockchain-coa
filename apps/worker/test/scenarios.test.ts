@@ -33,6 +33,7 @@ import {
   enqueueChainOp,
   moveRecordsChain,
   sealLeaves,
+  seals,
   setSealer,
 } from "@vcoa/db";
 import { eq, sql } from "drizzle-orm";
@@ -881,7 +882,7 @@ describe("moving to another chain (spec 8.7; plan P10.7)", () => {
   test("old COAs keep verifying, new records go to the new chain, and a correction of an old COA goes where it is", async () => {
     const next = await startChain({ chainId: 31339 });
     try {
-      const l = await lab({ more: [[next.chainId, next.port]] });
+      const l = await lab({ seal: true, more: [[next.chainId, next.port]] });
       // Both chains, as a verifier that follows the lab's current details needs them.
       const both = ["--rpc", next.rpc, "--rpc", `${chain.chainId}=${chain.rpc}`];
 
@@ -893,16 +894,30 @@ describe("moving to another chain (spec 8.7; plan P10.7)", () => {
       // signer there; the operator moves the organization; the worker records each registry's
       // link to the other (6.5).
       const moved = await next.issuer(l.signer());
+      const registeredAt = Number(
+        (
+          await next.port.events(next.registry, moved.issuerId, 0n, await next.port.latestBlock())
+        ).find((e) => e.name === "IssuerRegistered")?.blockNumber,
+      );
       const oldTo = Number(await chain.port.latestBlock());
       const { links } = await moveRecordsChain(
         l.env.db,
         l.env.orgId,
-        { chainId: next.chainId, registry: next.registry, issuerId: moved.issuerId },
+        {
+          chainId: next.chainId,
+          registry: next.registry,
+          issuerId: moved.issuerId,
+          fromBlock: registeredAt,
+        },
         oldTo,
         l.env.clock.now(),
       );
       await l.settle();
       expect(await l.recordedTimes(links.onOld)).toBe(1);
+      // The console shows the new registry's signer call, not the old registry's state.
+      const signerState = (await l.adminUser.get("/api/v1/settings/signer")).json;
+      expect(signerState.transaction.to.toLowerCase()).toBe(next.registry.toLowerCase());
+      expect(signerState.transaction.chainId).toBe(next.chainId);
 
       // The admin sets the lab's details, which now list both registries, on both: the console
       // prepares the call for each.
@@ -916,6 +931,7 @@ describe("moving to another chain (spec 8.7; plan P10.7)", () => {
       expect(prepared.json.document.registries).toEqual([
         expect.objectContaining({ chainId: next.chainId, role: "records" }),
         expect.objectContaining({ chainId: chain.chainId, role: "records", toBlock: oldTo }),
+        expect.objectContaining({ chainId: SEAL_CHAIN_ID, role: "seal" }),
       ]);
       const newAdmin = createWalletClient({
         account: signerAccount(moved.adminSigner),
@@ -977,7 +993,30 @@ describe("moving to another chain (spec 8.7; plan P10.7)", () => {
       await l.settle();
       expect((await l.verify(l.link(corrected), [], both)).verdict).toBe("REVOKED");
       expect((await l.verify(l.link(after.coaId), [], both)).verdict).toBe("REVOKED");
+
+      // The next day's seals (8.5): each registry has its own chain of seals, the new one from
+      // its registration, the old one carrying on, so the correction made there is sealed too.
+      chain.port.finalized = undefined;
+      next.port.finalized = undefined;
+      l.env.clock.advance(86_400);
+      await l.settle();
+      await l.settle();
+      const made = await l.env.db.withOrg(l.env.orgId, (tx) => tx.select().from(seals));
+      const of = (chainId: number) =>
+        made.filter(
+          (m) => (m.document as { issuer: { chainId: number } }).issuer.chainId === chainId,
+        );
+      expect(
+        of(next.chainId).map((m) => [m.fromBlock, (m.document as { prev?: string }).prev]),
+      ).toEqual([[registeredAt, undefined]]);
+      expect(of(chain.chainId)).toHaveLength(1);
+      const sealOpts = ["--seal-rpc", sealChain.rpc, "--seal-chain", String(SEAL_CHAIN_ID)];
+      for (const coaId of [corrected, after.coaId]) {
+        const r = await l.verify(l.link(coaId), sealOpts, both);
+        expect(r.extended?.find((c) => c.id === "seal.inclusion")?.outcome, coaId).toBe("pass");
+      }
     } finally {
+      chain.port.finalized = 0n;
       next.stop();
     }
   });

@@ -95,7 +95,7 @@ export function LabSettings({ api }: { api: Api }) {
         <ErrorNote error={signer.error} />
         {signer.data && <Signer s={signer.data} authorized={authorized} />}
       </section>
-      <AdminCalls api={api} />
+      <AdminCalls api={api} current={signer.data?.address ?? null} />
       <VrfKeys api={api} version={meta.data?.active?.metadataHash ?? ""} onChanged={meta.reload} />
     </>
   );

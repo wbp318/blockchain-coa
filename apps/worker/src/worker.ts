@@ -309,16 +309,26 @@ export class AnchorWorker {
           const pastPort = this.#chains.get(past.chainId);
           if (pastPort === undefined) continue;
           const { seal: _seal, ...rest } = org;
-          await this.runOrg(
-            {
-              ...rest,
-              chainId: past.chainId,
-              registry: past.registry as Hex,
-              issuerId: past.issuerId,
-              role: "records",
-            },
-            pastPort,
-          );
+          const pastOrg: WorkerOrg = {
+            ...rest,
+            chainId: past.chainId,
+            registry: past.registry as Hex,
+            issuerId: past.issuerId,
+            role: "past",
+          };
+          await this.runOrg(pastOrg, pastPort);
+          // Its own chain of seals goes on, so what was recorded there after the last seal, and
+          // any later change to its records, is sealed too (8.5).
+          if (org.seal && sealPort) {
+            await this.seal(
+              {
+                ...pastOrg,
+                seal: { ...org.seal, fromBlock: past.fromBlock ?? org.seal.fromBlock },
+              },
+              pastPort,
+              true,
+            );
+          }
         }
       } catch (e) {
         this.#log("error", "organization failed this tick", { org: o.slug, error: message(e) });
@@ -1281,12 +1291,16 @@ export class AnchorWorker {
    * no seal and is absorbed into the next. A seal waiting to be recorded holds back the next, so
    * the chain of seals is recorded in order.
    */
-  async seal(org: WorkerOrg, port: ChainPort): Promise<void> {
+  async seal(org: WorkerOrg, port: ChainPort, past = false): Promise<void> {
     const s = org.seal;
     if (s === undefined) return;
     const now = this.#now();
     const period = Math.floor(now.getTime() / 1000 / this.#cfg.sealIntervalSeconds);
-    const name = "seal-period";
+    // Each records registry has its own chain of seals (8.5): after a move to another chain
+    // (8.7), the new registry's from its registration, the old one's carrying on from its own.
+    const sealed = { chainId: org.chainId, registry: org.registry, issuerId: org.issuerId };
+    const ofThisRegistry = sql`${seals.document} -> 'issuer' = ${JSON.stringify(sealed)}::jsonb`;
+    const name = past ? `seal-period:${org.chainId}` : "seal-period";
     const [cursor] = await this.#db.withOrg(org.id, (tx) =>
       tx
         .select()
@@ -1306,7 +1320,7 @@ export class AnchorWorker {
       tx
         .select({ h: seals.sealHash })
         .from(seals)
-        .where(and(eq(seals.chainId, s.chainId), eq(seals.state, "queued")))
+        .where(and(eq(seals.chainId, s.chainId), eq(seals.state, "queued"), ofThisRegistry))
         .limit(1),
     );
     if (waiting) return;
@@ -1314,7 +1328,7 @@ export class AnchorWorker {
       tx
         .select()
         .from(seals)
-        .where(and(eq(seals.chainId, s.chainId), ne(seals.state, "failed")))
+        .where(and(eq(seals.chainId, s.chainId), ne(seals.state, "failed"), ofThisRegistry))
         .orderBy(desc(seals.toBlock))
         .limit(1),
     );
@@ -1336,7 +1350,7 @@ export class AnchorWorker {
     const doc = {
       type: "seal",
       v: 1,
-      issuer: { chainId: org.chainId, registry: org.registry, issuerId: org.issuerId },
+      issuer: sealed,
       fromBlock: from,
       toBlock: to,
       count: logs.length,
@@ -1465,8 +1479,9 @@ export class AnchorWorker {
     ownSigner: string | undefined,
     now: Date,
   ) {
-    // The console shows the records chain; the sealer's own registry entry is not its business.
-    if (org.role === "seal") return;
+    // The console shows the records chain; the sealer's own registry entry is not its business,
+    // nor, after a move to another chain (8.7), the registry the lab left.
+    if (org.role === "seal" || org.role === "past") return;
     const a = ev.args;
     const lower = (v: unknown) => String(v).toLowerCase();
     const at = { blockNumber: Number(ev.blockNumber), txHash: lower(ev.txHash) };

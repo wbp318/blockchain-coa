@@ -28,9 +28,18 @@ import { orgContext } from "../org.ts";
 /** What the admin may have the console prepare (spec 9.1, 10.2; runbooks RB-03, RB-04). */
 const AdminCall = z.discriminatedUnion("action", [
   /** End the service's signer normally, as in a rotation: what it recorded stays valid. */
-  z.strictObject({ action: z.literal("end-signer"), at: TimestampSchema }),
+  z.strictObject({
+    action: z.literal("end-signer"),
+    at: TimestampSchema,
+    signer: AddressSchema.optional(),
+  }),
   /** The service's signer was not the lab's from this time: what it did since is void (7.3). */
-  z.strictObject({ action: z.literal("invalidate-signer"), from: TimestampSchema }),
+  z.strictObject({
+    action: z.literal("invalidate-signer"),
+    from: TimestampSchema,
+    /** Default: the signer the worker last reported. After a rotation, name the old one. */
+    signer: AddressSchema.optional(),
+  }),
   /** Hand the issuer admin role to another address (the first of two steps, 7.4). */
   z.strictObject({ action: z.literal("transfer-admin"), to: AddressSchema }),
 ]);
@@ -74,7 +83,9 @@ export function settingsRoutes(ctx: Ctx): void {
             })),
           ];
           let signer: `0x${string}` | undefined;
-          if (body.action !== "transfer-admin") {
+          if (body.action !== "transfer-admin" && body.signer !== undefined) {
+            signer = body.signer as `0x${string}`;
+          } else if (body.action !== "transfer-admin") {
             const [seen] = await tx
               .select({ address: signerBalances.address })
               .from(signerBalances)
@@ -117,11 +128,17 @@ export function settingsRoutes(ctx: Ctx): void {
             throw new Problem(400, "Bad request", "a signer cannot be invalidated from the future");
           }
           const calls = registries.map((r) => ({ role: r.role, ...make(r) }));
-          const { action, ...given } = body;
+          const { action } = body;
+          const when =
+            body.action === "end-signer"
+              ? { at: body.at }
+              : body.action === "invalidate-signer"
+                ? { from: body.from }
+                : { to: body.to };
           await audit({
             action: "settings.admin-call.prepare",
             subject: `org:${p.orgId}`,
-            data: { call: action, ...given, ...(signer ? { signer } : {}) },
+            data: { call: action, ...when, ...(signer ? { signer } : {}) },
           });
           return { action, ...(signer ? { signer } : {}), calls };
         },

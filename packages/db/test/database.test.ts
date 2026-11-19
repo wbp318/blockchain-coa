@@ -265,6 +265,12 @@ describe.each(drivers)("%s", (_, open) => {
 
   test("moving to another chain keeps the old registry, queues a link on each, and is audited (spec 8.7)", async () => {
     const orgId = await newOrg(db);
+    await db.asSystem((tx) =>
+      tx
+        .update(organizations)
+        .set({ settings: { signerOnChain: { address: "0x01" }, retentionYears: 9 } })
+        .where(eq(organizations.id, orgId)),
+    );
     await setSealer(db, orgId, {
       chainId: 1,
       registry: `0x${"55".repeat(20)}`,
@@ -279,13 +285,23 @@ describe.each(drivers)("%s", (_, open) => {
     await expect(moveRecordsChain(db, orgId, { ...to, chainId: 1 }, 500)).rejects.toThrow(
       /seal chain/,
     );
-    const moved = await moveRecordsChain(db, orgId, to, 500);
+    // A lab that seals says where the new registry's chain of seals starts.
+    await expect(moveRecordsChain(db, orgId, to, 500)).rejects.toThrow(/fromBlock/);
+    const moved = await moveRecordsChain(db, orgId, { ...to, fromBlock: 42 }, 500);
     const [org] = await db.asSystem((tx) =>
       tx.select().from(organizations).where(eq(organizations.id, orgId)),
     );
-    expect([org?.chainId, org?.registry, org?.issuerId]).toEqual([10, to.registry, 3]);
+    expect([org?.chainId, org?.registry, org?.issuerId, org?.sealFromBlock]).toEqual([
+      10,
+      to.registry,
+      3,
+      42,
+    ]);
+    // The old registry's view on the chain goes; the lab's own settings stay.
+    expect(org?.settings).toMatchObject({ retentionYears: 9 });
+    expect(org?.settings).not.toHaveProperty("signerOnChain");
     expect(pastRecordsOf(org?.settings)).toEqual([
-      { chainId: 8453, registry: `0x${"11".repeat(20)}`, issuerId: 1, toBlock: 500 },
+      { chainId: 8453, registry: `0x${"11".repeat(20)}`, issuerId: 1, toBlock: 500, fromBlock: 0 },
     ]);
     const ops = await db.asSystem((tx) =>
       tx.select().from(chainOps).where(eq(chainOps.orgId, orgId)),

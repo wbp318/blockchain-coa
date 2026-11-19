@@ -39,6 +39,7 @@ It was designed first for cannabis and hemp labs, but nothing in it is specific 
 - [docs/security.md](docs/security.md): the security checklist: every control, where it is enforced, the test that proves it, and what is still open
 - [docs/validation/README.md](docs/validation/README.md): the validation pack an accredited lab needs: user requirements traced to tests, the qualification run (`coa-agent qualify`), and procedure templates
 - [CHANGELOG.md](CHANGELOG.md): every release, with whether a lab must run the qualification again
+- [docs/runbooks/README.md](docs/runbooks/README.md): the operator's runbooks: deploying, adding a lab, rotating or invalidating a signer, restoring, forcing a transaction through Ethereum, moving to another chain, and incidents
 - [docs/policy-explainer.md](docs/policy-explainer.md): state mode and lab shopping in plain language (a draft for the owner's review)
 - [docs/research/texas-2027-bills.md](docs/research/texas-2027-bills.md): the Texas bills filed for the 2027 session
 - [docs/financials/README.md](docs/financials/README.md): what the system is worth, who would buy it, and every way to sell it, with an interactive page ([docs/financials/financials.html](docs/financials/financials.html))

@@ -45,7 +45,7 @@ const WHAT: Record<Action, (p: Prepared) => string> = {
     "starts handing the issuer admin role to the new address. Nothing changes until the new admin accepts, from their own wallet, with acceptIssuerAdmin; sending the same call with the zero address cancels it.",
 };
 
-export function AdminCalls({ api }: { api: Api }) {
+export function AdminCalls({ api, current }: { api: Api; current: string | null }) {
   const [open, setOpen] = useState<Action | null>(null);
   const [prepared, setPrepared] = useState<Prepared | null>(null);
   return (
@@ -73,6 +73,7 @@ export function AdminCalls({ api }: { api: Api }) {
       {open !== null && (
         <CallForm
           api={api}
+          current={current}
           action={open}
           onDone={(p) => {
             setPrepared(p);
@@ -101,11 +102,14 @@ export function AdminCalls({ api }: { api: Api }) {
 
 function CallForm({
   api,
+  current,
   action,
   onDone,
   onCancel,
 }: {
   api: Api;
+  /** The signer the worker last reported, offered as the one to end or invalidate. */
+  current: string | null;
   action: Action;
   onDone: (p: Prepared) => void;
   onCancel: () => void;
@@ -117,11 +121,14 @@ function CallForm({
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
+    const signer = String(f.get("signer") ?? "")
+      .trim()
+      .toLowerCase();
     const body =
       action === "end-signer"
-        ? { action, at: timestamp(String(f.get("at"))) }
+        ? { action, at: timestamp(String(f.get("at"))), signer }
         : action === "invalidate-signer"
-          ? { action, from: timestamp(String(f.get("from"))) }
+          ? { action, from: timestamp(String(f.get("from"))), signer }
           : { action, to: String(f.get("to")).trim().toLowerCase() };
     setBusy(true);
     setFailure(undefined);
@@ -135,6 +142,25 @@ function CallForm({
   return (
     <form className="panel" aria-label={TITLES[action]} onSubmit={submit}>
       <h3 ref={heading}>{TITLES[action]}</h3>
+      {action !== "transfer-admin" && (
+        <>
+          <label htmlFor="call-signer">Signer address</label>
+          <input
+            id="call-signer"
+            name="signer"
+            required
+            pattern="0x[0-9a-fA-F]{40}"
+            autoComplete="off"
+            spellCheck={false}
+            defaultValue={current ?? ""}
+            aria-describedby="call-signer-hint"
+          />
+          <p className="hint" id="call-signer-hint">
+            The service's signer as the anchor worker last reported it. After a key has been
+            replaced, put the old key's address here.
+          </p>
+        </>
+      )}
       {action === "end-signer" && (
         <>
           <label htmlFor="call-at">Ends at (your local time)</label>
