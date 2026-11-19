@@ -66,7 +66,7 @@ Where the state limits amendments, follow its rule before starting. California, 
 Unpublishing stops the service serving the COA's PDF and proof bundle; the public endpoint then answers that it is gone. The record on the chain remains, and it is only a hash. Unpublishing does not withdraw: anyone holding the exact file can still check it against the chain. A COA that should not be relied on is withdrawn first.
 
 1. [QA manager] records the decision and the reason.
-2. The console has no control for this yet. An approver, signed in, makes the request through the API, `POST /api/v1/coas/{coaId}/unpublish` with a `reason`, with a fresh second factor. Ask the operator to help.
+2. [Approver] opens the COA, chooses **Unpublish this COA…**, writes why, and chooses **Unpublish the COA**, confirming with a fresh code. The page then says when it was unpublished. A withdrawn or replaced COA can be unpublished too.
 3. Check that the verification link no longer serves the COA, and that the **Audit log** shows "unpublished a COA" for it. The system has no step to serve it again.
 
 ### After any of these

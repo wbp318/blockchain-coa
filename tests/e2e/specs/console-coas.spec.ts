@@ -64,7 +64,9 @@ test("from intake to an authentic COA, using only the console and the verifier",
   await expect(p.getByRole("button", { name: "Submit for approval" })).toBeDisabled();
   await expectAccessible(p);
 
+  await expect(errors).toContainText("report.result");
   await p.getByLabel("Report number").fill(`R-${tag}`);
+  await p.getByLabel("Overall result").selectOption("pass");
   await p.getByRole("button", { name: "Add a signatory" }).click();
   await p.getByLabel("Name, row 1").fill("Dana Ruiz");
   await p.getByLabel("Title, row 1").fill("Laboratory Director");
@@ -141,6 +143,7 @@ test("stamped: the service adds a QR code page; the stamped file is the one on r
   await p.getByLabel("Product name").fill("Hemp Gummies 25mg");
   await p.getByLabel("Lab sample ID").fill(`S-${tag}`);
   await p.getByLabel("Type of product").selectOption("edible");
+  await p.getByLabel("Overall result").selectOption("pass");
   await p.getByRole("button", { name: "Add a signatory" }).click();
   await p.getByLabel("Name, row 1").fill("Dana Ruiz");
   await p.getByLabel("Title, row 1").fill("Laboratory Director");

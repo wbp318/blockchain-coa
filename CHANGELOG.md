@@ -28,6 +28,7 @@ Phase 10, hardening (P10.1 to P10.8 and P10.10 so far).
   - **Forced inclusion through Ethereum** (rule R4): `chain:force` sends the worker's waiting operations through Base's portal on Ethereum when the sequencer refuses them. Rehearsed on local chains; the rehearsal on the test networks waits for the contract there.
 - **Client terms template (P10.8).** The wording a lab adds to its terms so the producers it tests for are told in advance what becomes public ([docs/legal/client-terms-template.md](docs/legal/client-terms-template.md)), for a lawyer's review.
 - **Rules re-read (P10.10).** Every rule the spec cites was re-read from its current text and the citations corrected. The `us-tx-hemp` profile now requires the sample's received date instead of its collection date (25 TAC §300.301(d)(6)) and accepts a cultivator as the producer (§300.301(d)(2)); a COA drafted from an intake already has the received date.
+- **Console.** A new COA draft starts with no overall result, so the publisher must choose it from the PDF before it can be submitted (it started at Pass). An approver can unpublish a COA from its page, with a reason and a fresh code, where before only the API could.
 
 Validation impact: **Re-qualify**. Sign-in, the console's issuing flow, the verifier, and the API all changed.
 

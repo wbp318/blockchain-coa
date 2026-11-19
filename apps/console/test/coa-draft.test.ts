@@ -60,7 +60,6 @@ describe("a new COA from its intake", () => {
         number: "",
         issuedAt: "2026-11-11T10:00:00Z",
         purpose: "rnd",
-        result: "pass",
         approvedBy: [],
       },
       lab,

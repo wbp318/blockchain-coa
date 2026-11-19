@@ -1001,7 +1001,12 @@ export function CoaEditor({
                     label="Purpose"
                     options={opts(PURPOSES, PURPOSE_LABELS)}
                   />
-                  <DSelect path="report.result" label="Overall result" options={RESULT_OPTIONS} />
+                  <DSelect
+                    path="report.result"
+                    label="Overall result"
+                    options={RESULT_OPTIONS}
+                    blank="Choose, as the PDF states"
+                  />
                   <DText path="report.expiresOn" label="Expires on" type="date" />
                 </div>
                 <DList

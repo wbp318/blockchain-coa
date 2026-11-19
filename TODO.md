@@ -64,9 +64,7 @@ Found while building, each with where it is described. None lets anyone forge, a
 
 ### Console and agent ([validation pack](docs/validation/README.md))
 
-- [ ] The console has no button to unpublish a COA; the API can.
 - [ ] The lab agent's evidence carries no lab sample IDs.
-- [ ] A new COA draft starts with the overall result at Pass.
 
 ### Profiles
 

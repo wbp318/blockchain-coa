@@ -96,6 +96,7 @@ test("a new lab: set up, record an intake, publish a COA, and verify it", async 
   await page.getByRole("button", { name: "Create the draft" }).click();
   await expect(page.getByLabel("Lab name")).toHaveValue("New Lab LLC");
   await page.getByLabel("Report number").fill("NL-2026-0001");
+  await page.getByLabel("Overall result").selectOption("pass");
   await page.getByRole("button", { name: "Add a signatory" }).click();
   await page.getByLabel("Name, row 1").fill("Sam Rivera");
   await page.getByLabel("Title, row 1").fill("Laboratory Director");

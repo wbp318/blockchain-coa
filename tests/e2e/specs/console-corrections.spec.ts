@@ -107,11 +107,47 @@ test("withdraw a COA, with its reason, and the verifier says so", async ({ brows
   ).toBeVisible();
 });
 
+test("unpublish a COA: the service stops serving it, and its link says so", async ({
+  browser,
+  request,
+}) => {
+  const coa = await issued(request);
+  const { page: p, secret } = await signedInAs(
+    browser,
+    request,
+    ["approver"],
+    `/coas/${coa.coaId}`,
+  );
+  await advance(request, 301);
+  await p.getByRole("button", { name: "Unpublish this COA…" }).click();
+  await expect(p.getByRole("heading", { name: "Unpublish this COA" })).toBeVisible();
+  await expectAccessible(p);
+  // Cancel gives focus back to the button that opened the form.
+  await p.getByRole("button", { name: "Cancel" }).click();
+  await expect(p.getByRole("button", { name: "Unpublish this COA…" })).toBeFocused();
+  await p.getByRole("button", { name: "Unpublish this COA…" }).click();
+  await p.getByLabel("Why").fill("The client asked us to stop serving it");
+  await p.getByRole("button", { name: "Unpublish the COA" }).click();
+  const dialog = p.getByRole("dialog", { name: "Confirm it's you" });
+  await dialog.getByLabel("Code").fill(await code(request, secret));
+  await dialog.getByRole("button", { name: "Confirm" }).click();
+  await expect(
+    p.getByText(/^Unpublished .* the verification link says the COA is gone/),
+  ).toBeVisible();
+  await expect(p.getByRole("button", { name: "Unpublish this COA…" })).toHaveCount(0);
+  // Still correctable and withdrawable: unpublishing does not withdraw it.
+  await expect(p.getByRole("button", { name: "Withdraw this COA…" })).toBeVisible();
+
+  const reader = await (await browser.newContext()).newPage();
+  await reader.goto(coa.link);
+  await expect(reader.getByText("The lab has unpublished this COA.")).toBeVisible();
+});
+
 test("a publisher alone is not offered correction or withdrawal", async ({ browser, request }) => {
   const coa = await issued(request);
   const { page } = await signedInAs(browser, request, ["publisher"], `/coas/${coa.coaId}`);
   await expect(page.getByRole("img", { name: /QR code for/ })).toBeVisible();
   await expect(
-    page.getByRole("button", { name: /Correct this COA|Withdraw this COA/ }),
+    page.getByRole("button", { name: /Correct this COA|Withdraw this COA|Unpublish this COA/ }),
   ).toHaveCount(0);
 });

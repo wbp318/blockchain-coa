@@ -67,6 +67,13 @@ export function CoaIssued({
           . {coa.revocation.reason}
         </p>
       )}
+      {coa.unpublishedAt && (
+        <p className="panel">
+          Unpublished {when(coa.unpublishedAt)}. The record stays on the blockchain, but the service
+          no longer serves the PDF or its proof bundle, and the verification link says the COA is
+          gone.
+        </p>
+      )}
       <div className="columns">
         <section>
           <h2>Share and print</h2>
@@ -196,8 +203,8 @@ export function CoaIssued({
           </dl>
         </section>
       </div>
-      {can(me.roles, "coa:publish") && (coa.state === "approved" || coa.state === "recorded") && (
-        <CorrectOrWithdraw api={api} me={me} coa={coa} onWithdrawn={onReload} />
+      {can(me.roles, "coa:publish") && (correctable(coa) || unpublishable(coa)) && (
+        <IssuedActions api={api} me={me} coa={coa} onChanged={onReload} />
       )}
       <h2>As readers see it</h2>
       <Preview
@@ -223,35 +230,48 @@ export function CoaIssued({
   );
 }
 
-// ---------------------------------------------------------------- correct or withdraw
+// ---------------------------------------------------------------- correct, withdraw, unpublish
+
+/** A COA that can still be corrected or withdrawn: issued, and neither replaced nor withdrawn. */
+const correctable = (coa: CoaView) => coa.state === "approved" || coa.state === "recorded";
+
+/** A COA whose file and bundle the service still serves (spec 9.8; the API's unpublish route). */
+const unpublishable = (coa: CoaView) =>
+  coa.unpublishedAt === null &&
+  ["approved", "recorded", "superseded", "revoked"].includes(coa.state);
+
+type Action = "correct" | "withdraw" | "unpublish";
 
 /**
  * Correcting a COA starts a new draft that supersedes it (spec 6.3); withdrawing revokes it on the
- * blockchain with a reason (7.4). Both need a fresh code, and the profile may require a
+ * blockchain with a reason (7.4); unpublishing stops the service serving its file and bundle, while
+ * the record stays on the chain (9.8). Each needs a fresh code, and the profile may require a
  * regulator's authorization for a correction or forbid correcting results.
  */
-function CorrectOrWithdraw({
+function IssuedActions({
   api,
   me,
   coa,
-  onWithdrawn,
+  onChanged,
 }: {
   api: Api;
   me: Me;
   coa: CoaView;
-  onWithdrawn: () => void;
+  onChanged: () => void;
 }) {
   const profile = getProfile(me.org.profile);
   const run = useStepUp();
-  const [open, setOpen] = useState<"correct" | "withdraw">();
-  // Cancel gives focus back to the button that opened the form, not just the first of the two
+  const [open, setOpen] = useState<Action>();
+  // Cancel gives focus back to the button that opened the form, not just the first of those
   // that come back in its place (WCAG 2.4.3).
   const correctButton = useRef<HTMLButtonElement>(null);
   const withdrawButton = useRef<HTMLButtonElement>(null);
-  const [back, setBack] = useState<"correct" | "withdraw">();
+  const unpublishButton = useRef<HTMLButtonElement>(null);
+  const [back, setBack] = useState<Action>();
   useEffect(() => {
     if (open !== undefined || back === undefined) return;
-    (back === "correct" ? correctButton : withdrawButton).current?.focus();
+    const button = { correct: correctButton, withdraw: withdrawButton, unpublish: unpublishButton };
+    button[back].current?.focus();
     setBack(undefined);
   }, [open, back]);
   const cancel = () => {
@@ -313,30 +333,82 @@ function CorrectOrWithdraw({
         }),
       );
       setOpen(undefined);
-      onWithdrawn();
+      onChanged();
+    });
+  };
+
+  const unpublish = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    void act(async () => {
+      await run(() =>
+        api.post(`/api/v1/coas/${coa.coaId}/unpublish`, {
+          reason: String(f.get("reason") ?? "").trim(),
+        }),
+      );
+      setOpen(undefined);
+      onChanged();
     });
   };
 
   if (open === undefined) {
     return (
       <div className="buttons actions-row">
-        <button
-          ref={correctButton}
-          type="button"
-          className="secondary"
-          onClick={() => setOpen("correct")}
-        >
-          Correct this COA…
-        </button>
-        <button
-          ref={withdrawButton}
-          type="button"
-          className="danger secondary"
-          onClick={() => setOpen("withdraw")}
-        >
-          Withdraw this COA…
-        </button>
+        {correctable(coa) && (
+          <>
+            <button
+              ref={correctButton}
+              type="button"
+              className="secondary"
+              onClick={() => setOpen("correct")}
+            >
+              Correct this COA…
+            </button>
+            <button
+              ref={withdrawButton}
+              type="button"
+              className="danger secondary"
+              onClick={() => setOpen("withdraw")}
+            >
+              Withdraw this COA…
+            </button>
+          </>
+        )}
+        {unpublishable(coa) && (
+          <button
+            ref={unpublishButton}
+            type="button"
+            className="secondary"
+            onClick={() => setOpen("unpublish")}
+          >
+            Unpublish this COA…
+          </button>
+        )}
       </div>
+    );
+  }
+  if (open === "unpublish") {
+    return (
+      <form className="panel" onSubmit={unpublish}>
+        <h2>Unpublish this COA</h2>
+        <p className="hint">
+          The service stops serving the PDF and its proof bundle, and the verification link says the
+          COA is gone. The record stays on the blockchain, and anyone who already has the PDF or the
+          bundle can still check it. This does not withdraw the COA: withdraw it first if it should
+          not be relied on. It cannot be undone.
+        </p>
+        <label htmlFor="unp-reason">Why</label>
+        <textarea id="unp-reason" name="reason" rows={2} required />
+        <ErrorNote error={error} />
+        <div className="buttons">
+          <button type="submit" className="danger" disabled={busy}>
+            {busy ? "Unpublishing…" : "Unpublish the COA"}
+          </button>
+          <button type="button" className="secondary" onClick={cancel}>
+            Cancel
+          </button>
+        </div>
+      </form>
     );
   }
   if (open === "correct") {

@@ -184,8 +184,9 @@ Source: spec [9.8](../../SPEC.md#98-storage-and-retention), [9.2](../../SPEC.md#
 
 Tests:
 - [apps/api/test/public.test.ts](../../apps/api/test/public.test.ts) › an unpublished COA is 410 by every route; unpublishing needs an approver, a fresh factor, and is audited
+- [tests/e2e/specs/console-corrections.spec.ts](../../tests/e2e/specs/console-corrections.spec.ts) › unpublish a COA: the service stops serving it, and its link says so
 
-Not shown by these tests: that an unpublished COA still verifies from the chain, or how the verifier shows a 410.
+Not shown by these tests: that an unpublished COA still verifies from the chain.
 
 ## Public verification
 

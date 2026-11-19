@@ -47,8 +47,6 @@ Engineering alignment, not legal or accreditation advice. The clause numbers wer
 
 What the system does not do yet that a lab's procedures must allow for. Each procedure that meets one says what to do instead.
 
-- **Unpublishing has no button in the console.** The API does it (`POST /api/v1/coas/{coaId}/unpublish`, an approver with a fresh second factor); [SOP-05](procedures/SOP-05-corrections-withdrawals-unpublishing.md) says how.
 - **No password or second-factor reset, and no passkeys.** A user who loses either is disabled and given a new account ([SOP-02](procedures/SOP-02-user-access.md)). The security checklist lists both as open.
 - **Evidence from the lab agent carries no lab sample IDs**, so it is found by its fingerprint, not by **Find evidence for sample** ([SOP-06](procedures/SOP-06-raw-data-evidence-and-lab-agent.md)).
-- **A new draft in the console starts with the overall result at Pass.** Publishers check it against the PDF before submitting ([SOP-04](procedures/SOP-04-issuing-a-coa.md)).
 - **What the automated tests leave to people.** Each requirement says what its tests do not show; the main ones are a screen reader pass and a fluent speaker's review of the Spanish text (UR-23), recording time on a real network (UR-08), and a full day at capacity (UR-09), which the three-day soak run on a test network measures (plan P8.9).

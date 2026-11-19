@@ -97,7 +97,8 @@ export function draftFromIntake(
       number: "",
       issuedAt,
       purpose: intake?.purpose ?? "compliance",
-      result: "pass",
+      // No overall result until the publisher chooses one from the PDF: a default of Pass
+      // could be approved unread (plan P10.6, known limitations).
       approvedBy: [],
     },
     lab: {
