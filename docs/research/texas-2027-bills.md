@@ -10,10 +10,12 @@ legal advice. Re-check before relying on it: introduced bills change, and more w
 | Bill | Author | What it does | Text read |
 |---|---|---|---|
 | [HB 369](https://capitol.texas.gov/tlodocs/90R/billtext/html/HB00369I.htm) | Rep. Joe Moody (D-El Paso) | "Texas Regulation of Cannabis Act": adult use (21+), 2 oz, 12 plants at home, licensed growers, stores, transporters, and testing labs under TDLR; taxes | Yes, introduced version |
-| [HB 362](https://capitol.texas.gov/tlodocs/90R/billtext/pdf/HB00362I.pdf) | Rep. John Bucy III (D-Austin) | Same act, nearly identical text | Yes, from the PDF (the HTML was not yet posted) |
-| [SB 237](https://capitol.texas.gov/tlodocs/90R/billtext/html/SB00237I.htm) | Sen. Carol Alvarado (D-Houston) | Senate version: 2.5 oz, 12 plants, and a **county local-option election** before any licensed business may operate | Yes, introduced version |
+| [HB 362](https://capitol.texas.gov/tlodocs/90R/billtext/html/HB00362I.htm) | Rep. John Bucy III (D-Austin) | Same act, nearly identical text; listed as a companion of HB 369 | Yes, introduced version |
+| [SB 237](https://capitol.texas.gov/tlodocs/90R/billtext/html/SB00237I.htm) | Sen. Carol Alvarado (D-Houston) | Senate version, adding the same chapter without the short title: 2.5 oz, 12 plants, and a **county local-option election** before any licensed business may operate | Yes, introduced version |
 | HB 330 | Rep. Mihaela Plesa | Adds menstrual conditions to the low-THC medical program (Compassionate Use); no testing changes reported | No, from coverage |
 | Hemp | — | **No hemp bill filed yet.** Lawmakers of both parties have said they want to regulate hemp THC rather than ban it; the Lieutenant Governor may try a ban again | — |
+
+Re-checked 19 November 2026 (plan P10.10): all three were filed 9 November 2026 and have not moved past filing. Only the two House bills carry the short title "Texas Regulation of Cannabis Act". Each takes effect 1 September 2027, and has the commission adopt rules by 1 July 2028; none contains "certificate of analysis", "QR", "17025", or "accredit".
 
 One outlet reported SB 237 as a medical bill; the bill text shows it is Sen. Alvarado's adult-use
 bill. The Governor-elect has reportedly said she would prefer a voter referendum, which in Texas

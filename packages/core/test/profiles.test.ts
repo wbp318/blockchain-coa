@@ -101,7 +101,7 @@ describe("us-tx-hemp", () => {
     "report.expiresOn",
     "sample.sampler",
     "sample.batch.number",
-    "sample.collectedAt",
+    "sample.receivedAt",
     "sample.tracking",
     "results.summary.delta9Thc",
     "results.summary.totalDelta9Thc",
@@ -117,13 +117,16 @@ describe("us-tx-hemp", () => {
     expect(r.errors.find((e) => e.path === path)?.citation).toMatch(/25 TAC/);
   });
 
-  test("a manufacturer or processor party with an address is required", () => {
+  test("a cultivator, processor, or manufacturer party with an address is required", () => {
     const d = txDraft();
     d.parties = [{ role: "client", name: "Shop" }];
     expect(paths(validateDraft(tx, d).errors)).toContain("parties");
     d.parties = [{ role: "processor", name: "P" }];
     expect(paths(validateDraft(tx, d).errors)).toContain("parties");
     d.parties = [{ role: "processor", name: "P", address: "x" }];
+    expect(paths(validateDraft(tx, d).errors)).not.toContain("parties");
+    // §300.301(d)(2) names the cultivator too, for a COA of the raw plant.
+    d.parties = [{ role: "cultivator", name: "Farm", address: "x" }];
     expect(paths(validateDraft(tx, d).errors)).not.toContain("parties");
   });
 

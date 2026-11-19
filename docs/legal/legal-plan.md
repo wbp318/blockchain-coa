@@ -184,6 +184,7 @@ Technology errors and omissions, and cyber liability, before the first paying cu
 9. For licensing by industry: how to define fields and protect improvements.
 10. Insurance needed before the first customer.
 11. Review the client terms template ([client-terms-template.md](client-terms-template.md)) and the questions in its Part D, before any lab offers it to its customers (plan P10.8).
+12. The reading of the Texas rule (spec O6). 25 TAC §300.301 sets no procedure for amending a COA, and since March 2026 §300.301(e) makes it a violation to alter "the results of a laboratory test", without the words "with the intent to deceive". The Texas profile lets a lab correct a COA's results openly, by issuing a new COA that names the one it replaces and why. Is that safe, or should the profile stop offering result corrections in Texas? ([SPEC.md 2.3](../../SPEC.md#23-texas), the `us-tx-hemp` profile in [profiles.ts](../../packages/core/src/profiles.ts))
 
 ## Timeline against the build
 

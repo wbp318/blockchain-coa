@@ -406,7 +406,7 @@ Started on 2026-11-17, once Phase 9's checks passed, with Phase 8 still waiting 
 - [ ] **P10.7** Runbooks: deploy; rotate a signer; invalidate a signer on both chains and re-attest the genuine records; rotate a VRF key; restore; add an organization; force a transaction through Ethereum when Base's sequencer will not take it (rule R4), rehearsed on the test networks; move records to another chain (spec 8.7); respond to an incident.
 - [ ] **P10.8** Client terms template covering the disclosures in spec 10.3. **[OWNER]** legal review.
 - [ ] **P10.9** **[OWNER]** buy ASTM D8558-25. Write conformance notes against it.
-- [ ] **P10.10** Re-read every rule cited in the spec and in each shipped profile, and update citations.
+- [x] **P10.10** Re-read every rule cited in the spec and in each shipped profile, and update citations.
 
 **Done when:** all threat tests pass, `pyverify` agrees on every vector, and CI produces the validation pack.
 
@@ -493,6 +493,13 @@ Notes:
   - It says spec 10.3's three things and what else a client should know before agreeing: the record is permanent; a correction shows the old COA as replaced and a withdrawal as withdrawn, with the reason's category on the chain and its text in the COA's data for link holders; the public record never holds contents, identities, or batch identifiers; names printed on a COA are visible to link holders; the purpose code makes a batch's retests visible; and, optionally, a state program's history across labs.
   - Linked from spec 10.3, the legal plan (a contract row and question 11 for counsel), the validation pack's ISO clause table, and SOP-03.
   - **[OWNER]** The owner's counsel reviews it before any lab is offered it; each lab's counsel then adapts it. P10.8 is ticked when the review's changes are made.
+
+- P10.10 (done 2026-11-19):
+  - Every rule the spec cites was re-read from its official or adopted text where one could be read: Texas's 25 TAC Chapter 300 from the Texas Register's adoption of 20 March 2026 (Cornell's copy is the 2020 text and must not be used), California from the regulator's text in effect on 1 October 2026, New York from the Office of Cannabis Management's adopted Part 130, Oregon and Florida from their official rule sites, Massachusetts's Administrative Order 5 from the Commission, Michigan from Cornell's copy, the federal hemp change from the public laws, and the ISO/IEC 17025:2017 clause numbers against the standard's text. No claim was contradicted by its rule; the corrections were in the details and the section numbers.
+  - **The `us-tx-hemp` profile had two errors**, fixed: it required the sample's collection date, but §300.301(d)(6) asks for the date the lab received it (a COA drafted from an intake already carries that date); and it accepted a manufacturer or processor where §300.301(d)(2) also names the hemp cultivator, for a COA of the raw plant. Its citations now name each paragraph.
+  - **For legal review (spec O6):** the March 2026 rule dropped "with the intent to deceive" from §300.301(e), so altering "the results of a laboratory test" is a violation in itself, and the rule sets no procedure for amending a COA. The profile still offers result corrections, made openly by a new COA naming the one it replaces; the profile's notes and question 12 in the [legal plan](docs/legal/legal-plan.md) ask counsel to confirm.
+  - Section numbers corrected: Michigan's two-consecutive-tests rule is R 420.306(2), not R 420.305; Oregon's second-lab confirmation is OAR 333-007-0450(1), not 333-064-0110. Florida's 64-4.311 is a new rule in force since 28 May 2026, and its locked PDF allows reserved-link mode as well as as-is, so "as-is mode only" was too strict. Only HB 362 and HB 369 carry the short title "Texas Regulation of Cannabis Act"; SB 237 adds the same chapter without it. The federal hemp change took effect in part on 12 November 2026 and in full on 11 December 2026 (Public Law 119-37, as delayed by Public Law 119-103).
+  - Pending rules to watch, added to [TODO.md](TODO.md): California's DCC-2026-02-R (one lab, one sample), Oregon's amendments from 1 March 2027, Michigan's rule set 2023-25 LR, Massachusetts's rewrite of its testing regulations, and DSHS's promised amendment of Chapter 300.
 
 ## Phase 11 — Launch (M, owner in the loop throughout)
 
@@ -592,6 +599,6 @@ Work that is not code and can run alongside the build.
 | 7 Batch history | Done 2026-11-12 |
 | 8 Test networks, Ethereum seal, policy demo | In progress: P8.1, P8.6, P8.7, P8.8, and P8.10 done; P8.2 prepared up to the owner; P8.9's soak harness built and tested locally; P8.3, P8.4, P8.5, and P8.9's three-day run need the owner's Azure subscription, domain, RPC providers, and licence decision (O2) |
 | 9 Evidence, agent, audit | Done 2026-11-17 (started 2026-11-15 with the owner's agreement, while Phase 8 waits on the owner): S7 passes end to end, and a COA verifies by replay with the records chain never read |
-| 10 Hardening | In progress (started 2026-11-17, Phase 8 still waiting on the owner): P10.1 to P10.3 and P10.6 done; P10.4, P10.5, P10.7, and P10.8 done up to the owner (the contract's independent review, the Spanish review, the forced-inclusion rehearsal on the test networks, the legal review of the client terms); CI waits on the owner's GitHub billing |
+| 10 Hardening | In progress (started 2026-11-17, Phase 8 still waiting on the owner): P10.1 to P10.3, P10.6, and P10.10 done; P10.4, P10.5, P10.7, and P10.8 done up to the owner (the contract's independent review, the Spanish review, the forced-inclusion rehearsal on the test networks, the legal review of the client terms); CI waits on the owner's GitHub billing |
 | 11 Launch | Not started |
 | 12 State mode and transparency | Not started |

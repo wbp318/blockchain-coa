@@ -53,7 +53,7 @@ It is built as a product. One deployment can serve one lab or many, and each lab
 - Nevada and Washington, 2021: reported THC values bunch just above the 20% mark, a pattern that honest measurement does not produce ([Journal of Cannabis Research](https://doi.org/10.1186/s42238-021-00064-2)).
 - Massachusetts, 2026: a regulator shelf audit found 13 of 63 flower products outside 75–125% of labeled THC ([WWLP](https://www.wwlp.com/news/massachusetts/ma-cannabis-control-commission-finds-13-cannabis-products-innacurate-labeled-thc-potency/amp/)).
 
-Regulators have responded with license revocations, mandated test methods, and shelf testing. California has proposed that a distributor arrange one lab and one representative sample per batch, with no second sample or second lab except by approval ([DCC-2026-02-R proposed text, §15304 and §15305.1](https://www.cannabis.ca.gov/cannabis-laws/rulemaking/dcc-2026-02-r/proposed-text/)), and from 2027 California retailers must provide a COA on request and the regulator may test products off the shelf (AB 1965).
+Regulators have responded with license revocations, mandated test methods, and shelf testing. California has proposed that a distributor arrange only one lab and one representative sample per batch, with no second sample package or second lab unless the regulator approves in writing because the first lab cannot complete the testing ([DCC-2026-02-R proposed text, §15304 and §15305.1](https://www.cannabis.ca.gov/cannabis-laws/rulemaking/dcc-2026-02-r/proposed-text/), with 4 CCR §15705(g); comment closed 20 July 2026, not adopted as of 19 November 2026), and from 1 January 2027 California retailers must provide a COA on request and let the regulator take products off the shelf for testing ([AB 1965](https://leginfo.legislature.ca.gov/faces/billNavClient.xhtml?bill_id=202520260AB1965), Statutes of 2026, chapter 564, adding Business and Professions Code §26070(l) and (m)).
 
 **What the enforcement record does not show.** The named enforcement cases we found concern inaccurate results, not doctored documents. Altering a PDF is trivial and one lab already markets blockchain COAs against "QR code tampering, visual modifications and data alterations" ([ACS Laboratory, 2023](https://www.acslab.com/acs-news/acs-laboratory-addresses-coa-fraud)), but document forgery is the cheaper problem to solve and the less differentiating one. This spec therefore treats authenticity as the baseline and puts equal weight on making the lab's own conduct auditable.
 
@@ -67,7 +67,7 @@ Blockchain COAs are not new, so "it uses a blockchain" is not a differentiator. 
 | CannaTrack by SmartLedger | Lab data pushed by API to the BSV blockchain, with a QR code for consumers. Formed 2021, piloted with one lab. The sources are the vendor and the chain's promoters ([BSV Association](https://bsv-case-studies.bsvblockchain.org/supply-chain/cannatrack-by-smartledger)). |
 | SICPA CERTUS with Ionization Labs | A digitally signed QR code backed by the KSI blockchain, for potency data; announced 2021 ([SICPA](https://www.sicpa.com/index.php/news/chain-custody-blockchain-authentication-certusr)). |
 | HealthLOQ with Alkemist Labs | Document fingerprints on a ledger, for botanical and supplement COAs. |
-| Metrc Retail ID | Not blockchain. A QR code on each retail unit; scanning shows compliance results and the COA. Live in 21 markets by mid-2025 and mandatory in New York since March 2026. |
+| Metrc Retail ID | Not blockchain. A QR code on each retail unit; scanning shows compliance results and the COA. Live in 21 markets by mid-2025. In New York, every unit a distributor transfers to a dispensary has carried a Retail Item ID since 1 March 2026 ([OCM bulletin 14](https://cannabis.ny.gov/system/files/documents/2026/02/sts-bulletin-14.pdf)). |
 | Lab portals (such as SC Labs), Lucid Green | Not blockchain. A QR code opens a page on the operator's site. |
 
 "VeriScan" and "Cal Laboratories", two names from an AI-generated list the owner collected, could not be found in any source. They are not treated as competitors unless confirmed.
@@ -78,22 +78,23 @@ Cannlytics, an open-source project, already identifies COAs by the SHA-256 of th
 
 ### 2.3 Texas
 
-Texas regulates consumable hemp products under 25 TAC Chapter 300, as amended effective 31 March 2026 ([Texas Register](https://www.sos.state.tx.us/texreg/archive/March202026/Adopted%20Rules/25.HEALTH%20SERVICES.html)). The rules already ask for what this system does:
+Texas regulates consumable hemp products under 25 TAC Chapter 300, as amended effective 31 March 2026 ([Texas Register](https://www.sos.state.tx.us/texreg/archive/March202026/Adopted%20Rules/25.HEALTH%20SERVICES.html)), re-read against the adopted text on 19 November 2026 with no amendment since. DSHS has said it will amend the chapter to take in the definitions of tetrahydrocannabinols reinstated in the state's controlled substances schedule on 31 July 2026. The rules already ask for what this system does:
 
 | Rule | Requirement |
 |---|---|
 | §300.301(d)(10) | A COA must carry a "QR code on the COA verifying the authenticity of testing conducted at an accredited laboratory" |
-| §300.402(a)(6) | The product label must carry a URL that reaches the COA in three or fewer steps; a QR code may be added |
-| §300.101(2), §300.302(b) | Testing by a laboratory accredited to ISO/IEC 17025 |
-| §300.303(c) | The laboratory must be independent of the license holder |
-| §300.301(d) | The COA shows lab and manufacturer identity, sampler identification, lot identification number, dates, units, methods with LOD and LOQ, an expiration date, measurement uncertainty, and delta-9 THC, total delta-9 THC, and total THC |
+| §300.402(a)(6) | The product label must carry a conspicuously marked URL that links to a webpage where the COA is found in three or fewer steps. DSHS's response to comments on the rule adds that a QR code may be added, but the URL is required |
+| §300.101(2), §300.302(b)(1) | Testing by a laboratory accredited to ISO/IEC 17025 "or a comparable or successor standard" |
+| §300.303(c) | The laboratory must be independent of the license holder: no ownership interest, or 10 percent or less in a publicly traded laboratory |
+| §300.301(d) | The COA contains at least: the lab's name, address, and contact information; the hemp cultivator's, processor's, or manufacturer's name and address; sampler identification; sample identifying information, including matrix type; the lot identification number; the sample received date and the dates of analyses; units of measure; analytical methods and instrumentation with LOD and LOQ; an expiration date; the QR code; measurement uncertainty; and the results of all requested analyses, including the percentage of delta-9 THC, total delta-9 THC, and total THC per container |
+| §300.301(e) | Forging, falsifying, or altering the results of a laboratory test is a violation. The adopted rule dropped the words "with the intent to deceive" |
 | §300.101(45) | Total delta-9 THC = (0.877 × THCA) + delta-9 THC |
-| §300.301(f) | An expired COA is invalid |
-| §300.203(c), §300.303(f) | Records kept three years |
+| §300.301(f) | Expired COAs are not valid |
+| §300.203(c), §300.303(f) | Records, and test results, kept three years. These are duties of the manufacturer, processor, and retailer; the chapter sets none for the laboratory |
 
-The rule does not say how a QR code verifies authenticity. A QR code that opens a web page satisfies it today. A QR code whose target anyone can check against a public ledger is the strongest available reading of the requirement, and it is this system's way into Texas.
+The rule does not say how a QR code verifies authenticity; its definition (§300.101(34)) says only that a QR code stores information or directs a user to product information, including the accredited laboratory's COA. A QR code that opens a web page satisfies it today. A QR code whose target anyone can check against a public ledger is the strongest available reading of the requirement, and it is this system's way into Texas.
 
-Context, as reported in the week after the 3 November 2026 election and to be confirmed before it is relied on: Democrats won the statewide executive offices and the Texas House, Republicans kept the Senate, the Legislature convenes 12 January 2027, and adult-use legalization bills were among the first filed (confirmed by the bill texts: HB 362, HB 369, and SB 237, each a "Texas Regulation of Cannabis Act" that would have the Texas Department of Licensing and Regulation license testing labs and set every testing, labelling, and tracking standard by rule, due by 1 July 2028; none mentions certificates of analysis or QR codes; see [docs/research/texas-2027-bills.md](./docs/research/texas-2027-bills.md)) ([Houston Public Media](https://www.houstonpublicmedia.org/articles/news/politics/2026/11/09/566649/texas-democrats-set-sights-on-2027-legislative-session-as-bill-filing-begins/)). Separately, the federal definition of hemp narrows on 11 December 2026, which removes most intoxicating hemp products from the federal carve-out and makes a state framework the live question ([Foley Hoag](https://foleyhoag.com/news-and-insights/blogs/cannabis-and-the-law/2026/september/a-temporary-reprieve-for-hemp-thc-products%E2%80%A6-but-what-now/)). A testing regime that officials can check without taking the industry's word is a concrete thing to bring to that debate. Section 14 describes the state-level mode that follows from it.
+Context, as reported in the week after the 3 November 2026 election and to be confirmed before it is relied on: Democrats won the statewide executive offices and the Texas House, Republicans kept the Senate, the Legislature convenes 12 January 2027, and adult-use legalization bills were among the first filed (confirmed by the bill texts: HB 362 and HB 369, each cited as the "Texas Regulation of Cannabis Act", and SB 237, which adds the same chapter without that title; each would have the Texas Department of Licensing and Regulation license testing labs and set testing, packaging and labelling, and tracking standards by rule, due by 1 July 2028; none mentions certificates of analysis or QR codes; see [docs/research/texas-2027-bills.md](./docs/research/texas-2027-bills.md)) ([Houston Public Media](https://www.houstonpublicmedia.org/articles/news/politics/2026/11/09/566649/texas-democrats-set-sights-on-2027-legislative-session-as-bill-filing-begins/)). Separately, the federal definition of hemp narrows, in part from 12 November 2026 and in full from 11 December 2026: the limit counts total THC, including THCA, and a final product may hold no more than 0.4 milligrams per container ([Public Law 119-37](https://www.govinfo.gov/content/pkg/PLAW-119publ37/html/PLAW-119publ37.htm), division B, §781, as delayed by [Public Law 119-103](https://www.govinfo.gov/content/pkg/PLAW-119publ103/html/PLAW-119publ103.htm), division B, §2019; [Foley Hoag](https://foleyhoag.com/news-and-insights/blogs/cannabis-and-the-law/2026/september/a-temporary-reprieve-for-hemp-thc-products%E2%80%A6-but-what-now/)). That removes most intoxicating hemp products from the federal carve-out and makes a state framework the live question. The 11 December date is also when the stopgap law that set it expires, so it may move again. A testing regime that officials can check without taking the industry's word is a concrete thing to bring to that debate. Section 14 describes the state-level mode that follows from it.
 
 ### 2.4 The gap this system fills
 
@@ -413,7 +414,7 @@ report.supersedes  { recordHash: Hash, coaId: Id26,
                      authorization?: { authority: string, reference: string, date: Date } }
 ```
 
-`authorization` records the regulator's approval where one is required. California permits amending a COA only for minor errors, only with prior approval by email, and treats any error in reported results as not minor ([4 CCR §15726(h)](https://www.law.cornell.edu/regulations/california/4-CCR-15726)). New York requires a revised COA to mark its changes and name the COA it supersedes. The console MUST require `reason` always, and MUST require `authorization` when the lab's configured jurisdiction policy says so.
+`authorization` records the regulator's approval where one is required. California permits amending a COA only for minor errors, only after a request emailed to the regulator is approved, and treats any error in reported results as not minor ([4 CCR §15726(h)](https://www.law.cornell.edu/regulations/california/4-CCR-15726)). New York requires a revised COA to mark its changes and name the COA it supersedes ([9 NYCRR §130.23(g)](https://www.law.cornell.edu/regulations/new-york/9-NYCRR-130.23)). The console MUST require `reason` always, and MUST require `authorization` when the lab's configured jurisdiction policy says so.
 
 A retest is not a supersession. A new sample of the same batch gets a new intake and a new COA; the earlier COA stays active as the record of the earlier sample. Both appear in the batch history.
 
@@ -639,9 +640,9 @@ The result object lists every check with its outcome and the values compared, so
 
 | Mode | How | When |
 |---|---|---|
-| As-is | The PDF is hashed exactly as produced. The link and QR artwork are delivered alongside it for the client's packaging. | Always safe. Needed where the COA must be a locked or unmodified file (Florida requires a locked PDF). |
+| As-is | The PDF is hashed exactly as produced. The link and QR artwork are delivered alongside it for the client's packaging. | Always safe. Suits a COA that must be a locked or unmodified file (Florida requires a locked PDF), as does a reserved link; stamping changes the file. |
 | Reserved link | The publisher reserves a `coaId` first, and whatever produces the PDF prints its QR code on the COA. | Preferred where the QR code must be on the COA itself (Texas) and the report tool can print one from a supplied link |
-| Stamped | The service adds a QR code or a verification page to the PDF, then hashes the result; `file.sourceSha256` keeps the original's hash. | Where the QR code must be on the COA and the report tool cannot print it. A stamped page is part of a regulated document (California requires a set header on every COA page), so the lab's QA must approve the stamped layout. |
+| Stamped | The service adds a QR code or a verification page to the PDF, then hashes the result; `file.sourceSha256` keeps the original's hash. | Where the QR code must be on the COA and the report tool cannot print it. A stamped page is part of a regulated document (California requires "Regulatory Compliance Testing" in the upper-right corner of every COA page, with nothing above it, 4 CCR §15726(e)(1)), so the lab's QA must approve the stamped layout. |
 
 In every mode the file-check path works without any QR code: the exact file is on record, so any copy of it verifies.
 
@@ -1243,7 +1244,7 @@ PostgreSQL. Every table has `org_id`, and row-level security enforces it in addi
 ### 9.8 Storage and retention
 
 - Files and bundles go to object storage under `orgs/<orgId>/coas/<coaId>/`, encrypted at rest, with versioning on and, in production, a write-once lock for the retention period: Azure Blob Storage with an immutability policy in the chosen deployment (O4), or S3 with object lock.
-- Default retention is 7 years from issue, the longest period found among the states reviewed (California 7, New York 5, Texas 3, Florida 3), and an organization can only lengthen it.
+- Default retention is 7 years from issue, the longest period found among the states reviewed (California 7, 4 CCR §15037(a); New York 5, 9 NYCRR §130.26(a); Texas 3, 25 TAC §300.203(c); Florida 3, rule 64-4.311(4)), and an organization can only lengthen it.
 - A lab may unpublish a COA: the file and bundle stop being served and the public endpoint returns `410`. The on-chain record remains, and it is only a hash.
 - Database backups with point-in-time recovery. A restore is rehearsed before launch and the chain is the cross-check: a tool re-reads every `chain_records` row from the registry and reports any difference. Asked to, it repairs what the chain shows: a record that landed after the backup is rebuilt from its event, one the chain does not have is re-queued, an anchor or status follows the chain. A record on the chain that the outbox never had (made after the backup) cannot be rebuilt from the chain, which holds only its hash; it is reported for recovery from storage or the lab.
 
@@ -1275,21 +1276,21 @@ Version 1 ships two.
 | Profile | Settings |
 |---|---|
 | `generic` | Tracking optional; minimal required fields; QR mode as-is; no expiry; `supersessionAuthorization: never`; result corrections offered |
-| `us-tx-hemp` | Tracking scheme `lot`, with the producer named by its Texas consumable-hemp licence or registration number; requires a `manufacturer` or `processor` party with address, sampler, lot number, collection and analysis dates, expiry date, and delta-9 THC, total delta-9 THC, and total THC in `summary`; asks for methods with LOD and LOQ and measurement uncertainty when analytes are entered; QR mode reserved link, falling back to stamped; `supersessionAuthorization: never` with result corrections offered, since the rule as read sets no amendment procedure (to be confirmed in legal review); retention at least 3 years. From 25 TAC §300.301 and §300.402. |
+| `us-tx-hemp` | Tracking scheme `lot`, with the producer named by its Texas consumable-hemp licence or registration number; requires a `cultivator`, `processor`, or `manufacturer` party with address, sampler, lot number, received and analysis dates, expiry date, and delta-9 THC, total delta-9 THC, and total THC in `summary`; asks for methods with LOD and LOQ and measurement uncertainty when analytes are entered; QR mode reserved link, falling back to stamped; `supersessionAuthorization: never` with result corrections offered, since the rule sets no amendment procedure, though §300.301(e) makes altering test results a violation (to be confirmed in legal review); retention at least 3 years. From 25 TAC §300.203, §300.301, and §300.402, re-read 19 November 2026. |
 
 Each further state is a new profile, written from that state's rules with citations.
 
-**What is already known per state.** From the rules reviewed on 2026-11-09. Each profile is rebuilt from the current rule text before it ships; this table is the starting point, not the profile.
+**What is already known per state.** From the rules reviewed on 2026-11-09, re-read against their official or adopted texts on 2026-11-19 (plan P10.10). Each profile is rebuilt from the current rule text before it ships; this table is the starting point, not the profile.
 
 | State | Track-and-trace | Settings the rules imply | Why it matters commercially |
 |---|---|---|---|
 | Texas | None for hemp; lot numbers. Adult use (if enacted): TDLR to set tracking by rule | `us-tx-hemp`, above. An adult-use profile waits for TDLR's proposed rules (testing, labelling, tracking are all left to rule in HB 362, HB 369, SB 237) | QR-authenticity rule in force for hemp; adult-use bills filed for 2027, with rulemaking by July 2028 the place to propose verifiable COAs |
-| California | Metrc; Retail ID live | Authorization always required to amend; result corrections not offered (§15726(h)). COA to the regulator within one business day. A set header on every COA page, so stamping needs QA sign-off. Retention 7 years. | Largest market. One-lab-one-sample rule proposed; shelf testing and COA-on-request from 2027. |
-| New York | Metrc; Retail Item ID mandatory since March 2026 | Accreditation id and permit id on the COA. A revised COA marks its changes and names the one it replaces. Retention 5 years. | Every retail unit already carries a QR code; the file-check path fits directly |
-| Massachusetts | Metrc; every COA uploaded | SOP number, staff registration numbers, subcontracted tests, and prior remediation shown | Lab enforcement and a 2026 shelf audit have made lab credibility a public issue |
-| Michigan | Metrc | No COA field list in the rule. Results entered within 3 business days. A failed product must pass two consecutive tests on new samples, which is exactly what batch history displays. | A lab's licenses were revoked in 2025; state reference lab under discussion |
-| Florida | BioTrack | Locked PDF, so as-is mode only. COA expiry of at most one year. Retested or amended COAs carry a bold statement and a change narrative. Retention 3 years. | Medical only; large vertically integrated operators |
-| Oregon | Metrc | Compliance-versus-R&D flag on page one. Amended report within 48 hours of finding an error. A pass after reanalysis must be confirmed by a second lab. State-run accreditation (ORELAP), so accreditation lookups differ. | Mature market with detailed lab rules |
+| California | Metrc; Retail ID live (optional) | Authorization always required to amend; result corrections not offered (4 CCR §15726(h)). COA to the regulator within one business day (§15726(c)). A set header on every COA page, with nothing above it, so stamping needs QA sign-off (§15726(e)(1)). Retention 7 years (§15037(a)). | Largest market. One-lab-one-sample rule proposed (DCC-2026-02-R, not yet adopted); off-the-shelf testing and COA on request from 1 January 2027 (AB 1965). |
+| New York | Metrc; a Retail Item ID on every unit sent to a dispensary since 1 March 2026 (OCM bulletin 14) | The lab's permit id and its accreditation id on the COA (9 NYCRR §130.23(e)(3), (4)). Results to the regulator within 48 hours of the COA's release (§130.23(d)). A revised COA marks its changes and names the one it replaces (§130.23(g)). Retention 5 years (§130.26(a)). | Every retail package must carry a QR code or bar code linked to its COA (9 NYCRR §128.5(b)(9), from 3 December 2025); the file-check path fits directly |
+| Massachusetts | Metrc; every COA uploaded (Administrative Order 5, from 16 June 2025) | The SOP for each method, the registration numbers of the staff who oversaw the analysis, subcontracted tests, and any sanitization or remediation before reanalysis shown (Administrative Order 5, under 935 CMR 500.160). The Commission is rewriting its testing regulations, with a final vote expected in April 2027 | Lab enforcement and a 2026 shelf audit have made lab credibility a public issue |
+| Michigan | Metrc | No COA field list in the rule in force. Results entered within 3 business days of completing the test (R 420.305(13)). A failed product must pass two consecutive tests on new samples (R 420.306(2)), which is exactly what batch history displays. Proposed rule set 2023-25 LR (second hearing 23 July 2026, not adopted) would require the COA uploaded within 5 days and list what a COA shows | A lab's licenses were revoked in 2025; a state reference laboratory proposed in the same rule set |
+| Florida | BioTrack | Rule 64-4.311, in force since 28 May 2026. Locked PDF ((1)), so the file is recorded as the lab locked it: as-is or reserved link, never stamped. COA results expire at most one year from the sample date unless a stability study supports longer ((1)(a)17). Retested or amended COAs carry a bold 14-point statement and a narrative of the changes ((1)(a)18, 20). Retention 3 years ((4)). | Medical only; large vertically integrated operators |
+| Oregon | Metrc | A report not for compliance says on its first page that it is for quality control or R&D (OAR 333-064-0110(2)(a)(D)). Amended report within 48 hours of learning of an error ((3)(c)). A pass after reanalysis must be confirmed by a second lab's resampling (OAR 333-007-0450(1)). State-run accreditation (ORELAP, OAR 333-064-0005), so accreditation lookups differ. Proposed amendments (notice of 30 September 2026, not adopted) would mark compliance reports, failed tests, and amended reports on page one from 1 March 2027, and require a letter to the regulator before a report is reissued. | Mature market with detailed lab rules |
 | Colorado | Metrc | Not yet reviewed | Shelf-surveillance testing proposed in 2025 |
 | Kansas | None; hemp only, lot numbers. No medical or adult-use program; every 2025-26 bill died in committee and none is filed for 2027 | `generic`. No COA, label-link, QR, or testing rule for hemp today; a `us-ks-*` profile waits for a law and its rules ([research note](./docs/research/kansas-2027.md), 2026-11-15) | A Democratic governor-elect but an unchanged Republican Senate supermajority; the federal hemp change of 11 December 2026 forces a hemp bill, and the dead SB 292 already linked labels to COAs by QR code. Missouri next door is a $1.5 billion Metrc market |
 | North Carolina | None; hemp only, defined by delta-9 THC. No medical or adult-use program | `generic`. No testing, COA, label, or age rule for hemp today; a profile waits for a law ([research note](./docs/research/north-carolina-2027.md), 2026-11-15) | The Senate's 2025 hemp bill had ISO/IEC 17025 labs, a COA for every batch, seed-to-sale tracking, and a label QR code showing the batch and the analysis; the House refused it. The governor's cannabis council discussed "QR codes linked to certificates of analysis" and reports by 31 December 2026 |
@@ -1369,21 +1370,21 @@ Each threat with a defence has at least one test that names it (`T<n>:` at the s
 |---|---|---|
 | QR code on the COA verifying authenticity of testing | Texas, 25 TAC §300.301(d)(10) | Reserved-link or stamped QR code to the verification link, checkable against the chain |
 | Label URL reaching the COA in three or fewer steps | Texas, §300.402(a)(6) | The verification link opens the COA directly |
-| COA expiration | Texas §300.301(d)(9), (f); Florida | `report.expiresOn`; the verifier shows when it has passed |
+| COA expiration | Texas §300.301(d)(9), (f); Florida 64-4.311(1)(a)17 | `report.expiresOn`; the verifier shows when it has passed |
 | COA delivered within one business day | California, 4 CCR §15726(c) | Recording is asynchronous and never delays issue |
 | Amendments limited and approved in advance | California, §15726(h) | Supersession requires a reason and, by profile, an authorization |
-| A revised COA identifies what it replaces | New York, 9 NYCRR 130.23 | `report.supersedes` and the on-chain link |
-| Compliance and R&D results distinguished | Oregon, OAR 333-064-0110 | `purpose` in the record and on-chain |
-| Locked PDF | Florida, 64-4.311 | As-is mode hashes the file untouched |
-| Records kept 3 to 7 years | Texas, Florida, New York, California | 7-year default |
+| A revised COA identifies what it replaces | New York, 9 NYCRR §130.23(g) | `report.supersedes` and the on-chain link |
+| Compliance and R&D results distinguished | Oregon, OAR 333-064-0110(2)(a)(D) | `purpose` in the record and on-chain |
+| Locked PDF | Florida, 64-4.311(1) | As-is and reserved-link modes hash the file untouched |
+| Records kept 3 to 7 years | Texas §300.203(c); Florida 64-4.311(4); New York 9 NYCRR §130.26(a); California 4 CCR §15037(a) | 7-year default |
 | One lab and one sample per batch (proposed) | California, DCC-2026-02-R §15304, §15305.1 | Intake commitments and batch history demonstrate it |
-| Amendments to reports identified, with the reason | ISO/IEC 17025:2017, 7.8.8 | Supersession |
-| Data systems validated before use; data protected from tampering | ISO/IEC 17025:2017, 7.11 | Validation pack (section 13), audit log, access control |
-| Technical records sufficient to repeat the work | ISO/IEC 17025:2017, 7.5 | Evidence batches |
-| Confidentiality; customers told what becomes public | ISO/IEC 17025:2017, 4.2 | 10.3 |
+| Amendments to reports identified, with the reason | ISO/IEC 17025:2017, 7.8.8.1, 7.8.8.3 | Supersession |
+| Data systems validated before use; data protected from tampering | ISO/IEC 17025:2017, 7.11.2, 7.11.3 | Validation pack (section 13), audit log, access control |
+| Technical records sufficient to repeat the work | ISO/IEC 17025:2017, 7.5.1 | Evidence batches |
+| Confidentiality; customers told what becomes public | ISO/IEC 17025:2017, 4.2.1 | 10.3 |
 | Verifying a certificate through a blockchain | ASTM D8558-25 (guide) | Conformance review is a launch task; the standard has to be bought and read first |
 
-This is engineering alignment and not legal advice. The ISO clause numbers should be confirmed against the lab's copy of the standard. Each profile is reviewed by a lawyer or the regulator before a lab relies on it.
+This is engineering alignment and not legal advice. The ISO clause numbers were checked against the standard's text on 2026-11-19. Each profile is reviewed by a lawyer or the regulator before a lab relies on it.
 
 ## 11. Non-functional requirements
 
@@ -1560,16 +1561,33 @@ Standards and specifications:
 - Problem details for HTTP APIs: https://www.rfc-editor.org/rfc/rfc9457
 - ASTM D8558, public listing for the 2024 edition (D8558-25 is current): https://store.astm.org/d8558-24.html
 
-Rules:
-- Texas 25 TAC Chapter 300, adopted March 2026: https://www.sos.state.tx.us/texreg/archive/March202026/Adopted%20Rules/25.HEALTH%20SERVICES.html
+Rules (re-read 2026-11-19, plan P10.10):
+- Texas 25 TAC Chapter 300, adopted March 2026 (Texas Register, 20 March 2026): https://www.sos.state.tx.us/texreg/archive/March202026/Adopted%20Rules/25.HEALTH%20SERVICES.html
+- Texas 25 TAC Chapter 300, current text (Secretary of State): https://texas-sos.appianportalsgov.com/rules-and-meetings?chapter=300&interface=VIEW_TAC&part=1&title=25
+- Texas 25 TAC Chapter 300 as adopted, from DSHS: https://www.dshs.texas.gov/sites/default/files/CP-Hemp/docs/chapter-300-chp-rules-3.31.26.pdf
+- Federal hemp definition, Public Law 119-37, division B, §781: https://www.govinfo.gov/content/pkg/PLAW-119publ37/html/PLAW-119publ37.htm
+- Its delay, Public Law 119-103, division B, §2019: https://www.govinfo.gov/content/pkg/PLAW-119publ103/html/PLAW-119publ103.htm
 - California 4 CCR §15726: https://www.law.cornell.edu/regulations/california/4-CCR-15726
-- California DCC-2026-02-R proposed text: https://www.cannabis.ca.gov/cannabis-laws/rulemaking/dcc-2026-02-r/proposed-text/
+- California 4 CCR §15037: https://www.law.cornell.edu/regulations/california/4-CCR-15037
+- California DCC regulations in effect: https://www.cannabis.ca.gov/cannabis-laws/dcc-regulations/text-of-regulations/
+- California DCC-2026-02-R, status: https://www.cannabis.ca.gov/cannabis-laws/rulemaking/dcc-2026-02-r/
+- California DCC-2026-02-R, proposed text: https://www.cannabis.ca.gov/cannabis-laws/rulemaking/dcc-2026-02-r/proposed-text/
+- California AB 1965 (Statutes of 2026, chapter 564): https://leginfo.legislature.ca.gov/faces/billNavClient.xhtml?bill_id=202520260AB1965
+- New York 9 NYCRR Part 130 as adopted: https://cannabis.ny.gov/system/files/documents/2023/03/part-130-cannabis-laboratories-adopted.pdf
 - New York 9 NYCRR 130.23: https://www.law.cornell.edu/regulations/new-york/9-NYCRR-130.23
-- Oregon OAR 333-064-0110: https://www.law.cornell.edu/regulations/oregon/Or-Admin-Code-SS-333-064-0110
-- Florida 64-4.311: https://flrules.org/gateway/ruleNo.asp?id=64-4.311
+- New York 9 NYCRR 130.26: https://www.law.cornell.edu/regulations/new-york/9-NYCRR-130.26
+- New York 9 NYCRR Parts 128 and 129 as adopted (§128.5(b)(9)): https://cannabis.ny.gov/system/files/documents/2025/12/part-128-part-129.pdf
+- New York OCM bulletin 14, Retail Item ID: https://cannabis.ny.gov/system/files/documents/2026/02/sts-bulletin-14.pdf
+- Oregon OAR 333-064-0110: https://secure.sos.state.or.us/oard/viewSingleRule.action?ruleVrsnRsn=315358
+- Oregon OAR 333-007-0450: https://secure.sos.state.or.us/oard/viewSingleRule.action?ruleVrsnRsn=311787
+- Oregon proposed amendments, notice of 30 September 2026: https://www.oregon.gov/oha/PH/DISEASESCONDITIONS/CHRONICDISEASE/MEDICALMARIJUANAPROGRAM/Documents/rules/333-007%2c%20064%20Notice%20of%20Proposed%20Rulemaking%2009.30.2026.pdf
+- Florida 64-4.311 (effective 28 May 2026): https://flrules.org/gateway/ruleNo.asp?id=64-4.311
 - Michigan R 420.305: https://www.law.cornell.edu/regulations/michigan/Mich-Admin-Code-R-420-305
-- Massachusetts Administrative Order 5: https://masscannabiscontrol.com/?p=56585
+- Michigan R 420.306: https://www.law.cornell.edu/regulations/michigan/Mich-Admin-Code-R-420-306
+- Michigan proposed rule set 2023-25 LR, hearing of July 2026: https://www.michigan.gov/cra/public-hearing/public-hearing--administrative-rules-july-2026
+- Massachusetts Administrative Order 5: https://masscannabiscontrol.com/2025/04/administrative-order-requiring-licensees-to-upload-certificates-of-analysis-in-metrc/
 - Metrc API documentation: https://api-ca.metrc.com/Documentation
+- Metrc Retail ID in 21 markets, June 2025: https://www.metrc.com/news/metrc-retail-id-achieves-1-million-weekly-run-rate-of-qr-codes-across-21-markets-an-unprecedented-pace-for-cannabis-supply-chain-technology/
 
 Evidence:
 - Schwabe et al., 2023: https://doi.org/10.1371/journal.pone.0282396
@@ -1580,4 +1598,4 @@ Open tooling:
 - Cannlytics: https://github.com/cannlytics/cannlytics
 - OpenTHC API models: https://github.com/openthc/api
 
-Only the Texas and California rules and the product pages cited inline were read directly for this spec. The other state rules, the studies, and the enforcement cases come from a research pass that in several cases saw only search excerpts; re-read each before it is quoted outside this document.
+The rules above were re-read on 19 November 2026 (plan P10.10) from their official or adopted texts, except where only Cornell's copy could be read (Michigan, and California's sections, which match the regulator's own text), and the ISO/IEC 17025 clause numbers against the standard's text. The studies and the enforcement cases come from a research pass that in several cases saw only search excerpts; re-read each before it is quoted outside this document.

@@ -1,0 +1,100 @@
+# To do
+
+Everything still open, in one place. [PLAN.md](PLAN.md) is the order of the work and says when each task is done; this file is the list of what is left, including what was found along the way and has no task of its own. If the two differ, [PLAN.md](PLAN.md) wins.
+
+Keep it current: whoever finishes, finds, or decides something updates this file in the same commit. Items done are removed, not ticked; [CHANGELOG.md](CHANGELOG.md) and the plan's notes are the record. Last updated 2026-11-19.
+
+## Waiting on the owner
+
+### Urgent
+
+- [ ] **GitHub billing.** CI has not run since 2026-11-17: every run fails in seconds on billing. Until it runs, nothing can be released (a release needs a `main` commit whose CI passed). When it runs again, re-run the reproducible-build job, which never ran for 031329b.
+- [ ] **Ownership, the patent question, and the company** ([legal plan](docs/legal/legal-plan.md), steps 1 to 3, and its questions for Ellender & Ellender). Do these before anything is published: verifying the contract's source on a block explorer (P8.4) publishes it, and a public disclosure can end patent rights.
+
+### Phase 8: test networks
+
+- [ ] **P8.2** An Azure subscription and a domain for staging. The template, images, and runbook are ready ([tools/infra](tools/infra)).
+- [ ] **P8.3** Two RPC providers per chain, from different companies, after reading their terms for cannabis exclusions (spec O1; rules R1 and R2).
+- [ ] **P8.4** Approve deploying the contract to Base Sepolia and Ethereum Sepolia, and verifying its source, which publishes it.
+- [ ] **P8.5** A test multi-signature wallet to register a test issuer on both test networks.
+- [ ] **P8.9** The three-day soak run against staging ([tools/soak/README.md](tools/soak/README.md)); its figures replace the estimates in spec 8.3 and 8.6.
+- [ ] **Owner checkpoint 2** (Phase 6, deferred): try the console and the verifier, for example with `pnpm present`.
+
+### Phase 10: hardening
+
+- [ ] **P10.4** Commission an independent review of the contract; the brief is [packages/contracts/REVIEW-BRIEF.md](packages/contracts/REVIEW-BRIEF.md) (spec O9).
+- [ ] **P10.5** A fluent speaker reviews the Spanish text in [docs/spanish-review.md](docs/spanish-review.md). A screen reader pass is recommended before launch; its script is in [docs/accessibility.md](docs/accessibility.md#before-launch).
+- [ ] **P10.7** The forced-inclusion rehearsal on the test networks (needs P8.4); the checklist is in [RB-07](docs/runbooks/RB-07-forced-inclusion.md). Set the notification times bracketed in [RB-09](docs/runbooks/RB-09-incident-response.md).
+- [ ] **P10.8** Counsel reviews the [client terms template](docs/legal/client-terms-template.md) and its nine questions (spec O6).
+- [ ] **The Texas rule's reading** (spec O6; [legal plan](docs/legal/legal-plan.md) question 12): since March 2026, 25 TAC §300.301(e) makes altering "the results of a laboratory test" a violation without any intent to deceive, and the rule sets no amendment procedure. Counsel confirms whether the `us-tx-hemp` profile may keep offering open result corrections.
+- [ ] **P10.9** Buy ASTM D8558-25 (spec O8); conformance notes are written against it after.
+
+### Phase 11: launch
+
+- [ ] **P11.1** Company name, product name, and production domain (spec O3); confirm the protocol is ready to freeze.
+- [ ] **P11.2** The admin key ceremony for the first lab: hardware keys, who holds the three admin keys (spec O7), multi-signature wallets on Base and Ethereum.
+- [ ] **P11.3** Approve deploying the contract to Base and Ethereum mainnet.
+- [ ] **P11.4** Fund the signer on both chains from a wallet or exchange whose terms allow it (rule R5).
+- [ ] **P11.6** A first lab as design partner, for the two-week shadow period (spec O5).
+- [ ] Decide whether API keys expire and whether sessions end after idleness ([docs/security.md](docs/security.md#open-items)).
+
+## Build work that needs no owner
+
+Found while building, each with where it is described. None lets anyone forge, alter, or hide a record.
+
+### Operations ([runbooks](docs/runbooks/README.md#gaps-found-while-writing-these))
+
+- [ ] No command puts a signing key on a chain a lab moved away from, so a key replaced after a move cannot change old records there.
+- [ ] No command makes a retired signer active again.
+- [ ] `chain:reconcile` checks only the current records registry and the seals the database knows: not a registry the lab moved from, nor seals recorded after a backup.
+- [ ] `chain:force --send` needs the worker stopped, but staging runs operator commands inside the worker's container.
+- [ ] The contract deploys only to the five chains its script knows, and nothing verifies its source on a block explorer or Sourcify.
+- [ ] No command prints the admin's `registerIssuer` call.
+- [ ] No tool re-encrypts the secret store under a new `SECRETS_MASTER_KEY`.
+- [ ] No command revokes a registry link (spec 6.5 allows it).
+
+### Security, before launch ([docs/security.md](docs/security.md#open-items))
+
+- [ ] Encrypt TOTP secrets at rest under `SECRETS_MASTER_KEY`.
+- [ ] Password change and reset; passkeys.
+- [ ] Pin container base images by digest.
+- [ ] Review error logging before logs are shipped elsewhere.
+- [ ] Production: a database login with only the `app` role's rights, migrations run apart, and private endpoints (Phase 11).
+- [ ] A shared store for rate limits once there is more than one API instance.
+
+### Console and agent ([validation pack](docs/validation/README.md))
+
+- [ ] The console has no button to unpublish a COA; the API can.
+- [ ] The lab agent's evidence carries no lab sample IDs.
+- [ ] A new COA draft starts with the overall result at Pass.
+
+### Profiles
+
+- [ ] Texas: a COA must state whether the sample passed or failed (25 TAC §300.101(10)), but a profile cannot yet refuse an overall result of `none`; it would need a way to restrict a field's values.
+- [ ] Michigan, New York, California, Florida, Oregon, Massachusetts: no profile yet. What each rule asks is in [SPEC.md 9.9](SPEC.md#99-jurisdiction-profiles); a profile is written from the rule's current text when a lab there is in view.
+
+### Accessibility ([docs/accessibility.md](docs/accessibility.md#open))
+
+- [ ] Warn before a console session ends and let the user extend it (WCAG 2.2.1; needs a session-renewal decision in spec 9.1).
+- [ ] A lab's text carries no language tag (3.1.2; a protocol change).
+- [ ] Check with a screen reader whether the "·" separators in the batch timeline are read aloud.
+
+## Phase 12: state mode and transparency
+
+- [ ] **P12.1** The regulator's licensed-lab list as a `Statement`, and a verifier trust policy that reads it.
+- [ ] **P12.2** The shared batch-reference authority as a service.
+- [ ] **P12.3** The regulator's read-only console.
+- [ ] **P12.4** Transparency reports.
+- [ ] **P12.5** Brand acknowledgments.
+
+## Watch
+
+- **Texas:** the 2027 session (convenes 12 January 2027): HB 362, HB 369, SB 237, a hemp bill, and any committee substitute that adds testing detail; then TDLR's rulemaking, due by 1 July 2028 ([research](docs/research/texas-2027-bills.md)).
+- **Federal hemp redefinition**, in part from 12 November 2026 and in full from 11 December 2026 (Public Law 119-37, as delayed by Public Law 119-103). 11 December is also when that stopgap law expires, so Congress may move the date again. Then each state's response.
+- **Texas DSHS** has said it will amend 25 TAC Chapter 300 to take in the THC definitions reinstated on 31 July 2026; re-read the profile against it when it is proposed.
+- **Pending rules** that would change a future profile (spec 9.9):
+  - California DCC-2026-02-R: one lab and one sample per batch; comment closed 20 July 2026, not adopted.
+  - Oregon: page-one marks on compliance, failed, and amended reports from 1 March 2027, and a letter to the regulator before a report is reissued; notice of 30 September 2026.
+  - Michigan rule set 2023-25 LR: COA upload within 5 days, a COA field list, a state reference laboratory; second hearing 23 July 2026.
+  - Massachusetts: a rewrite of the testing regulations, first vote planned 10 December 2026, final vote expected April 2027.
+- **Missouri and Wisconsin** next, then **Kansas** ([Wisconsin plan](docs/markets/wisconsin.md); [Kansas](docs/research/kansas-2027.md)); **North Carolina**'s cannabis council reports by 31 December 2026 ([research](docs/research/north-carolina-2027.md)).

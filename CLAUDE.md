@@ -6,6 +6,8 @@ Guidance for anyone, human or model, building this repository.
 
 Read [SPEC.md](SPEC.md) (what to build and why) and [PLAN.md](PLAN.md) (the order, and how to know each step is done), then continue with the next unchecked task in [PLAN.md](PLAN.md).
 
+[TODO.md](TODO.md) lists everything still open in one place: what waits for the owner, gaps found while building that have no task of their own, and what to watch. Update it in the same commit as the work that finishes, finds, or decides something; remove what is done.
+
 ## Ground rules
 
 These are copied from [PLAN.md](PLAN.md); if the two ever differ, [PLAN.md](PLAN.md) wins.

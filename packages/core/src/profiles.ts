@@ -43,7 +43,7 @@ export const JurisdictionProfileSchema = z.strictObject({
 
 export type JurisdictionProfile = z.infer<typeof JurisdictionProfileSchema>;
 
-const TAC = "25 TAC Chapter 300 as amended effective 2026-03-31";
+const TAC = "25 TAC Chapter 300 as amended effective 2026-03-31 (re-read 2026-11-19)";
 
 export const PROFILES: Readonly<Record<string, JurisdictionProfile>> = {
   generic: {
@@ -75,13 +75,13 @@ export const PROFILES: Readonly<Record<string, JurisdictionProfile>> = {
       "report.expiresOn",
       "sample.sampler",
       "sample.batch.number",
-      "sample.collectedAt",
+      "sample.receivedAt",
       "sample.tracking",
       "results.summary.delta9Thc",
       "results.summary.totalDelta9Thc",
       "results.summary.totalThc",
     ],
-    requiredParty: { roles: ["manufacturer", "processor"], withAddress: true },
+    requiredParty: { roles: ["cultivator", "processor", "manufacturer"], withAddress: true },
     analysisDateRequired: true,
     askForMethodDetail: true,
     qrMode: { default: "reserved-link", fallback: "stamped" },
@@ -90,19 +90,21 @@ export const PROFILES: Readonly<Record<string, JurisdictionProfile>> = {
     resultCorrectionAllowed: true,
     minimumRetentionYears: 3,
     citations: {
-      trackingSchemes: `${TAC}, §300.301(d): lot identification number`,
-      requiredFields: `${TAC}, §300.301(d): lab and manufacturer identity, sampler identification, lot identification number, dates, an expiration date, and delta-9 THC, total delta-9 THC, and total THC; §300.101(45) defines total delta-9 THC`,
-      requiredParty: `${TAC}, §300.301(d): manufacturer identity`,
-      analysisDateRequired: `${TAC}, §300.301(d): dates`,
-      askForMethodDetail: `${TAC}, §300.301(d): units, methods with LOD and LOQ, measurement uncertainty`,
-      qrMode: `${TAC}, §300.301(d)(10): a QR code on the COA verifying the authenticity of testing; §300.402(a)(6): label URL`,
-      expiryRequired: `${TAC}, §300.301(d): an expiration date; §300.301(f): an expired COA is invalid`,
-      supersessionAuthorization: `${TAC}: the rule as read sets no amendment procedure`,
-      resultCorrectionAllowed: `${TAC}: the rule as read sets no amendment procedure`,
-      minimumRetentionYears: `${TAC}, §300.203(c) and §300.303(f): records kept three years`,
+      trackingSchemes: `${TAC}, §300.301(d)(5): the lot identification number of the sample; §300.101(7): a batch identification includes the manufacturer's, processor's, or distributor's number and a sequence`,
+      requiredFields: `${TAC}, §300.301(d): sampler identification (3), lot identification number (5), sample received date (6), expiration date (9), and the percentage of delta-9 THC, total delta-9 THC, and total THC (12); §300.101(45) defines total delta-9 THC`,
+      requiredParty: `${TAC}, §300.301(d)(2): the hemp cultivator's, processor's, or manufacturer's name and address`,
+      analysisDateRequired: `${TAC}, §300.301(d)(6): the dates of sample analyses`,
+      askForMethodDetail: `${TAC}, §300.301(c)(2) and (d)(7), (8), (11): units of measure, analytical methods and instrumentation with LOD and LOQ, and measurement of uncertainty`,
+      qrMode: `${TAC}, §300.301(d)(10): a QR code on the COA verifying the authenticity of testing conducted at an accredited laboratory; §300.402(a)(6): a label URL reaching the COA in three or fewer steps`,
+      expiryRequired: `${TAC}, §300.301(d)(9): an expiration date; §300.301(f): expired COAs are not valid`,
+      supersessionAuthorization: `${TAC}: no procedure for amending a COA; §300.301(e): forging, falsifying, or altering the results of a laboratory test is a violation`,
+      resultCorrectionAllowed: `${TAC}: no procedure for amending a COA; §300.301(e): forging, falsifying, or altering the results of a laboratory test is a violation`,
+      minimumRetentionYears: `${TAC}, §300.203(c): records kept no less than three years; §300.303(f): test results kept at least three years`,
     },
     notes: [
-      "Supersession settings are a reading of the rule to be confirmed in legal review (spec O6).",
+      "Supersession settings are a reading of the rule to be confirmed in legal review (spec O6). The rule sets no procedure for amending a COA, and §300.301(e) makes altering the results of a laboratory test a violation, without the words 'with the intent to deceive' that DSHS removed in March 2026. A correction recorded openly, naming the COA it replaces and why, is read here as not altering results; counsel should confirm it.",
+      "§300.301(d) also requires units, methods and instrumentation with LOD and LOQ, and measurement uncertainty on the COA. The PDF carries them; the record's analytes are optional, so the profile asks for them when analytes are entered rather than requiring them.",
+      "§300.301(d)(1) requires the laboratory's name, address, and contact information, which come from the lab's issuer details rather than the record.",
     ],
   },
 };

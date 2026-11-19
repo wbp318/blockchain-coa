@@ -66,7 +66,7 @@ The lab keeps the version of its terms each client accepted, with the date, as a
 
 ## Part D: questions for counsel
 
-1. **The standard.** Does recording fingerprints and the purpose code count as placing information "in the public domain" under ISO/IEC 17025:2017, 4.2.1? This template assumes it does. Confirm the clause number against the lab's copy of the standard.
+1. **The standard.** Does recording fingerprints and the purpose code count as placing information "in the public domain" under ISO/IEC 17025:2017, 4.2.1? This template assumes it does. The clause number was checked against the standard's text on 2026-11-19.
 2. **The purpose code and the retest rate.** Anyone can read, for a lab, how many records each unnamed batch has and with which purposes; anyone holding a COA sees the same for its batch, so a reader can see that a product's batch was retested (spec [6.3](../../SPEC.md#63-batch-reference), decision D5). Is the disclosure in B2 and B5 enough for a client's informed agreement, and does any state's rule on the confidentiality of test results limit it?
 3. **Withdrawals.** The reason's category is public and its text is visible to link holders (B6). Should the lab's terms limit what it writes as a reason, or require notice to the client first?
 4. **Who controls the link.** B4's bracketed sentence makes the lab responsible for not giving the link to others. Is that the right allocation, given that the client puts it on its packaging?

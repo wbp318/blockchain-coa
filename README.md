@@ -34,6 +34,7 @@ It was designed first for cannabis and hemp labs, but nothing in it is specific 
 
 - [SPEC.md](SPEC.md): what the system does and why. The source of truth.
 - [PLAN.md](PLAN.md): the build plan, phase by phase, with notes on every task and its status
+- [TODO.md](TODO.md): everything still open in one place: what waits for the owner, gaps found while building, what to watch
 - [CLAUDE.md](CLAUDE.md): commands, layout, and conventions for developers
 - [docs/protocol.md](docs/protocol.md): the protocol on its own, for independent implementations (generated from the spec)
 - [docs/security.md](docs/security.md): the security checklist: every control, where it is enforced, the test that proves it, and what is still open

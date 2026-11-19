@@ -31,7 +31,7 @@ The security checklist ([docs/security.md](../security.md)) and the accessibilit
 
 ## ISO/IEC 17025:2017 clauses
 
-Engineering alignment, not legal or accreditation advice; clause numbers should be confirmed against the lab's copy of the standard.
+Engineering alignment, not legal or accreditation advice. The clause numbers were checked against the standard's text on 2026-11-19 (plan P10.10).
 
 | Clause | What it asks | Where the pack answers it |
 |---|---|---|

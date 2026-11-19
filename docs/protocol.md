@@ -183,7 +183,7 @@ report.supersedes  { recordHash: Hash, coaId: Id26,
                      authorization?: { authority: string, reference: string, date: Date } }
 ```
 
-`authorization` records the regulator's approval where one is required. California permits amending a COA only for minor errors, only with prior approval by email, and treats any error in reported results as not minor ([4 CCR §15726(h)](https://www.law.cornell.edu/regulations/california/4-CCR-15726)). New York requires a revised COA to mark its changes and name the COA it supersedes. The console MUST require `reason` always, and MUST require `authorization` when the lab's configured jurisdiction policy says so.
+`authorization` records the regulator's approval where one is required. California permits amending a COA only for minor errors, only after a request emailed to the regulator is approved, and treats any error in reported results as not minor ([4 CCR §15726(h)](https://www.law.cornell.edu/regulations/california/4-CCR-15726)). New York requires a revised COA to mark its changes and name the COA it supersedes ([9 NYCRR §130.23(g)](https://www.law.cornell.edu/regulations/new-york/9-NYCRR-130.23)). The console MUST require `reason` always, and MUST require `authorization` when the lab's configured jurisdiction policy says so.
 
 A retest is not a supersession. A new sample of the same batch gets a new intake and a new COA; the earlier COA stays active as the record of the earlier sample. Both appear in the batch history.
 
@@ -409,9 +409,9 @@ The result object lists every check with its outcome and the values compared, so
 
 | Mode | How | When |
 |---|---|---|
-| As-is | The PDF is hashed exactly as produced. The link and QR artwork are delivered alongside it for the client's packaging. | Always safe. Needed where the COA must be a locked or unmodified file (Florida requires a locked PDF). |
+| As-is | The PDF is hashed exactly as produced. The link and QR artwork are delivered alongside it for the client's packaging. | Always safe. Suits a COA that must be a locked or unmodified file (Florida requires a locked PDF), as does a reserved link; stamping changes the file. |
 | Reserved link | The publisher reserves a `coaId` first, and whatever produces the PDF prints its QR code on the COA. | Preferred where the QR code must be on the COA itself (Texas) and the report tool can print one from a supplied link |
-| Stamped | The service adds a QR code or a verification page to the PDF, then hashes the result; `file.sourceSha256` keeps the original's hash. | Where the QR code must be on the COA and the report tool cannot print it. A stamped page is part of a regulated document (California requires a set header on every COA page), so the lab's QA must approve the stamped layout. |
+| Stamped | The service adds a QR code or a verification page to the PDF, then hashes the result; `file.sourceSha256` keeps the original's hash. | Where the QR code must be on the COA and the report tool cannot print it. A stamped page is part of a regulated document (California requires "Regulatory Compliance Testing" in the upper-right corner of every COA page, with nothing above it, 4 CCR §15726(e)(1)), so the lab's QA must approve the stamped layout. |
 
 In every mode the file-check path works without any QR code: the exact file is on record, so any copy of it verifies.
 

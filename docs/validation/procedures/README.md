@@ -27,5 +27,5 @@ A lab copies each one into its own quality system, replaces every bracketed plac
 
 ## Notes
 
-- The ISO/IEC 17025:2017 clause numbers in each SOP's references should be confirmed against the lab's copy of the standard.
+- The ISO/IEC 17025:2017 clause numbers in each SOP's references were checked against the standard's text on 2026-11-19 (plan P10.10).
 - This is engineering alignment and not legal advice. The regulatory rules named are only those in [SPEC.md 10.4](../../../SPEC.md#104-regulatory-alignment) and the jurisdiction profiles. A lab confirms its own state's rules, and each profile is reviewed by a lawyer or the regulator before a lab relies on it.
