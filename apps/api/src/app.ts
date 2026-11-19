@@ -4,7 +4,14 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import type { JsonObject } from "@vcoa/core";
 import type { SecretStore } from "@vcoa/db";
-import { type AuditInput, appendAudit, type Database, type Storage, type Tx } from "@vcoa/db";
+import {
+  type AuditInput,
+  appendAudit,
+  type Database,
+  describeError,
+  type Storage,
+  type Tx,
+} from "@vcoa/db";
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { getCookie } from "hono/cookie";
@@ -130,7 +137,8 @@ export function createApp(deps: AppDeps): { app: Hono<Env>; routes: RouteInfo[];
 
   app.onError((err, c) => {
     if (err instanceof Problem) return problemResponse(c, err);
-    console.error(err);
+    // Never the error object itself: a failed query's carries its parameters (redact.ts).
+    console.error(describeError(err));
     return problemResponse(c, new Problem(500, "Internal error", "something went wrong"));
   });
   app.notFound((c) =>

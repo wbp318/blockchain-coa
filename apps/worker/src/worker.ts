@@ -34,6 +34,7 @@ import {
   coas,
   type Database,
   enqueueChainOp,
+  errorMessage,
   intakes,
   organizations,
   pastRecordsOf,
@@ -124,7 +125,8 @@ const h32 = (h: string) => `0x${h}` as Hex;
 const day = (d: Date) => d.toISOString().slice(0, 10);
 const minBig = (a: bigint, b: bigint) => (a < b ? a : b);
 const maxBig = (a: bigint, b: bigint) => (a > b ? a : b);
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+// Redacted: an RPC client's error names the endpoint's URL, key and all (@vcoa/db redact.ts).
+const message = errorMessage;
 
 /** The registry call the worker sends for these operations: one recordBatch, or one revoke. */
 export function callData(ops: Op[], issuerId: number): Hex {

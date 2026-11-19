@@ -1,6 +1,6 @@
 // Sign-in limits, response headers, and body limits (plan P10.3; spec 9.1, 9.2).
 
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { createUser } from "../src/index.ts";
 import { Client, makeEnv, PASSWORD, secondFactor, signedIn } from "./helpers.ts";
 
@@ -143,5 +143,33 @@ describe("request bodies", () => {
     // Past the small limit, evidence is judged on its content (here refused: a receiver may not
     // add evidence, or the body is not a leaf), never on its size.
     expect((await c.post("/api/v1/evidence", big)).status).not.toBe(413);
+  });
+});
+
+describe("unexpected errors", () => {
+  test("answer a plain 500, and are logged without a failed query's parameters", async () => {
+    const env = await makeEnv();
+    env.app.get("/api/v1/boom", () => {
+      const pg = Object.assign(new Error("duplicate key"), {
+        detail: "Key (email)=(ann@lab.example) already exists.",
+      });
+      throw new Error("Failed query: select 1\nparams: ann@lab.example,s3cret", { cause: pg });
+    });
+    const logged: unknown[] = [];
+    const spy = vi.spyOn(console, "error").mockImplementation((...a) => {
+      logged.push(...a);
+    });
+    try {
+      const r = await new Client(env).get("/api/v1/boom");
+      expect(r.status).toBe(500);
+      expect(r.json.detail).toBe("something went wrong");
+    } finally {
+      spy.mockRestore();
+    }
+    expect(logged).toHaveLength(1);
+    expect(typeof logged[0]).toBe("string");
+    expect(logged[0]).toContain("params: [redacted]");
+    expect(logged[0]).toContain("caused by Error: duplicate key");
+    expect(logged[0]).not.toMatch(/ann@lab\.example|s3cret/);
   });
 });

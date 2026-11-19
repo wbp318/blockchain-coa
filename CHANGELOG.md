@@ -31,6 +31,7 @@ Phase 10, hardening (P10.1 to P10.8 and P10.10 so far).
 - **Console.** A new COA draft starts with no overall result, so the publisher must choose it from the PDF before it can be submitted (it started at Pass). An approver can unpublish a COA from its page, with a reason and a fresh code, where before only the API could.
 - **Second factors.** Users' TOTP secrets are kept in the secret store, encrypted under `SECRETS_MASTER_KEY`, and the database holds only references; a secret stored the old way moves into the store at its user's next sign-in. An administrator can reset another user's second factor (a lost authenticator) from **Settings > Users**, with a fresh code; the user's sessions end and they set up a new one at their next sign-in.
 - **Container images.** The Node base image and the Dockerfile's syntax frontend are pinned by digest, and a test fails if one is not.
+- **Errors and secrets.** An RPC provider's error names its endpoint's URL, and providers put their API key in it; the `rpc-unreachable` alert, shown in the console and emailed, carried that key. Alerts and logs now cut every URL to its origin, an unexpected API error is logged without the query parameters a failed query carries, and no error object is logged whole.
 
 Validation impact: **Re-qualify**. Sign-in, the console's issuing flow, the verifier, and the API all changed.
 

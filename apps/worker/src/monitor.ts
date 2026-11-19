@@ -6,7 +6,7 @@
 //   The seal (R3): how long the oldest record not yet in a recorded seal has waited.
 //   Endpoint agreement: a second RPC endpoint must give the same finalized block (8.4, R2).
 // The worker logs these as a structured "metrics" line each pass and raises alerts from them.
-import { chainOps, chainRecords, seals, signerBalances, type Tx } from "@vcoa/db";
+import { chainOps, chainRecords, errorMessage, seals, signerBalances, type Tx } from "@vcoa/db";
 import { and, asc, desc, eq, gt, gte, inArray, sql } from "drizzle-orm";
 import type { ChainPort } from "./chain.ts";
 
@@ -216,7 +216,7 @@ export async function checkEndpoint(
     block = await primary.finalizedBlock();
     primaryHash = (await primary.block(block))?.hash;
   } catch (e) {
-    return { state: "unreachable", error: `primary: ${(e as Error).message}` };
+    return { state: "unreachable", error: `primary: ${errorMessage(e)}` };
   }
   if (primaryHash === undefined) return { state: "unreachable", error: "primary: no block" };
   try {
@@ -229,6 +229,6 @@ export async function checkEndpoint(
       ? { state: "ok", block }
       : { state: "disagree", block, primary: primaryHash, witness: seen.hash };
   } catch (e) {
-    return { state: "unreachable", error: `witness: ${(e as Error).message}` };
+    return { state: "unreachable", error: `witness: ${errorMessage(e)}` };
   }
 }

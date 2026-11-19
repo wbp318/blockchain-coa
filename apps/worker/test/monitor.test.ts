@@ -17,7 +17,7 @@ import {
   setSealer,
 } from "@vcoa/db";
 import { eq } from "drizzle-orm";
-import type { Hex } from "viem";
+import { type Hex, HttpRequestError } from "viem";
 import { describe, expect, test } from "vitest";
 import { AnchorWorker, type ChainPort, checkEndpoint, raiseAlert } from "../src/index.ts";
 
@@ -253,6 +253,20 @@ describe("RPC endpoints (R2)", () => {
       },
     } as unknown as ChainPort;
     expect(await checkEndpoint(primary, broken, 50)).toMatchObject({ state: "unreachable" });
+    // A provider's error names its URL, key included; the alert and the log must not.
+    const keyed = {
+      ...broken,
+      block: async () => {
+        throw new HttpRequestError({
+          url: "https://base.example-rpc.com/v2/SECRETKEY123",
+          status: 503,
+        });
+      },
+    } as unknown as ChainPort;
+    const r = await checkEndpoint(primary, keyed, 50);
+    expect(r).toMatchObject({ state: "unreachable" });
+    expect(JSON.stringify(r)).not.toContain("SECRETKEY123");
+    expect(JSON.stringify(r)).toContain("https://base.example-rpc.com/…");
   });
 
   test("the worker alerts every organization on a chain whose endpoints disagree", async () => {

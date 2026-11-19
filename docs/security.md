@@ -25,6 +25,7 @@ flowchart LR
 |---|---|---|
 | The signing key lives in a key service (Azure Key Vault HSM, or AWS KMS) and never leaves it; the worker refuses a software key, a plain-http vault, and sending its token to another origin | [apps/worker/src/kms-signer.ts](../apps/worker/src/kms-signer.ts) | [kms-signer.test.ts](../apps/worker/test/kms-signer.test.ts) |
 | Secrets the service holds (VRF keys, users' TOTP secrets) are encrypted with AES-256-GCM under `SECRETS_MASTER_KEY`; the database keeps only references. A TOTP secret stored in its row before 2026-11-19 moves into the store when next used | [packages/db/src/secrets.ts](../packages/db/src/secrets.ts), [auth/totp-secret.ts](../apps/api/src/auth/totp-secret.ts) | [secrets.test.ts](../packages/db/test/secrets.test.ts), [auth.test.ts](../apps/api/test/auth.test.ts) |
+| What leaves the service when something fails names no secret: an unexpected API error is logged as its name, redacted message and causes, and stack frames, never the object; RPC endpoints' URLs are cut to their origin (providers put their key in the path or query) in logs and in the `rpc-unreachable` alert; a failed query's parameters are dropped | [packages/db/src/redact.ts](../packages/db/src/redact.ts), [app.ts](../apps/api/src/app.ts), [monitor.ts](../apps/worker/src/monitor.ts) | [redact.test.ts](../packages/db/test/redact.test.ts), [monitor.test.ts](../apps/worker/test/monitor.test.ts), [hardening.test.ts](../apps/api/test/hardening.test.ts) |
 | Deployed secrets reach the apps as Key Vault references read through managed identities; none is in the template or an image | [tools/infra/main.bicep](../tools/infra/main.bicep) | [main.test.ts](../tools/infra/test/main.test.ts) |
 | `.env*`, `*.key`, `*.pem`, and local data are never committed | [.gitignore](../.gitignore) | review |
 | The only key material in the repository is test material, published as such: the test vectors' BLS key; development chains use keys made at random for each run | [packages/core/test-vectors/README.md](../packages/core/test-vectors/README.md) | [check-secrets.test.ts](../scripts/check-secrets.test.ts) |
@@ -105,7 +106,6 @@ alter, or hide a record; those defences are the ones above.
 | The API connects to Postgres as the server's administrator login, switching to the `app` role; migrations run at start-up | Staging only; production needs a login role with only `app`'s rights and migrations run apart | Phase 11 deployment |
 | Key Vault, storage, and Postgres accept public network traffic (Postgres from Azure services) | Staging only; production uses private endpoints | Phase 11 deployment |
 | Rate limits are counted per API instance, in memory | Enough to slow guessing at one instance; a shared store when there are several | when scaled out |
-| An unexpected error is logged whole | Errors carry no secrets today; review when logging is shipped elsewhere | before launch |
 
 ## Before a release
 
