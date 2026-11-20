@@ -59,7 +59,7 @@ Invalidation cannot be undone, and an invalidated key can never be authorized ag
 
    Each prints `<address> recorded as invalidated on chain <id> from <time>; a new key can be registered there.` ([apps/worker/src/signers.ts](../../apps/worker/src/signers.ts), `retireSigner`). The worker stops using the key on that chain, and a new key can be registered there. Do the same for any chain the lab moved from. A key already recorded as invalidated is refused (`signer <address> is already invalidated`), so if the time later moves earlier (see Check), the service keeps the first time: note the earlier one in the incident record.
 
-6. **A new key, authorized on every registry:** [RB-03](RB-03-rotate-a-signer.md) steps 1, 5, 6, and 7 (make it, register it on both chains, fund it, and have the admin authorize it). Once it is authorized, the worker sends everything that waited, with the new key. Gap, for a lab that moved: no command puts the new key on the chain it moved from, so nothing can be recorded or re-attested there until one does.
+6. **A new key, authorized on every registry:** [RB-03](RB-03-rotate-a-signer.md) steps 1, 5, 6, and 7 (make it, register it on both chains, fund it, and have the admin authorize it). Once it is authorized, the worker sends everything that waited, with the new key. For a lab that moved, the new key goes onto each chain it moved from too (RB-03 step 5, `signer:add-chain --chain <old chain id>`), and the admin authorizes it there.
 
 7. **List the key's actions since the invalidation time** (step 5) on the records chain:
 
@@ -90,7 +90,7 @@ Invalidation cannot be undone, and an invalidated key can never be authorized ag
 
    It prints the same list, then `<n> queued for the current signer, in their original order.` Without `--yes` it prints the list and `Nothing queued: run again with --yes to queue the genuine ones.` Each genuine record is queued with its identical input, so the registry re-attests it and keeps its original `recordedAt`; each genuine status change is queued as it was first made ([apps/worker/src/operator.ts](../../apps/worker/src/operator.ts)). Nothing marked `NOT OURS` is ever queued. Run `--yes` once per chain: it does not check for an earlier run.
 
-10. **Do the same on the seal chain** (steps 7 to 9 with `--chain` the seal chain's id). The seals the key recorded in the window are re-attested in their original order ([SPEC.md 10.2](../../SPEC.md#102-keys)). Then on any chain the lab moved from, once a key can be put there (step 6).
+10. **Do the same on the seal chain** (steps 7 to 9 with `--chain` the seal chain's id). The seals the key recorded in the window are re-attested in their original order ([SPEC.md 10.2](../../SPEC.md#102-keys)). Then the same on each chain the lab moved from, with the new key put there in step 6.
 
 ## Check that it worked
 

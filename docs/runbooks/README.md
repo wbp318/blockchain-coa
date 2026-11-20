@@ -163,7 +163,6 @@ Steps that have no tool yet, or where the code and the spec differ. Each runbook
 
 | Gap | Runbooks |
 |---|---|
-| `signer:add-chain` copies a key to the seal chain, or after a move to the new records chain, but no command puts a key on a chain the lab moved from. A key replaced after a move cannot record changes to old records there. | [RB-03](RB-03-rotate-a-signer.md), [RB-04](RB-04-invalidate-a-signer.md) |
 | `chain:reconcile` checks only the current records registry and the seals the database knows. It does not check a registry the lab moved from, or look for seals recorded after the backup. | [RB-06](RB-06-restore.md) |
 | `chain:force --send` needs the worker stopped, but staging runs operator commands inside the worker's own container. No job in the template runs a worker command with the worker stopped. | [RB-07](RB-07-forced-inclusion.md) |
 | The contract deploys only to the five chains its script knows, and no tool verifies its source on a block explorer or Sourcify. | [RB-01](RB-01-deploy.md), [RB-08](RB-08-move-to-another-chain.md) |

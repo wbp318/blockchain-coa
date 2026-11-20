@@ -44,7 +44,6 @@ Found while building, each with where it is described. None lets anyone forge, a
 
 ### Operations ([runbooks](docs/runbooks/README.md#gaps-found-while-writing-these))
 
-- [ ] No command puts a signing key on a chain a lab moved away from, so a key replaced after a move cannot change old records there.
 - [ ] `chain:reconcile` checks only the current records registry and the seals the database knows: not a registry the lab moved from, nor seals recorded after a backup.
 - [ ] `chain:force --send` needs the worker stopped, but staging runs operator commands inside the worker's container.
 - [ ] The contract deploys only to the five chains its script knows, and nothing verifies its source on a block explorer or Sourcify.

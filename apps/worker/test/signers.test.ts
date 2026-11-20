@@ -10,6 +10,7 @@ import {
   addSignerChain,
   createDevSigner,
   orgSigners,
+  planSignerChain,
   reactivateSigner,
   retireSigner,
 } from "../src/signers.ts";
@@ -156,5 +157,75 @@ describe("rotating the service's signer", () => {
     await expect(addSignerChain(env.db, env.orgId, chainId, other)).rejects.toThrow(
       /was invalidated on chain 84532 and can never sign again/,
     );
+  });
+
+  test("signer:add-chain: the seal chain, a records chain moved to, and one moved from, each with its registry", () => {
+    const org = {
+      slug: "lab",
+      chainId: 8453,
+      registry: `0x${"11".repeat(20)}`,
+      issuerId: 4,
+      sealChainId: 1,
+      sealRegistry: `0x${"22".repeat(20)}`,
+      sealIssuerId: 9,
+      settings: {},
+    };
+    expect(planSignerChain(org, 1)).toEqual({
+      fromChainId: 8453,
+      target: { chainId: 1, registry: org.sealRegistry, issuerId: 9 },
+    });
+    expect(() => planSignerChain(org, 8453)).toThrow(/signer:register-kms/);
+    expect(() => planSignerChain(org, 10)).toThrow(/is not one of lab's/);
+
+    // After a move from chain 10 to 8453: the new records chain takes the old chain's key, and
+    // after a new key on 8453 the old chain takes it, under its own registry and issuer there.
+    const moved = {
+      ...org,
+      settings: {
+        pastRecords: [{ chainId: 10, registry: `0x${"33".repeat(20)}`, issuerId: 2, toBlock: 500 }],
+      },
+    };
+    expect(planSignerChain(moved, 8453)).toEqual({
+      fromChainId: 10,
+      target: { chainId: 8453, registry: org.registry, issuerId: 4 },
+    });
+    expect(planSignerChain(moved, 10)).toEqual({
+      fromChainId: 8453,
+      target: { chainId: 10, registry: `0x${"33".repeat(20)}`, issuerId: 2 },
+    });
+    // The seal chain is still the seal chain.
+    expect(planSignerChain(moved, 1).target.issuerId).toBe(9);
+  });
+
+  test("after a move and a new key, the new key goes onto the chain moved from once the old one is retired there", async () => {
+    const env = await makeEnv();
+    const [oldChain, newChain] = [10, 8453];
+    const first = await createDevSigner(env.db, env.secrets, env.orgId, oldChain);
+    await addSignerChain(env.db, env.orgId, oldChain, newChain);
+    const now = new Date("2026-11-20T12:00:00Z");
+    // A rotation on the new records chain.
+    await retireSigner(env.db, env.orgId, newChain, first.address, "ended", now);
+    const second = await createDevSigner(env.db, env.secrets, env.orgId, newChain);
+    // The old key still holds the chain moved from until it is retired there too.
+    await expect(addSignerChain(env.db, env.orgId, newChain, oldChain)).rejects.toThrow(
+      `signer ${first.address} is already active on chain ${oldChain}`,
+    );
+    await retireSigner(env.db, env.orgId, oldChain, first.address, "ended", now);
+    expect(await addSignerChain(env.db, env.orgId, newChain, oldChain)).toEqual({
+      address: second.address,
+    });
+    const signer = await orgSigners(
+      env.db,
+      env.secrets,
+    )({
+      id: env.orgId,
+      slug: "lab",
+      chainId: oldChain,
+      registry: `0x${"33".repeat(20)}`,
+      issuerId: 2,
+      settings: {},
+      role: "past",
+    });
+    expect(signer?.address).toBe(second.address);
   });
 });

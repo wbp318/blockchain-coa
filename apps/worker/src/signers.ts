@@ -3,7 +3,7 @@
 // secret store (`secret:<ref>`).
 import { randomUUID } from "node:crypto";
 import { coaRegistryAbi, LocalKeySigner, type Signer } from "@vcoa/chain";
-import { appendAudit, type Database, type SecretStore, signers } from "@vcoa/db";
+import { appendAudit, type Database, pastRecordsOf, type SecretStore, signers } from "@vcoa/db";
 import { and, eq } from "drizzle-orm";
 import { bytesToHex, hexToBytes } from "viem";
 import { generatePrivateKey } from "viem/accounts";
@@ -305,4 +305,56 @@ export async function signerOnChain(
     validUntil: Number(s.validUntil),
     invalidFrom: Number(s.invalidFrom),
   };
+}
+
+/** What `planSignerChain` needs of an organization: its chains and registries. */
+export interface OrgChains {
+  slug: string;
+  chainId: number;
+  registry: string;
+  issuerId: number;
+  sealChainId: number | null;
+  sealRegistry: string | null;
+  sealIssuerId: number | null;
+  settings: unknown;
+}
+
+/**
+ * For `signer:add-chain`: which chain's active key goes onto `chainId`, and the registry there
+ * where the issuer admin authorizes it. One signing address on every chain (spec 10.2):
+ * - the seal chain takes the records chain's key;
+ * - after a move (8.7), the new records chain takes the key of the chain the lab left;
+ * - a chain the lab moved from takes the records chain's key, so that after a new key the
+ *   changes to the records there can still be made (runbooks RB-03, RB-04).
+ */
+export function planSignerChain(
+  org: OrgChains,
+  chainId: number,
+): { fromChainId: number; target: { chainId: number; registry: string; issuerId: number } } {
+  const past = pastRecordsOf(org.settings);
+  if (chainId === org.chainId) {
+    const left = past.at(-1);
+    if (left === undefined)
+      throw new Error(
+        `chain ${chainId} is ${org.slug}'s records chain, where a key is registered with signer:register-kms`,
+      );
+    return {
+      fromChainId: left.chainId,
+      target: { chainId, registry: org.registry, issuerId: org.issuerId },
+    };
+  }
+  if (chainId === org.sealChainId && org.sealRegistry !== null && org.sealIssuerId !== null)
+    return {
+      fromChainId: org.chainId,
+      target: { chainId, registry: org.sealRegistry, issuerId: org.sealIssuerId },
+    };
+  const from = past.find((p) => p.chainId === chainId);
+  if (from !== undefined)
+    return {
+      fromChainId: org.chainId,
+      target: { chainId, registry: from.registry, issuerId: from.issuerId },
+    };
+  throw new Error(
+    `chain ${chainId} is not one of ${org.slug}'s: neither its seal chain (set it with org:sealer) nor a records chain it moved to or from`,
+  );
 }

@@ -23,7 +23,7 @@ If the key may have been misused, this is the wrong runbook: use [RB-04](RB-04-i
 
 - An agreed window, with the wallet's key holders ready. Records wait from step 4 until step 7.
 - Nothing in flight: the worker's `metrics` log line for each of the lab's chains shows `inFlight` 0. The worker keeps one transaction in flight for each lab on each chain, and does not resend the old key's transaction with the new key, so a stuck one holds up the new key until it is mined or dropped.
-- **A lab that moved to another chain** ([RB-08](RB-08-move-to-another-chain.md)) also uses the old key on the chain it moved from, for changes to the records there. `signer:add-chain` copies a key to the seal chain, or after a move from the chain the lab left to its new records chain, but no command puts a new key on a chain the lab moved from (gap). Until one does, keep the old key there: do not send the end call the console prepares for that chain, and do not retire the key there in step 4.
+- **A lab that moved to another chain** ([RB-08](RB-08-move-to-another-chain.md)) also uses the key on each chain it moved from, for changes to the records there. The rotation covers those chains too: the console prepares the end call for each (step 3), the operator retires the old key on each (step 4), and puts the new key on each with `signer:add-chain` (step 5). `CHAINS` must list them.
 
 ## Steps
 
@@ -51,11 +51,11 @@ If the key may have been misused, this is the wrong runbook: use [RB-04](RB-04-i
    node --conditions=source apps/worker/src/cli.ts signer:add-chain --org example-lab --chain 11155111
    ```
 
-   Each prints the new address and the `setSigner` call for its chain's registry. Send the second to the lab admin; the console shows the first.
+   Each prints the new address and the `setSigner` call for its chain's registry. Send the second to the lab admin; the console shows the first. For a lab that moved, run `signer:add-chain` once more for each chain it moved from (`--chain <old chain id>`): it puts the new key there and prints the `setSigner` call for the old registry, which the admin sends from the wallet on that chain. It refuses while the old key is still active there (step 4).
 
 6. **The owner funds the new address on both chains** ([SPEC.md 8.6](../../SPEC.md#86-operating-details)). No tool moves what is left at the old address: the worker signs only registry calls.
 
-7. **The lab admin authorizes the new key** on both registries: the call under **Authorize the service's signer** in the console (records chain), and the call from step 5 (seal chain), each from the wallet. Until both are mined, the worker raises `signer-not-authorized` and, after 15 minutes, `queue-stalled`; nothing fails.
+7. **The lab admin authorizes the new key** on both registries: the call under **Authorize the service's signer** in the console (records chain), and the calls from step 5 (seal chain, and any chain the lab moved from), each from the wallet. Until both are mined, the worker raises `signer-not-authorized` and, after 15 minutes, `queue-stalled`; nothing fails.
 
 ## Check that it worked
 

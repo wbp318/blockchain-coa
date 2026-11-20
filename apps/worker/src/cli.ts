@@ -8,8 +8,10 @@
 //     organization's active signer; its address comes from the key. Azure Key Vault: the key's
 //     name (an EC-HSM key on P-256K); AWS KMS (KEY_SERVICE=aws): its id or ARN.
 //   signer:add-chain --org <slug> --chain <id>
-//     The organization's signer on another chain too, e.g. the seal chain (spec 10.2), or after a
-//     move (8.7) its new records chain, copied from the one it left: the same key.
+//     The organization's signer on another chain too, the same key (spec 10.2): on the seal chain,
+//     the records chain's; after a move (8.7), on the new records chain, the one it left; and on a
+//     chain it moved from, the records chain's, so that after a new key the changes to the records
+//     there can still be made (runbooks RB-03, RB-04).
 //   Each prints the address and the setSigner call the issuer admin sends to authorize it.
 //   chain:reconcile --org <slug> [--fix] [--from-block <n>]
 //     After a restore (spec 9.8; plan P8.8): compare the database with the registry, report each
@@ -68,6 +70,7 @@ import {
   addSignerChain,
   createDevSigner,
   orgSigners,
+  planSignerChain,
   reactivateSigner,
   registerKmsSigner,
   retireSigner,
@@ -364,29 +367,13 @@ async function orgCommand(): Promise<void> {
       process.stdout.write(`${lines.join("\n")}\n`);
       process.exitCode = report.differences.some((d) => !d.fixed) ? 1 : 0;
     } else {
-      // Where the admin authorizes it: the records chain, or for another chain the seal registry.
+      // Where the admin authorizes it: the records chain, or for another chain its registry there.
       let target = { chainId: org.chainId, registry: org.registry, issuerId: org.issuerId };
       let address: `0x${string}`;
       if (command === "signer:add-chain") {
-        const chainId = Number(values.chain);
-        // A lab that moved (8.7): the same key on its new records chain, from the one it left.
-        const left = pastRecordsOf(org.settings).at(-1);
-        if (chainId === org.chainId && left !== undefined) {
-          target = { chainId, registry: org.registry, issuerId: org.issuerId };
-          ({ address } = await addSignerChain(db, org.id, left.chainId, chainId));
-        } else {
-          if (
-            org.sealChainId !== chainId ||
-            org.sealRegistry === null ||
-            org.sealIssuerId === null
-          ) {
-            throw new Error(
-              `chain ${chainId} is neither ${org.slug}'s seal chain (set it with org:sealer) nor a records chain it moved to`,
-            );
-          }
-          target = { chainId, registry: org.sealRegistry, issuerId: org.sealIssuerId };
-          ({ address } = await addSignerChain(db, org.id, org.chainId, chainId));
-        }
+        const plan = planSignerChain(org, Number(values.chain));
+        target = plan.target;
+        ({ address } = await addSignerChain(db, org.id, plan.fromChainId, plan.target.chainId));
       } else if (command === "signer:create") {
         ({ address } = await createDevSigner(
           db,
