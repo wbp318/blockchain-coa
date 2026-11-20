@@ -2,11 +2,12 @@
 // (`kms:<key id>`, plan P8.1), which signs and never hands the key out; in development a key in the
 // secret store (`secret:<ref>`).
 import { randomUUID } from "node:crypto";
-import { LocalKeySigner, type Signer } from "@vcoa/chain";
+import { coaRegistryAbi, LocalKeySigner, type Signer } from "@vcoa/chain";
 import { appendAudit, type Database, type SecretStore, signers } from "@vcoa/db";
 import { and, eq } from "drizzle-orm";
 import { bytesToHex, hexToBytes } from "viem";
 import { generatePrivateKey } from "viem/accounts";
+import type { ViemChainPort } from "./chain.ts";
 import { type KeyService, KmsSigner } from "./kms-signer.ts";
 
 export interface WorkerOrg {
@@ -78,6 +79,20 @@ async function addSigner(
     if (active !== undefined) {
       throw new Error(`signer ${active.address} is already active on chain ${chainId}`);
     }
+    // A key used before on this chain is never a new signer there: an invalidated one can never be
+    // authorized again (spec 7.3), and an ended one comes back with signer:reactivate.
+    const before = await tx
+      .select({ status: signers.status })
+      .from(signers)
+      .where(and(eq(signers.chainId, chainId), eq(signers.address, address)));
+    if (before.some((r) => r.status === "invalidated"))
+      throw new Error(
+        `signer ${address} was invalidated on chain ${chainId} and can never sign again`,
+      );
+    if (before.length > 0)
+      throw new Error(
+        `signer ${address} was ended on chain ${chainId}: signer:reactivate brings it back`,
+      );
     await tx.insert(signers).values({
       id: randomUUID(),
       orgId,
@@ -203,4 +218,91 @@ export async function retireSigner(
       now,
     );
   });
+}
+
+/** A signer as the registry holds it (7.3): Unix seconds, 0 for none. */
+export interface SignerOnChain {
+  validFrom: number;
+  validUntil: number;
+  invalidFrom: number;
+}
+
+/**
+ * Make an ended signer the active one on a chain again (runbook RB-03, "Back out"): for a rotation
+ * abandoned after the operator recorded the old key's end. Only once the chain shows the key
+ * authorized with no end, which the issuer admin restores with `setSigner(issuer, key, 0, 0)`;
+ * never an invalidated key, which can never sign again (spec 7.3); and only while no other signer
+ * is active there. Audited.
+ */
+export async function reactivateSigner(
+  db: Database,
+  orgId: string,
+  chainId: number,
+  address: string,
+  onChain: SignerOnChain,
+  now: Date = new Date(),
+): Promise<void> {
+  const who = address.toLowerCase();
+  const nowSec = Math.floor(now.getTime() / 1000);
+  if (onChain.invalidFrom !== 0)
+    throw new Error(
+      `the registry on chain ${chainId} shows ${who} invalidated from ${iso(onChain.invalidFrom)}: it can never sign again; record it with signer:retire --invalidated`,
+    );
+  if (onChain.validFrom === 0 || onChain.validFrom > nowSec)
+    throw new Error(`the registry on chain ${chainId} does not authorize ${who} now`);
+  if (onChain.validUntil !== 0)
+    throw new Error(
+      `the registry on chain ${chainId} still ends ${who} at ${iso(onChain.validUntil)}: the issuer admin first clears it with setSigner(issuer, ${who}, 0, 0)`,
+    );
+  await db.withOrg(orgId, async (tx) => {
+    const rows = await tx.select().from(signers).where(eq(signers.chainId, chainId));
+    const active = rows.find((r) => r.status === "active");
+    if (active?.address === who)
+      throw new Error(`signer ${who} is already active on chain ${chainId}`);
+    if (active !== undefined)
+      throw new Error(
+        `signer ${active.address} is active on chain ${chainId}: once the issuer admin has ended it there, record that with signer:retire first`,
+      );
+    const row = rows.find((r) => r.address === who);
+    if (row === undefined) throw new Error(`no signer ${who} on chain ${chainId}`);
+    if (row.status === "invalidated")
+      throw new Error(`signer ${who} was invalidated on chain ${chainId} and can never sign again`);
+    await tx
+      .update(signers)
+      .set({ status: "active", validUntil: null })
+      .where(eq(signers.id, row.id));
+    await appendAudit(
+      tx,
+      orgId,
+      {
+        actor: "operator",
+        action: "signer.reactivate",
+        subject: `signer:${who}`,
+        data: { chainId, ...(row.validUntil ? { endedAt: row.validUntil.toISOString() } : {}) },
+      },
+      now,
+    );
+  });
+}
+
+const iso = (sec: number) => new Date(sec * 1000).toISOString();
+
+/** A signer as the registry on `port`'s chain holds it, for `reactivateSigner`. */
+export async function signerOnChain(
+  port: ViemChainPort,
+  registry: `0x${string}`,
+  issuerId: number,
+  address: string,
+): Promise<SignerOnChain> {
+  const s = await port.client.readContract({
+    address: registry,
+    abi: coaRegistryAbi,
+    functionName: "getSigner",
+    args: [BigInt(issuerId), address as `0x${string}`],
+  });
+  return {
+    validFrom: Number(s.validFrom),
+    validUntil: Number(s.validUntil),
+    invalidFrom: Number(s.invalidFrom),
+  };
 }

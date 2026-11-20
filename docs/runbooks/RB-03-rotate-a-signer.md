@@ -67,11 +67,17 @@ If the key may have been misused, this is the wrong runbook: use [RB-04](RB-04-i
 ## Back out
 
 - **Before step 4,** nothing has changed in the service. The admin can take back the end time by sending `setSigner(<issuer id>, <old address>, 0, 0)` on each registry, which clears it. That is the same call `signer:register-kms` and `signer:add-chain` printed when the old key was set up.
-- **After step 4,** no command makes a retired key active again in the service (gap): finish the rotation.
+- **After step 4,** the admin first takes back the end time on each registry as above, and the operator retires any new key registered in step 5 (`signer:retire`, after the admin has ended it on that chain). Then, per chain, in the worker's container:
+
+  ```bash
+  node --conditions=source apps/worker/src/cli.ts signer:reactivate --org example-lab --chain 84532 --signer <old address>
+  ```
+
+  It reads the registry on that chain and refuses unless it authorizes the old key now with no end time; it refuses an invalidated key, which can never sign again, and refuses while another key is active on that chain. It prints `<address> is example-lab's active signer on chain <id> again`, and the worker signs with it from its next tick. Registering the old key as if it were new (`signer:register-kms` with its key id) is refused, so one key keeps one history on each chain.
 
 ## What is recorded
 
-- Audit log: `settings.admin-call.prepare` (the end calls, with the signer and the time); `signer.retire` per chain by `operator`, with the chain, `ended`, and the time; `signer.create` twice (records chain, seal chain); then the worker's `chain.send` entries from the new address.
+- Audit log: `settings.admin-call.prepare` (the end calls, with the signer and the time); `signer.retire` per chain by `operator`, with the chain, `ended`, and the time; on a back-out, `signer.reactivate` per chain, with the end it undid; `signer.create` twice (records chain, seal chain); then the worker's `chain.send` entries from the new address.
 - Alerts: `signer-changed` as info when the old key's end reaches each registry and when the new key is authorized; `signer-not-authorized` and possibly `queue-stalled` during the window. All expected.
 - Outside the application: the change to `SIGNER_KEYS`, the deployment run, and the wallet's transactions, in the change record.
 
@@ -79,4 +85,4 @@ If the key may have been misused, this is the wrong runbook: use [RB-04](RB-04-i
 
 - [SPEC.md 7.3](../../SPEC.md#73-signers-void-actions-and-re-attestation), [SPEC.md 7.4](../../SPEC.md#74-functions) (`setSigner`), [SPEC.md 9.1](../../SPEC.md#91-lab-console) (the console prepares the admin's calls), [SPEC.md 10.2](../../SPEC.md#102-keys).
 - [SOP-08](../validation/procedures/SOP-08-issuer-keys.md), "The service's signer", the lab's side.
-- Tests: [apps/worker/test/signers.test.ts](../../apps/worker/test/signers.test.ts), "ended, then a new key registered; the worker signs with the new one"; [apps/api/test/admin-calls.test.ts](../../apps/api/test/admin-calls.test.ts), "ending the signer normally, and handing over the admin role", "after a rotation, the old key named: the call is for it, not the one the worker reports", and "refused: an invalidation from the future, an end in the past, a non-admin, a stale second factor"; [tests/e2e/specs/console-lab.spec.ts](../../tests/e2e/specs/console-lab.spec.ts), "the admin's calls for when the signer must stop are prepared for the admin's wallet, never sent"; [packages/chain/test/admin.test.ts](../../packages/chain/test/admin.test.ts), "the signer: ended normally, or invalidated from a time (7.3)"; [apps/worker/test/kms-signer.test.ts](../../apps/worker/test/kms-signer.test.ts), the key service. No test runs a planned rotation against a chain end to end.
+- Tests: [apps/worker/test/signers.test.ts](../../apps/worker/test/signers.test.ts), "ended, then a new key registered; the worker signs with the new one", "an abandoned rotation: the ended key made active again, once the chain authorizes it with no end", and "never while another key is active, never an invalidated key, and a used key is never registered as new"; [apps/worker/test/issuers.test.ts](../../apps/worker/test/issuers.test.ts), "a signer as the registry holds it: authorized with no end, then ended"; [apps/api/test/admin-calls.test.ts](../../apps/api/test/admin-calls.test.ts), "ending the signer normally, and handing over the admin role", "after a rotation, the old key named: the call is for it, not the one the worker reports", and "refused: an invalidation from the future, an end in the past, a non-admin, a stale second factor"; [tests/e2e/specs/console-lab.spec.ts](../../tests/e2e/specs/console-lab.spec.ts), "the admin's calls for when the signer must stop are prepared for the admin's wallet, never sent"; [packages/chain/test/admin.test.ts](../../packages/chain/test/admin.test.ts), "the signer: ended normally, or invalidated from a time (7.3)"; [apps/worker/test/kms-signer.test.ts](../../apps/worker/test/kms-signer.test.ts), the key service. No test runs a planned rotation against a chain end to end.

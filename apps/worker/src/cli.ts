@@ -27,6 +27,11 @@
 //     Record that the issuer admin has ended (or, with --invalidated, invalidated) a signer on
 //     that chain, from <time> (default now), once the chain shows it: the worker stops using it,
 //     and a new key can be registered (runbooks RB-03, RB-04). Audited.
+//   signer:reactivate --org <slug> --chain <id> --signer <address>
+//     Undo signer:retire for an ended key, as when a rotation is abandoned (RB-03, "Back out"):
+//     only once that chain's registry authorizes the key with no end (the issuer admin's
+//     setSigner(issuer, key, 0, 0)), never an invalidated key, and only while no other key is
+//     active there. Audited.
 //   issuer:register-call --chain <id> --registry <address> [--metadata-hash <hex>] [--metadata-uri <uri>]
 //     Before the organization exists (runbook RB-02, steps 1 and 2), or for a move (RB-08): the
 //     registerIssuer call the lab admin sends from the lab's multi-signature wallet, which becomes
@@ -63,8 +68,10 @@ import {
   addSignerChain,
   createDevSigner,
   orgSigners,
+  reactivateSigner,
   registerKmsSigner,
   retireSigner,
+  signerOnChain,
 } from "./signers.ts";
 
 const [command, ...rest] = process.argv.slice(2);
@@ -98,7 +105,10 @@ const known =
   (command === "signer:add-chain" && values.org && values.chain) ||
   (command === "chain:reconcile" && values.org) ||
   (command === "chain:force" && values.org && values.l1 && values.portal) ||
-  (command === "signer:retire" && values.org && values.chain && values.signer) ||
+  ((command === "signer:retire" || command === "signer:reactivate") &&
+    values.org &&
+    values.chain &&
+    values.signer) ||
   ((command === "signer:void-report" || command === "signer:reattest") &&
     values.org &&
     values.chain &&
@@ -106,7 +116,7 @@ const known =
     values.from);
 if (!known) {
   process.stderr.write(
-    "usage:\n  issuer:register-call --chain <id> --registry <address> [--metadata-hash <hex>] [--metadata-uri <uri>]\n  issuer:registered --chain <id> --tx <hash> [--registry <address>]\n  signer:create --org <slug>\n  signer:register-kms --org <slug> --key-id <key>\n  signer:add-chain --org <slug> --chain <id>\n  chain:reconcile --org <slug> [--fix] [--from-block <n>]\n  signer:void-report --org <slug> --chain <id> --signer <address> --from <time>\n  signer:reattest --org <slug> --chain <id> --signer <address> --from <time> [--yes]\n  chain:force --org <slug> --l1 <chain id> --portal <address> [--limit <n>] [--send]\n  signer:retire --org <slug> --chain <id> --signer <address> [--from <time>] [--invalidated]\n",
+    "usage:\n  issuer:register-call --chain <id> --registry <address> [--metadata-hash <hex>] [--metadata-uri <uri>]\n  issuer:registered --chain <id> --tx <hash> [--registry <address>]\n  signer:create --org <slug>\n  signer:register-kms --org <slug> --key-id <key>\n  signer:add-chain --org <slug> --chain <id>\n  chain:reconcile --org <slug> [--fix] [--from-block <n>]\n  signer:void-report --org <slug> --chain <id> --signer <address> --from <time>\n  signer:reattest --org <slug> --chain <id> --signer <address> --from <time> [--yes]\n  chain:force --org <slug> --l1 <chain id> --portal <address> [--limit <n>] [--send]\n  signer:retire --org <slug> --chain <id> --signer <address> [--from <time>] [--invalidated]\n  signer:reactivate --org <slug> --chain <id> --signer <address>\n",
   );
   process.exit(2);
 }
@@ -145,6 +155,24 @@ async function issuerCommand(): Promise<number> {
   print(lines);
   return final ? 0 : 1;
 }
+/** The organization's registry on a chain: its records, its seals, or one it moved from. */
+function registryOn(
+  org: typeof organizations.$inferSelect,
+  chainId: number,
+): { registry: string; issuerId: number } {
+  const past = pastRecordsOf(org.settings).find((p) => p.chainId === chainId);
+  const at =
+    chainId === org.chainId
+      ? { registry: org.registry, issuerId: org.issuerId }
+      : chainId === org.sealChainId && org.sealRegistry !== null && org.sealIssuerId !== null
+        ? { registry: org.sealRegistry, issuerId: org.sealIssuerId }
+        : past
+          ? { registry: past.registry, issuerId: past.issuerId }
+          : undefined;
+  if (at === undefined) throw new Error(`${org.slug} has no registry on chain ${chainId}`);
+  return at;
+}
+
 /** The commands on an organization, with its database. */
 async function orgCommand(): Promise<void> {
   const db = await openDatabase({
@@ -235,21 +263,28 @@ async function orgCommand(): Promise<void> {
       );
       return;
     }
+    if (command === "signer:reactivate") {
+      const chainId = Number(values.chain);
+      const rpc = rpcFor(chainId);
+      if (rpc === undefined) throw new Error(`CHAINS has no endpoint for chain ${chainId}`);
+      const at = registryOn(org, chainId);
+      const onChain = await signerOnChain(
+        new ViemChainPort(chainId, rpc),
+        at.registry as Hex,
+        at.issuerId,
+        values.signer as string,
+      );
+      await reactivateSigner(db, org.id, chainId, values.signer as string, onChain);
+      process.stdout.write(
+        `${values.signer} is ${org.slug}'s active signer on chain ${chainId} again; the worker signs with it from its next tick.\n`,
+      );
+      return;
+    }
     if (command === "signer:void-report" || command === "signer:reattest") {
       const chainId = Number(values.chain);
       const rpc = rpcFor(chainId);
       if (rpc === undefined) throw new Error(`CHAINS has no endpoint for chain ${chainId}`);
-      // The organization's registry on that chain: its records, its seals, or one it moved from.
-      const past = pastRecordsOf(org.settings).find((p) => p.chainId === chainId);
-      const at =
-        chainId === org.chainId
-          ? { registry: org.registry, issuerId: org.issuerId }
-          : chainId === org.sealChainId
-            ? { registry: org.sealRegistry as string, issuerId: org.sealIssuerId as number }
-            : past
-              ? { registry: past.registry, issuerId: past.issuerId }
-              : undefined;
-      if (at === undefined) throw new Error(`${org.slug} has no registry on chain ${chainId}`);
+      const at = registryOn(org, chainId);
       const from = Date.parse(values.from as string);
       if (Number.isNaN(from)) throw new Error("--from: a time, e.g. 2026-11-19T14:00:00Z");
       const actions = await voidReport(

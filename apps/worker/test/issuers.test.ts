@@ -1,12 +1,14 @@
 // A lab admin registers its issuer (spec 7.4; runbook RB-02 steps 1 and 2): the operator prints the
 // call after checking the registry is there, the admin sends it from their own wallet, and the
-// operator reads the issuer id and block back from the transaction.
+// operator reads the issuer id and block back from the transaction. And the registry's view of a
+// signer, which signer:reactivate checks before bringing an ended key back (runbook RB-03).
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { coaRegistryAbi } from "@vcoa/chain";
+import { coaRegistryAbi, prepareEndSigner, prepareSetSigner } from "@vcoa/chain";
 import { decodeFunctionData, type Hex } from "viem";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { findRegistration, registeredReport, registrationCall } from "../src/issuers.ts";
+import { signerOnChain } from "../src/signers.ts";
 import { type LocalChain, startChain } from "./chain.ts";
 
 let chain: LocalChain;
@@ -133,5 +135,30 @@ describe("registering a lab's issuer", () => {
     expect(final).toBe(true);
     expect(id).toBeGreaterThan(0);
     expect(lines.at(-1)).toMatch(new RegExp(`^Final\\. Use --issuer ${id} with org:create`));
+  });
+
+  test("a signer as the registry holds it: authorized with no end, then ended", async () => {
+    const { call } = await registrationCall(chain.port, { registry: chain.registry });
+    const tx = await send(call.to as Hex, call.data);
+    const [{ issuerId } = { issuerId: 0 }] = (await findRegistration(chain.port, tx)).issuers;
+    const key = `0x${"5e".repeat(20)}` as const;
+    const at = { chainId: chain.chainId, registry: chain.registry, issuerId, signer: key };
+    expect(await signerOnChain(chain.port, chain.registry, issuerId, key)).toEqual({
+      validFrom: 0,
+      validUntil: 0,
+      invalidFrom: 0,
+    });
+    await send(chain.registry, prepareSetSigner(at).data);
+    const authorized = await signerOnChain(chain.port, chain.registry, issuerId, key);
+    expect(authorized.validFrom).toBeGreaterThan(0);
+    expect([authorized.validUntil, authorized.invalidFrom]).toEqual([0, 0]);
+    const end = authorized.validFrom + 3600;
+    await send(chain.registry, prepareEndSigner({ ...at, validUntil: end }).data);
+    expect(await signerOnChain(chain.port, chain.registry, issuerId, key)).toMatchObject({
+      validUntil: end,
+    });
+    // The admin takes the end back (RB-03, "Back out"), as signer:reactivate requires.
+    await send(chain.registry, prepareSetSigner(at).data);
+    expect((await signerOnChain(chain.port, chain.registry, issuerId, key)).validUntil).toBe(0);
   });
 });

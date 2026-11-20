@@ -48,7 +48,7 @@ The operator's commands are TypeScript files run by Node from the repository's s
 |---|---|---|
 | `org:create`, `org:sealer`, `org:move-chain` | [packages/db/src/cli.ts](../../packages/db/src/cli.ts) | The database |
 | `user:create`, `vrf-key:create`, `vrf-key:backup`, `vrf-key:restore`, `vrf-key:rotate`, `vrf-key:lost` | [apps/api/src/cli.ts](../../apps/api/src/cli.ts) | The database and the secret store |
-| `issuer:register-call`, `issuer:registered`, `signer:create` (development only), `signer:register-kms`, `signer:add-chain`, `signer:retire`, `chain:reconcile`, `signer:void-report`, `signer:reattest`, `chain:force` | [apps/worker/src/cli.ts](../../apps/worker/src/cli.ts) | The database, the chains, and for some the key service |
+| `issuer:register-call`, `issuer:registered`, `signer:create` (development only), `signer:register-kms`, `signer:add-chain`, `signer:retire`, `signer:reactivate`, `chain:reconcile`, `signer:void-report`, `signer:reattest`, `chain:force` | [apps/worker/src/cli.ts](../../apps/worker/src/cli.ts) | The database, the chains, and for some the key service |
 
 Each is run from the repository's root as `node --conditions=source <file> <command> <flags>`. Given an unknown command or without a required flag, each prints its usage (the database commands name the missing flag) and exits 2, changing nothing.
 
@@ -164,7 +164,6 @@ Steps that have no tool yet, or where the code and the spec differ. Each runbook
 | Gap | Runbooks |
 |---|---|
 | `signer:add-chain` copies a key to the seal chain, or after a move to the new records chain, but no command puts a key on a chain the lab moved from. A key replaced after a move cannot record changes to old records there. | [RB-03](RB-03-rotate-a-signer.md), [RB-04](RB-04-invalidate-a-signer.md) |
-| No command makes a retired signer active again in the service. | [RB-03](RB-03-rotate-a-signer.md) |
 | `chain:reconcile` checks only the current records registry and the seals the database knows. It does not check a registry the lab moved from, or look for seals recorded after the backup. | [RB-06](RB-06-restore.md) |
 | `chain:force --send` needs the worker stopped, but staging runs operator commands inside the worker's own container. No job in the template runs a worker command with the worker stopped. | [RB-07](RB-07-forced-inclusion.md) |
 | The contract deploys only to the five chains its script knows, and no tool verifies its source on a block explorer or Sourcify. | [RB-01](RB-01-deploy.md), [RB-08](RB-08-move-to-another-chain.md) |
