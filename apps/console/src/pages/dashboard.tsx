@@ -111,6 +111,7 @@ export const ACTIONS: Record<string, string> = {
   "settings.issuer-metadata.prepare": "prepared the issuer document",
   "settings.issuer-metadata.activate": "activated the issuer document",
   "settings.admin-call.prepare": "prepared a call for the admin's wallet",
+  "secrets.reseal": "re-encrypted the stored secrets under a new master key",
 };
 
 export function who(e: { actor: string; actorName: string | null }, me: Me): string {

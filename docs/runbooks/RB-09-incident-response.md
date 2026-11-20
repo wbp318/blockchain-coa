@@ -129,15 +129,45 @@ Threat T22: the lab's verification host is pointed somewhere else, or serves a d
 | What leaked | First steps |
 |---|---|
 | A lab's API key | The lab admin revokes it under **Settings > API keys**; a revoked key cannot be restored. Review the audit log for what it did, and give the lab agent a new key ([SOP-06](../validation/procedures/SOP-06-raw-data-evidence-and-lab-agent.md)). |
-| A user's password or authenticator | The lab admin disables the user under **Settings > Users** and creates a new account: there is no reset yet ([SOP-02](../validation/procedures/SOP-02-user-access.md)). Review the audit log for that user. |
+| A user's password or authenticator | The lab admin gives the user a new password (**Reset password** beside them in **Settings > Users**, shown once) and, for an authenticator, chooses **Reset second factor**; either ends the user's sessions. An admin's own is reset by another admin ([SOP-02](../validation/procedures/SOP-02-user-access.md)). Review the audit log for that user. |
 | The database's password | Put a new one in the `staging` environment's `POSTGRES_ADMIN_PASSWORD` (made as [tools/infra/README.md](../../tools/infra/README.md) step 4 says) and run *Deploy staging*: the template sets it on the server and writes the `database-url` secret again. Then restart both apps so they read it ([RB-06](RB-06-restore.md), step 8, has the commands). |
-| `SECRETS_MASTER_KEY` | With it and read access to storage, someone can decrypt the VRF keys' secrets and users' TOTP secrets. Close the access to storage. A user's TOTP secret alone does not sign anyone in, since the password is needed too, but treat second factors as exposed: have every user set up their authenticator again (an admin chooses **Reset second factor** beside each user in **Settings > Users**; an admin's own is reset by another admin). Gap: no tool re-encrypts the stored secrets under a new master key, and changing the key alone makes every stored secret unreadable. Until a tool exists, treat the VRF keys as exposed (someone could count records per batch; nothing can be forged; [SPEC.md 10.2](../../SPEC.md#102-keys)). Rotating them ([RB-05](RB-05-rotate-a-vrf-key.md)) helps only once the store is under a new master key. Escalate to the owner. |
+| `SECRETS_MASTER_KEY` | With it and read access to storage, someone can decrypt the VRF keys' secrets and users' TOTP secrets. Close the access to storage, and escalate to the owner. Then replace the master key ([below](#replacing-the-secret-stores-master-key)). That protects what is sealed from then on, but storage keeps every earlier version for the retention period, still under the leaked key, so rotate the secrets themselves too: each lab's VRF key ([RB-05](RB-05-rotate-a-vrf-key.md); until then someone could count records per batch, and nothing can be forged, [SPEC.md 10.2](../../SPEC.md#102-keys)), and every user's second factor (an admin chooses **Reset second factor** beside each user in **Settings > Users**; an admin's own is reset by another admin). A TOTP secret alone signs no one in, since the password is needed too. |
 | An RPC provider's key (`WORKER_CHAINS`) | Replace the key at the provider, update the secret, and deploy. |
 | Any secret committed to git | Rotate it first, then remove it. `pnpm check:secrets` and CI's gitleaks scan find them ([docs/security.md](../security.md)). |
 | The signing key | It never leaves the key service; misuse is [RB-04](RB-04-invalidate-a-signer.md). |
 | A key of the admin wallet | The admin wallet, above. |
 
 Deploying to Azure uses no stored password (OpenID Connect), so there is no deployment credential to rotate.
+
+#### Replacing the secret store's master key
+
+The new key seals; the old one, given to the gateway for the change only, still opens what it sealed until `secrets:reseal` has written each secret again under the new key, as a new version of the same object. Nothing becomes unreadable at any point ([packages/db/src/secrets.ts](../../packages/db/src/secrets.ts), [apps/api/src/secrets-reseal.ts](../../apps/api/src/secrets-reseal.ts)). These commands have not yet been run on staging.
+
+1. **Give the gateway both keys,** in Cloud Shell. Keep the keys in variables, never on a command line that is logged:
+
+   ```bash
+   old=$(az keyvault secret show --vault-name <the vault's name> --name secrets-master-key --query value -o tsv)
+   new=$(openssl rand -hex 32)
+   az keyvault secret set --vault-name <the vault's name> --name secrets-master-key --value "$new" -o none
+   az containerapp secret set -g vcoa-staging -n vcoa-stg-gateway --secrets "secrets-previous-master-keys=$old" -o none
+   az containerapp update -g vcoa-staging -n vcoa-stg-gateway \
+     --set-env-vars SECRETS_PREVIOUS_MASTER_KEYS=secretref:secrets-previous-master-keys -o none
+   ```
+
+   The update makes a new revision, which reads the new master key from Key Vault and the old one from its own secret.
+
+2. **Reseal every secret,** in the gateway's container:
+
+   ```bash
+   node --conditions=source apps/api/src/cli.ts secrets:reseal
+   node --conditions=source apps/api/src/cli.ts secrets:reseal --check
+   ```
+
+   The first prints, per organization, how many were resealed, and audits it (`secrets.reseal`). The check must end with `Every secret is under the current master key; the previous keys can be removed.` and exit 0. A line starting `FAILED` names a secret no key opens: it was already unreadable, and its owner restores it (a VRF key from its backup, [RB-05](RB-05-rotate-a-vrf-key.md) Part C; a second factor by **Reset second factor**).
+
+3. **Make the new key the configured one.** Put `$new` in the `staging` environment's `SECRETS_MASTER_KEY` secret in GitHub (the deployment writes it to Key Vault every time, so this comes before any deployment), then run *Deploy staging*. Its revision has no previous key. Then `unset old new`.
+
+4. **After a leak,** rotate the secrets themselves, as the table above says.
 
 ### A bad release
 

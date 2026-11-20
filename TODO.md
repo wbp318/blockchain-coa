@@ -46,8 +46,7 @@ Found while building, each with where it is described. None lets anyone forge, a
 
 - [ ] `chain:force --send` needs the worker stopped, but staging runs operator commands inside the worker's container.
 - [ ] The contract deploys only to the five chains its script knows, and nothing verifies its source on a block explorer or Sourcify.
-- [ ] No tool re-encrypts the secret store under a new `SECRETS_MASTER_KEY`. Storage keeps every version for the retention period, so a leaked key still opens the old versions: rotate the secrets themselves (VRF keys, second factors), not just the key that seals them.
-- [ ] No command revokes a registry link (spec 6.5 allows it).
+- [ ] No command revokes a registry link (spec 6.5 allows it). More than queuing a `revoke` of the link record (its hash from `registryLinkHash`, with a revocation notice for the reason hash): the organization's settings must mark the registry unlinked, so the issuer document the console prepares stops listing it, and the worker must decide where corrections to records on it go.
 
 ### Security, before launch ([docs/security.md](docs/security.md#open-items))
 

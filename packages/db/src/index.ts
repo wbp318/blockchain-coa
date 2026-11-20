@@ -27,6 +27,7 @@ export * from "./schema.ts";
 export {
   FileSecretStore,
   MemorySecretStore,
+  type Reseal,
   SealedSecretStore,
   type SecretStore,
   secretStoreFromEnv,
