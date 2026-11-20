@@ -57,6 +57,9 @@ describe("usage", () => {
         /must be https:\/\//,
       ],
       [["notarize", dir, "--api", "lab.example"], env, /is not a URL/],
+      [["notarize", dir, "--sample-ids", "(L[0-9]{6}"], env, /--sample-ids is not a regular/],
+      [["notarize", dir, "--sample-ids", "L?"], env, /--sample-ids matches nothing at all/],
+      [["watch-coas", dir, "--sample-ids", "L[0-9]+"], env, /--sample-ids is for notarize/],
     ];
     for (const [argv, e, said] of cases) {
       const r = io(undefined, e);

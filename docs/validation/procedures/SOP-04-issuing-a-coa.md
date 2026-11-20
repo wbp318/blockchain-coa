@@ -58,7 +58,7 @@ A stamped page becomes part of the report. [QA] approves each stamped layout onc
 ### Entering the data
 
 1. Complete **Report**, **Sample**, **Lab and parties**, and **Results**. Analytes can be typed, or pasted or loaded with **Import from CSV or JSON…**.
-2. Every value must match the PDF. The system does not read the PDF, and readers see these values on the verification page beside it. Two fields start with values the publisher must check: **Issued** starts at the time the draft was made, and each requested panel starts as tested. **Overall result** starts empty, and the draft cannot be submitted until the publisher chooses it as the PDF states.
+2. Every value must match the PDF. The system does not read the PDF, and readers see these values on the verification page beside it. Two fields start with values the publisher must check: **Issued** starts at the time the draft was made, and each requested panel starts as tested. **Overall result** starts empty, and the draft cannot be submitted until the publisher chooses it as the PDF states. Under the Texas profile a compliance, retest, or regulatory COA must say Pass or Fail, and the console offers only those (25 TAC §300.101(10)).
 3. List every panel the COA reports, with its outcome.
 4. Choose **Save draft**. The **Checks** panel lists errors, which must be fixed before submitting, and warnings under "Worth checking". Each error links to its field and cites the rule. Fix each warning, or record in [review record] why it stands.
 5. Link the evidence behind the results ([SOP-06](SOP-06-raw-data-evidence-and-lab-agent.md)).

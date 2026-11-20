@@ -73,6 +73,7 @@ Tests:
 - [apps/api/test/coas.test.ts](../../apps/api/test/coas.test.ts) › us-tx-hemp: the profile's requirements are errors, with citations
 - [apps/api/test/coas.test.ts](../../apps/api/test/coas.test.ts) › no tracking ID: a warning that readers will see no batch history (plan P7.3)
 - [apps/api/test/coas.test.ts](../../apps/api/test/coas.test.ts) › an incomplete draft is kept, with findings, and cannot be submitted until complete
+- [packages/core/test/profiles.test.ts](../../packages/core/test/profiles.test.ts) › a compliance, retest, or regulatory COA states pass or fail; a research report need not
 - [tests/e2e/specs/console-a11y.spec.ts](../../tests/e2e/specs/console-a11y.spec.ts) › the editor's errors are tied to their fields, and a session that ends keeps the page
 
 ### UR-06 The file as uploaded
@@ -500,6 +501,7 @@ Source: spec [6.4](../../SPEC.md#64-evidence-batches), [9.6](../../SPEC.md#96-la
 Tests:
 - [apps/worker/test/scenarios.test.ts](../../apps/worker/test/scenarios.test.ts) › an auditor's package: bundles, raw-data evidence, and the audit log check against the chain; a changed raw file is named
 - [apps/agent/test/notarize.test.ts](../../apps/agent/test/notarize.test.ts) › a run still for the settle time becomes an evidence leaf; a run still changing waits
+- [apps/agent/test/notarize.test.ts](../../apps/agent/test/notarize.test.ts) › lab sample IDs in a run's file paths go in its leaf, and the console finds it by sample
 - [apps/worker/test/evidence.test.ts](../../apps/worker/test/evidence.test.ts) › one batch an interval: its root on-chain as an evidence root, and every proof verifies
 - [packages/cli/test/rehash.test.ts](../../packages/cli/test/rehash.test.ts) › a changed byte in any file, at the same size
 - [packages/cli/test/rehash.test.ts](../../packages/cli/test/rehash.test.ts) › any file deleted, or renamed

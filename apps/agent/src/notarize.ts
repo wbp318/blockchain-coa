@@ -9,6 +9,10 @@
 // Idempotency-Key. The state file remembers each file's hash by size and modification time, so
 // unchanged data is not hashed again, and each run's last manifest, so it is sent once. A run that
 // changes after it was notarized is notarized again; the earlier leaf still proves what it held.
+//
+// With a sample-ID pattern, the lab sample IDs in the run's file paths go in the leaf too (6.4
+// `labSampleIds`), so the console finds the evidence by sample. Instruments name files and folders
+// after samples in their own ways, so the lab gives the pattern.
 import { lstat, readdir, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { compareCodePoints } from "@vcoa/core";
@@ -27,6 +31,8 @@ import type { Log } from "./log.ts";
 
 /** The API's limit on one leaf's manifest (spec 9.2). */
 const MAX_ENTRIES = 100_000;
+/** The most lab sample IDs one leaf names; a pattern that finds more is too broad. */
+export const MAX_SAMPLE_IDS = 1000;
 
 export interface ManifestEntry {
   path: string;
@@ -39,7 +45,31 @@ export interface LeafBody {
   kind: string;
   createdAt: string;
   source: { instrument?: string; host: string; software: string };
+  labSampleIds?: string[];
   manifest: ManifestEntry[];
+}
+
+/**
+ * The lab sample IDs in a run's file paths: each match of `pattern` in each path, its first group
+ * if it has one, else the whole match. Distinct, in code-point order. Undefined when there are none,
+ * or more than `MAX_SAMPLE_IDS`.
+ */
+export function sampleIdsIn(
+  paths: readonly string[],
+  pattern: RegExp,
+): string[] | "too many" | undefined {
+  const flags = pattern.flags.includes("g") ? pattern.flags : `${pattern.flags}g`;
+  const re = new RegExp(pattern.source, flags);
+  const ids = new Set<string>();
+  for (const p of paths) {
+    for (const m of p.matchAll(re)) {
+      const id = (m[1] ?? m[0]).trim();
+      if (id !== "") ids.add(id);
+    }
+  }
+  if (ids.size === 0) return undefined;
+  if (ids.size > MAX_SAMPLE_IDS) return "too many";
+  return [...ids].sort(compareCodePoints);
 }
 
 interface RunState {
@@ -78,6 +108,8 @@ export interface NotarizeOptions {
   api?: AgentApi;
   kind: string;
   instrument?: string;
+  /** Finds the lab sample IDs in each file path of a run; see `sampleIdsIn`. */
+  sampleIds?: RegExp;
   host: string;
   software: string;
   settleSeconds: number;
@@ -178,6 +210,20 @@ export class Notarizer {
       if (!o.dryRun) state.runs[name] = { ...prev, statHash };
       return;
     }
+    const ids =
+      o.sampleIds === undefined
+        ? undefined
+        : sampleIdsIn(
+            manifest.map((f) => f.path),
+            o.sampleIds,
+          );
+    if (ids === "too many")
+      o.log("warn", "the sample-ID pattern finds too many IDs in the run; none are sent", {
+        run: name,
+        most: MAX_SAMPLE_IDS,
+      });
+    else if (o.sampleIds !== undefined && ids === undefined)
+      o.log("warn", "no lab sample ID in the run's file paths", { run: name });
     const body: LeafBody = {
       kind: o.kind,
       createdAt: iso(o.now()),
@@ -186,6 +232,7 @@ export class Notarizer {
         host: o.host,
         software: o.software,
       },
+      ...(Array.isArray(ids) ? { labSampleIds: ids } : {}),
       manifest,
     };
     if (o.dryRun) {

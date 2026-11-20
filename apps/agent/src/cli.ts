@@ -23,8 +23,8 @@ Usage:
   coa-agent watch-coas <dir> [--once] [--settle <s>] [--interval <s>]
       Upload each PDF dropped in <dir> with its same-named JSON sidecar as a draft COA, then
       move both to <dir>/processed (or <dir>/failed, with the reason). Runs until stopped.
-  coa-agent notarize <dir> [--watch] [--kind <kind>] [--instrument <name>] [--settle <s>]
-                     [--interval <s>] [--dry-run]
+  coa-agent notarize <dir> [--watch] [--kind <kind>] [--instrument <name>] [--sample-ids <re>]
+                     [--settle <s>] [--interval <s>] [--dry-run]
       Hash each run in an instrument's data folder (each folder or file directly in <dir>) once
       it has been still for the settle time, and submit its manifest (path, size, SHA-256) as
       an evidence leaf. File contents never leave this computer.
@@ -46,6 +46,9 @@ Options:
   --watch              notarize: keep going, a pass every interval
   --kind <kind>        notarize: ${EVIDENCE_KINDS.filter((k) => k !== "audit-log").join(", ")} (default raw-data)
   --instrument <name>  notarize: the instrument, recorded in each leaf
+  --sample-ids <re>    notarize: a regular expression for the lab sample IDs in each file path
+                       of a run; its first group, or the whole match, is an ID. The IDs go in
+                       the leaf, so the console finds the evidence by sample. E.g. "(L\\d{6})"
   --dry-run            notarize: print the manifests it would send; send and remember nothing
   --organization <id>  qualify: the organization ID you sign in with
   --email <email>      qualify: your email
@@ -89,6 +92,7 @@ const OPTIONS = {
   watch: { type: "boolean" },
   kind: { type: "string" },
   instrument: { type: "string" },
+  "sample-ids": { type: "string" },
   "dry-run": { type: "boolean" },
   organization: { type: "string" },
   email: { type: "string" },
@@ -120,6 +124,18 @@ function checkApiAddress(base: string): void {
   throw new UsageError(
     `the API must be https:// (plain http:// only to this computer), so the key never crosses a network in the clear: ${base}`,
   );
+}
+
+/** `--sample-ids`: a regular expression for the lab sample IDs in a run's file paths. */
+function samplePattern(v: string): RegExp {
+  let re: RegExp;
+  try {
+    re = new RegExp(v, "u");
+  } catch (e) {
+    throw new UsageError(`--sample-ids is not a regular expression: ${(e as Error).message}`);
+  }
+  if (re.test("")) throw new UsageError("--sample-ids matches nothing at all; it must match an ID");
+  return re;
 }
 
 function seconds(v: string | undefined, fallback: number, name: string): number {
@@ -204,7 +220,7 @@ async function run(argv: string[], io: Io): Promise<number> {
     }
   };
   only("once", "watch-coas");
-  for (const f of ["watch", "kind", "instrument", "dry-run"]) only(f, "notarize");
+  for (const f of ["watch", "kind", "instrument", "sample-ids", "dry-run"]) only(f, "notarize");
 
   const dir = resolve(dirArg);
   const s = await stat(dir).catch(() => undefined);
@@ -275,6 +291,7 @@ async function run(argv: string[], io: Io): Promise<number> {
     ...(api ? { api } : {}),
     kind,
     ...(v.instrument === undefined ? {} : { instrument: v.instrument }),
+    ...(v["sample-ids"] === undefined ? {} : { sampleIds: samplePattern(v["sample-ids"]) }),
     host: hostname(),
     software: `coa-agent/${AGENT_VERSION}`,
     settleSeconds: seconds(v.settle, 600, "settle"),

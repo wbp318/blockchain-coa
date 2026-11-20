@@ -4,12 +4,14 @@
 // and the consistency of the results. A draft with no errors is submitted; an approver approves it
 // after a fresh code, giving a reason when it names no intake.
 import {
+  allowedValues,
   type CoaRecord,
   getProfile,
   MATRICES,
   PANEL_CODES,
   PARTY_ROLES,
   PURPOSES,
+  type Purpose,
   SUPERSESSION_REASONS,
   sha256Hex,
 } from "@vcoa/core";
@@ -899,6 +901,20 @@ export function CoaEditor({
   const errors = findings.filter((f) => f.severity === "error");
   const warnings = findings.filter((f) => f.severity === "warning");
 
+  // The overall results the profile allows for this purpose (e.g. Texas: pass or fail on a
+  // compliance COA), keeping the one chosen so the select never shows another than the draft has.
+  const allowedResults = allowedValues(
+    profile,
+    "report.result",
+    getPath(draft, "report.purpose") as Purpose | undefined,
+  );
+  const resultOptions = RESULT_OPTIONS.filter(
+    ([v]) =>
+      allowedResults === undefined ||
+      allowedResults.includes(v) ||
+      v === getPath(draft, "report.result"),
+  );
+
   const required = (path: string) =>
     SCHEMA_REQUIRED.has(path) ||
     /^results\.panels\.\d+\.(code|status)$/.test(path) ||
@@ -1004,7 +1020,7 @@ export function CoaEditor({
                   <DSelect
                     path="report.result"
                     label="Overall result"
-                    options={RESULT_OPTIONS}
+                    options={resultOptions}
                     blank="Choose, as the PDF states"
                   />
                   <DText path="report.expiresOn" label="Expires on" type="date" />

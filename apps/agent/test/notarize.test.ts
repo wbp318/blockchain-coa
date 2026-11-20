@@ -7,7 +7,7 @@ import { mkdir, symlink, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { evidenceLeaves } from "@vcoa/db";
 import { describe, expect, test } from "vitest";
-import { type NotarizeOptions, Notarizer } from "../src/notarize.ts";
+import { MAX_SAMPLE_IDS, type NotarizeOptions, Notarizer, sampleIdsIn } from "../src/notarize.ts";
 import { age, type Lab, lab, tempDir } from "./helpers.ts";
 
 const MIN = 60_000;
@@ -197,6 +197,42 @@ describe("notarize", () => {
     expect(existsSync(join(stateDir, "spool")) && readdirSync(join(stateDir, "spool"))).toEqual([
       "failed",
     ]);
+  });
+
+  test("lab sample IDs in a run's file paths go in its leaf, and the console finds it by sample", async () => {
+    const { l, data, make, leaf } = await setup();
+    // Instruments name files and folders after samples in their own ways; the lab gives the
+    // pattern. Its first group is the ID.
+    await write(join(data, "seq-0412", "L000123_inj1.raw"), "a");
+    await write(join(data, "seq-0412", "L000123_inj2.raw"), "b");
+    await write(join(data, "seq-0412", "L000124_inj1.raw"), "c");
+    await write(join(data, "seq-0412", "blank.raw"), "d");
+    await write(join(data, "seq-0413", "blank.raw"), "e");
+    await age(join(data, "seq-0412"), l.now() - 20 * MIN);
+    await age(join(data, "seq-0413"), l.now() - 20 * MIN);
+    const r = await make({ sampleIds: /(L\d{6})_inj/ }).pass();
+    const hash = (run: string) => r.notarized.find((x) => x.run === run)?.leafHash as string;
+    expect((await leaf(hash("seq-0412"))).leaf["labSampleIds"]).toEqual(["L000123", "L000124"]);
+    // A run with none says so, and its leaf names no sample.
+    expect((await leaf(hash("seq-0413"))).leaf["labSampleIds"]).toBeUndefined();
+    expect(l.logs.some((m) => m.includes("no lab sample ID in the run's file paths"))).toBe(true);
+
+    const reader = await l.key(["read"]);
+    const found = await l.env.app.request("/api/v1/evidence?labSampleId=L000124", {
+      headers: { authorization: `Bearer ${reader}` },
+    });
+    const body = (await found.json()) as { items: { leafHash: string }[] };
+    expect(body.items.map((i) => i.leafHash)).toEqual([hash("seq-0412")]);
+  });
+
+  test("sample IDs: the first group or the whole match, distinct and sorted; too many is none", () => {
+    const paths = ["run/B-2_x.raw", "run/A-1_x.raw", "run/A-1_y.raw", "run/notes.txt"];
+    expect(sampleIdsIn(paths, /[A-Z]-\d/)).toEqual(["A-1", "B-2"]);
+    expect(sampleIdsIn(paths, /run\/([A-Z]-\d)_/)).toEqual(["A-1", "B-2"]);
+    expect(sampleIdsIn(paths, /Z-\d/)).toBeUndefined();
+    const many = Array.from({ length: MAX_SAMPLE_IDS + 1 }, (_, i) => `run/S${i}.raw`);
+    expect(sampleIdsIn(many, /S\d+/)).toBe("too many");
+    expect(sampleIdsIn(many.slice(0, MAX_SAMPLE_IDS), /S\d+/)).toHaveLength(MAX_SAMPLE_IDS);
   });
 
   test("a dry run prints the requests and sends and remembers nothing", async () => {

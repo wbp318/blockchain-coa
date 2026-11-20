@@ -4,7 +4,7 @@ import { z } from "zod";
 import { normalizeTrackingId } from "./batch-ref.ts";
 import { ProtocolError } from "./errors.ts";
 import { JurisdictionSchema } from "./scalars.ts";
-import { PARTY_ROLES, TRACKING_SCHEMES } from "./schemas.ts";
+import { PARTY_ROLES, PURPOSES, type Purpose, TRACKING_SCHEMES } from "./schemas.ts";
 
 const QR_MODES = ["as-is", "reserved-link", "stamped"] as const;
 
@@ -22,6 +22,19 @@ export const JurisdictionProfileSchema = z.strictObject({
   }),
   /** Record paths the console insists on, dotted, e.g. `report.expiresOn`. */
   requiredFields: z.array(z.string()),
+  /**
+   * Record paths limited to some of the values the schema allows, e.g. an overall result that
+   * must be pass or fail; for reports of the given purposes only, when `purposes` is set.
+   */
+  restrictedValues: z
+    .array(
+      z.strictObject({
+        path: z.string(),
+        values: z.array(z.string()).min(1),
+        purposes: z.array(z.enum(PURPOSES)).min(1).optional(),
+      }),
+    )
+    .optional(),
   /** At least one party with one of these roles, with an address when `withAddress`. */
   requiredParty: z
     .strictObject({ roles: z.array(z.enum(PARTY_ROLES)).min(1), withAddress: z.boolean() })
@@ -81,6 +94,13 @@ export const PROFILES: Readonly<Record<string, JurisdictionProfile>> = {
       "results.summary.totalDelta9Thc",
       "results.summary.totalThc",
     ],
+    restrictedValues: [
+      {
+        path: "report.result",
+        values: ["pass", "fail"],
+        purposes: ["compliance", "retest", "regulatory"],
+      },
+    ],
     requiredParty: { roles: ["cultivator", "processor", "manufacturer"], withAddress: true },
     analysisDateRequired: true,
     askForMethodDetail: true,
@@ -92,6 +112,7 @@ export const PROFILES: Readonly<Record<string, JurisdictionProfile>> = {
     citations: {
       trackingSchemes: `${TAC}, §300.301(d)(5): the lot identification number of the sample; §300.101(7): a batch identification includes the manufacturer's, processor's, or distributor's number and a sequence`,
       requiredFields: `${TAC}, §300.301(d): sampler identification (3), lot identification number (5), sample received date (6), expiration date (9), and the percentage of delta-9 THC, total delta-9 THC, and total THC (12); §300.101(45) defines total delta-9 THC`,
+      restrictedValues: `${TAC}, §300.101(10): a COA "states whether a sample passed or failed content analysis limits"`,
       requiredParty: `${TAC}, §300.301(d)(2): the hemp cultivator's, processor's, or manufacturer's name and address`,
       analysisDateRequired: `${TAC}, §300.301(d)(6): the dates of sample analyses`,
       askForMethodDetail: `${TAC}, §300.301(c)(2) and (d)(7), (8), (11): units of measure, analytical methods and instrumentation with LOD and LOQ, and measurement of uncertainty`,
@@ -105,9 +126,27 @@ export const PROFILES: Readonly<Record<string, JurisdictionProfile>> = {
       "Supersession settings are a reading of the rule to be confirmed in legal review (spec O6). The rule sets no procedure for amending a COA, and §300.301(e) makes altering the results of a laboratory test a violation, without the words 'with the intent to deceive' that DSHS removed in March 2026. A correction recorded openly, naming the COA it replaces and why, is read here as not altering results; counsel should confirm it.",
       "§300.301(d) also requires units, methods and instrumentation with LOD and LOQ, and measurement uncertainty on the COA. The PDF carries them; the record's analytes are optional, so the profile asks for them when analytes are entered rather than requiring them.",
       "§300.301(d)(1) requires the laboratory's name, address, and contact information, which come from the lab's issuer details rather than the record.",
+      "§300.101(10) defines a COA as stating whether the sample passed or failed content analysis limits, so a compliance, retest, or regulatory report must give pass or fail as its overall result. A research, quality-control, or other report is read here as not a COA in the rule's sense and may give no overall result; to be confirmed in legal review (spec O6).",
     ],
   },
 };
+
+/**
+ * The values a profile allows at `path` for a report of this purpose, or undefined when it does
+ * not restrict them. The console offers only these; `validateDraft` refuses others.
+ */
+export function allowedValues(
+  profile: JurisdictionProfile,
+  path: string,
+  purpose: Purpose | undefined,
+): readonly string[] | undefined {
+  const r = profile.restrictedValues?.find(
+    (v) =>
+      v.path === path &&
+      (v.purposes === undefined || (purpose !== undefined && v.purposes.includes(purpose))),
+  );
+  return r?.values;
+}
 
 export function getProfile(id: string): JurisdictionProfile {
   const p = PROFILES[id];
@@ -215,6 +254,18 @@ export function validateDraft(profile: JurisdictionProfile, draft: unknown): Dra
   }
 
   checkTracking(profile, draft, profile.requiredFields.includes("sample.tracking"), error);
+
+  const purpose = get(draft, "report.purpose") as Purpose | undefined;
+  for (const { path } of profile.restrictedValues ?? []) {
+    const allowed = allowedValues(profile, path, purpose);
+    const value = get(draft, path);
+    if (allowed !== undefined && value !== undefined && !allowed.includes(String(value)))
+      error(
+        path,
+        `must be ${allowed.join(" or ")}${purpose === undefined ? "" : ` for a ${purpose} report`}`,
+        "restrictedValues",
+      );
+  }
 
   if (profile.requiredParty !== undefined) {
     const { roles, withAddress } = profile.requiredParty;

@@ -34,7 +34,7 @@ Fingerprint the raw data and records behind each result when they are made, with
 - It never uploads file contents. Only the manifest leaves the computer.
 - It keeps a state file, so an unchanged run is sent once; it holds manifests in a spool while the network is down and sends them later, never twice.
 - It does not follow links or junctions, and leaves out `Thumbs.db`, `desktop.ini`, `.DS_Store`, and Office's `~$` lock files.
-- It does not record lab sample IDs.
+- With `--sample-ids`, it records the lab sample IDs it finds in a run's file paths, so the evidence is found by sample. The lab gives a regular expression for its own naming: for files named like `L000123_inj1.raw`, `--sample-ids "(L\d{6})_"`. Its first group, or the whole match, is an ID. A run whose paths hold none is sent without IDs, and the agent's log says so; one holding more than 1,000 is sent without IDs too, since the pattern is too broad. Without the option it records none.
 - A run that changes after it was notarized is notarized again as a new leaf. The earlier leaf still proves what the run held, so an auditor's re-hash will show the change.
 
 Every 10 minutes the service puts the waiting leaves into one batch and records its root on the chain. From then on each leaf has a proof that its files existed, unchanged, at that time. It does not prove the data were genuine before they were first hashed.
@@ -48,7 +48,7 @@ Every 10 minutes the service puts the waiting leaves into one batch and records 
 3. Copy `coa-agent.exe` to the computer, for example `C:\Program Files\coa-agent\`. Check its SHA-256 against the value supplied with the release. Signing it with the company's certificate is a launch task; until then, Windows warns that its signature is not valid.
 4. Save the key in a file only the account that runs the agent can read, for example `C:\ProgramData\coa-agent\agent.key`. Never give the key as a command-line option: other users can see a program's options.
 5. Try it: `coa-agent notarize D:\Data\LC-7 --dry-run` prints the manifests it would send and sends nothing. Check it lists the expected runs and files.
-6. Set it to start with Windows as a scheduled task, as [apps/agent/README.md](../../../apps/agent/README.md) shows, with `--watch`, `--instrument <name>`, `--api <the lab's API address>`, and `--key-file <path>`. Add `--kind` for data other than raw data (`sequence`, `calibration`, `qc`, `worksheet`, `document`, `other`). Add `--state-dir C:\ProgramData\coa-agent\state` so the state and spool are easy to find.
+6. Set it to start with Windows as a scheduled task, as [apps/agent/README.md](../../../apps/agent/README.md) shows, with `--watch`, `--instrument <name>`, `--api <the lab's API address>`, and `--key-file <path>`. Add `--kind` for data other than raw data (`sequence`, `calibration`, `qc`, `worksheet`, `document`, `other`). Add `--state-dir C:\ProgramData\coa-agent\state` so the state and spool are easy to find. Add `--sample-ids` if the instrument's file or folder names carry the lab sample ID; try it first with `--dry-run`, which prints each manifest with the IDs found.
 7. Keep the computer's clock synchronized. The service refuses a leaf dated more than 5 minutes ahead of its own clock.
 8. Confirm the first run appears on the **Evidence** page. Record the computer, folder, options, version (`coa-agent --version`), key name, and date in [installation record].
 
@@ -67,7 +67,7 @@ Every 10 minutes the service puts the waiting leaves into one batch and records 
 ### Linking evidence to a COA
 
 1. In the COA editor's **Evidence** section, add the leaves behind the results.
-2. **Find evidence for sample** (followed by its ID) lists only leaves that name the lab sample. The agent's leaves do not, so find the run on the **Evidence** page by its folder, instrument, and time; open it; copy its **Fingerprint**; paste it into **Or link a leaf by its fingerprint**; and choose **Link**.
+2. **Find evidence for sample** (followed by its ID) lists the leaves that name the lab sample: the agent's, when it runs with `--sample-ids`. For a leaf that names none, find the run on the **Evidence** page by its folder, instrument, and time; open it; copy its **Fingerprint**; paste it into **Or link a leaf by its fingerprint**; and choose **Link**.
 3. Give each link a label, such as "Potency run, LC-7".
 4. Link only leaves that show "Recorded" or "Final", so the evidence is on the chain before the COA. A leaf not yet recorded is a warning: wait for its batch.
 5. Link only the lab's own leaves, each once, of the kind the link states. Anything else is an error that blocks approval.

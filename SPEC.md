@@ -1259,6 +1259,8 @@ id, name, jurisdiction       jurisdiction absent for a profile that applies anyw
 trackingSchemes              which schemes are offered, the default, whether a tracking key is
                              required, and a hint for what to enter as the id
 requiredFields               record paths the console insists on
+restrictedValues             optional: record paths limited to some of the values the schema
+                             allows, for reports of given purposes only if they are named
 requiredParty                optional: a party with one of these roles, with or without address
 analysisDateRequired         whether each tested panel needs analyzedAt
 askForMethodDetail           whether to ask for method, LOD or LOQ, and uncertainty with analytes
@@ -1278,7 +1280,7 @@ Version 1 ships two.
 | Profile | Settings |
 |---|---|
 | `generic` | Tracking optional; minimal required fields; QR mode as-is; no expiry; `supersessionAuthorization: never`; result corrections offered |
-| `us-tx-hemp` | Tracking scheme `lot`, with the producer named by its Texas consumable-hemp licence or registration number; requires a `cultivator`, `processor`, or `manufacturer` party with address, sampler, lot number, received and analysis dates, expiry date, and delta-9 THC, total delta-9 THC, and total THC in `summary`; asks for methods with LOD and LOQ and measurement uncertainty when analytes are entered; QR mode reserved link, falling back to stamped; `supersessionAuthorization: never` with result corrections offered, since the rule sets no amendment procedure, though §300.301(e) makes altering test results a violation (to be confirmed in legal review); retention at least 3 years. From 25 TAC §300.203, §300.301, and §300.402, re-read 19 November 2026. |
+| `us-tx-hemp` | Tracking scheme `lot`, with the producer named by its Texas consumable-hemp licence or registration number; requires a `cultivator`, `processor`, or `manufacturer` party with address, sampler, lot number, received and analysis dates, expiry date, and delta-9 THC, total delta-9 THC, and total THC in `summary`; an overall result of pass or fail on a compliance, retest, or regulatory report, since a COA states whether the sample passed or failed (§300.101(10); a research or quality-control report may give none, to be confirmed in legal review); asks for methods with LOD and LOQ and measurement uncertainty when analytes are entered; QR mode reserved link, falling back to stamped; `supersessionAuthorization: never` with result corrections offered, since the rule sets no amendment procedure, though §300.301(e) makes altering test results a violation (to be confirmed in legal review); retention at least 3 years. From 25 TAC §300.101, §300.203, §300.301, and §300.402, re-read 19 November 2026. |
 
 Each further state is a new profile, written from that state's rules with citations.
 

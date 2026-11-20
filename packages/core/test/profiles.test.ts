@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
+  allowedValues,
   type CoaRecord,
   getProfile,
   JurisdictionProfileSchema,
@@ -51,6 +52,7 @@ describe("shipped profiles", () => {
       "expiryRequired",
       "supersessionAuthorization",
       "minimumRetentionYears",
+      "restrictedValues",
     ]) {
       expect(tx.citations[setting], setting).toBeDefined();
     }
@@ -169,6 +171,37 @@ describe("us-tx-hemp", () => {
     const d = txDraft();
     d.report.profile = "generic";
     expect(paths(validateDraft(tx, d).errors)).toContain("report.profile");
+  });
+
+  test("a compliance, retest, or regulatory COA states pass or fail; a research report need not", () => {
+    for (const purpose of ["compliance", "retest", "regulatory"] as const) {
+      const d = txDraft();
+      d.report.purpose = purpose;
+      d.report.result = "none";
+      const [e, ...rest] = validateDraft(tx, d).errors;
+      expect(rest).toEqual([]);
+      expect(e).toMatchObject({
+        path: "report.result",
+        message: `must be pass or fail for a ${purpose} report`,
+      });
+      expect(e?.citation).toMatch(/§300\.101\(10\)/);
+      d.report.result = "fail";
+      expect(validateDraft(tx, d).errors).toEqual([]);
+      expect(allowedValues(tx, "report.result", purpose)).toEqual(["pass", "fail"]);
+    }
+    for (const purpose of ["rnd", "qa", "other"] as const) {
+      const d = txDraft();
+      d.report.purpose = purpose;
+      d.report.result = "none";
+      expect(validateDraft(tx, d).errors).toEqual([]);
+      expect(allowedValues(tx, "report.result", purpose)).toBeUndefined();
+    }
+    // The generic profile restricts nothing.
+    const g = clone(coaRecord()) as CoaRecord;
+    g.report.profile = "generic";
+    g.report.result = "none";
+    expect(validateDraft(generic, g).errors).toEqual([]);
+    expect(allowedValues(generic, "report.result", "compliance")).toBeUndefined();
   });
 
   test("supersession: reason always; result corrections offered; no authorization required", () => {

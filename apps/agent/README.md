@@ -34,13 +34,14 @@ schtasks /Create /TN "coa-agent LC-7" /SC ONSTART /RU SYSTEM /RL LIMITED /TR `
 ## notarize
 
 ```
-coa-agent notarize <dir> [--watch] [--kind raw-data] [--instrument <name>] [--settle 600] [--interval 60] [--dry-run]
+coa-agent notarize <dir> [--watch] [--kind raw-data] [--instrument <name>] [--sample-ids <re>] [--settle 600] [--interval 60] [--dry-run]
 ```
 
 - **Runs.** Each folder or file directly in `<dir>` is a run, and each run is one evidence leaf, with paths relative to `<dir>` (`run-42/data.raw`).
 - **Still first.** A run is notarized once nothing in it has changed for the settle time (10 minutes), and no file changed while it was hashed.
 - **Once.** The state file remembers each run's manifest, so it is sent once, and each file's hash by size and modification time, so unchanged data is not hashed again. A run that changes later is notarized again; the earlier leaf still proves what it held.
 - **Never lost.** Every manifest is written to the spool before it is sent. While the API cannot be reached it waits there, and goes on a later pass under the same Idempotency-Key, so it is never sent twice. A manifest the API refuses moves to `spool\failed\` with the reason.
+- **Samples.** With `--sample-ids <re>`, each match of the regular expression in the run's file paths, its first group if it has one, is a lab sample ID, and the leaf names them (spec 6.4 `labSampleIds`), so the console's **Find evidence for sample** finds it. For files like `L000123_inj1.raw`: `--sample-ids "(L\d{6})_"`. A run with none, or more than 1,000, is sent without IDs, and the log says why. The IDs are in the manifest's leaf, which the service keeps; like the manifest, they never go on the chain.
 - **Left out.** Links and junctions are not followed. `Thumbs.db`, `desktop.ini`, `.DS_Store`, and Office's `~$` lock files are ignored.
 
 Without `--watch` it makes one pass and exits, which suits a scheduled task that runs every few minutes.

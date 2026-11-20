@@ -26,7 +26,7 @@ Keep it current: whoever finishes, finds, or decides something updates this file
 - [ ] **P10.5** A fluent speaker reviews the Spanish text in [docs/spanish-review.md](docs/spanish-review.md). A screen reader pass is recommended before launch; its script is in [docs/accessibility.md](docs/accessibility.md#before-launch).
 - [ ] **P10.7** The forced-inclusion rehearsal on the test networks (needs P8.4); the checklist is in [RB-07](docs/runbooks/RB-07-forced-inclusion.md). Set the notification times bracketed in [RB-09](docs/runbooks/RB-09-incident-response.md).
 - [ ] **P10.8** Counsel reviews the [client terms template](docs/legal/client-terms-template.md) and its nine questions (spec O6).
-- [ ] **The Texas rule's reading** (spec O6; [legal plan](docs/legal/legal-plan.md) question 12): since March 2026, 25 TAC §300.301(e) makes altering "the results of a laboratory test" a violation without any intent to deceive, and the rule sets no amendment procedure. Counsel confirms whether the `us-tx-hemp` profile may keep offering open result corrections.
+- [ ] **The Texas rule's reading** (spec O6; [legal plan](docs/legal/legal-plan.md) question 12): since March 2026, 25 TAC §300.301(e) makes altering "the results of a laboratory test" a violation without any intent to deceive, and the rule sets no amendment procedure. Counsel confirms whether the `us-tx-hemp` profile may keep offering open result corrections, and whether a research or quality-control report may give no pass or fail (§300.101(10)).
 - [ ] **P10.9** Buy ASTM D8558-25 (spec O8); conformance notes are written against it after.
 
 ### Phase 11: launch
@@ -55,13 +55,8 @@ Found while building, each with where it is described. None lets anyone forge, a
 - [ ] Production: a database login with only the `app` role's rights, migrations run apart, and private endpoints (Phase 11).
 - [ ] A shared store for rate limits once there is more than one API instance.
 
-### Console and agent ([validation pack](docs/validation/README.md))
-
-- [ ] The lab agent's evidence carries no lab sample IDs.
-
 ### Profiles
 
-- [ ] Texas: a COA must state whether the sample passed or failed (25 TAC §300.101(10)), but a profile cannot yet refuse an overall result of `none`; it would need a way to restrict a field's values.
 - [ ] Michigan, New York, California, Florida, Oregon, Massachusetts: no profile yet. What each rule asks is in [SPEC.md 9.9](SPEC.md#99-jurisdiction-profiles); a profile is written from the rule's current text when a lab there is in view.
 
 ### Accessibility ([docs/accessibility.md](docs/accessibility.md#open))
