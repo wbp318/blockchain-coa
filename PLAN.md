@@ -477,6 +477,7 @@ Notes:
     - The console has no button to unpublish a COA (the API does it).
     - The lab agent's evidence carries no lab sample IDs.
     - A new draft starts with the overall result at Pass.
+    - Since closed, after P10.10 (2026-11-19), without the owner: the unpublish button, no default overall result, and lab sample IDs on the agent's evidence when the lab gives a pattern for its file names (`--sample-ids`). [CHANGELOG.md](CHANGELOG.md), Unreleased, has each.
 
 - P10.7 (in progress 2026-11-19; done up to the owner: the forced-inclusion rehearsal on the test networks waits for P8.4):
   - The runbooks are in [docs/runbooks/](docs/runbooks/README.md), with a table from each alert to the runbook that handles it. Writing them found three things a runbook could not yet do, each built and tested here.
@@ -487,6 +488,7 @@ Notes:
   - **Forced inclusion (rule R4, T13).** `chain:force` ([force.ts](apps/worker/src/force.ts)) plans the deposit of the worker's oldest waiting operations through Base's portal on Ethereum, batched as the worker would, and with `--send` signs it with the service's own key; the worker confirms the records from the chain once they land. Rehearsed on local chains with the derivation simulated. **[OWNER]** R4 asks for the rehearsal on the test networks: it needs the contract on Base Sepolia and Sepolia (P8.4) and a funded test signer; the checklist is in the runbook.
   - Requirements UR-46 (moving chains) and UR-47 (forced inclusion) added to the validation pack, and the new tests traced under UR-37 and UR-38.
   - The gaps that remain are listed in [docs/runbooks/README.md](docs/runbooks/README.md#gaps-found-while-writing-these): no key onto a chain a lab moved from, no command to reactivate a retired signer, `chain:reconcile` blind to a past registry and to seals recorded after a backup, `chain:force --send` needing the worker stopped where staging runs commands inside it, no `registerIssuer` printer, no re-encryption under a new secrets master key. RB-09's notification times are bracketed for the owner to set.
+  - Since closed, after P10.10 (2026-11-19), without the owner: a new key onto a chain the lab moved from (`signer:add-chain`), `signer:reactivate`, `chain:reconcile` reading every registry the lab used and rebuilding seals recorded after a backup, `issuer:register-call` and `issuer:registered`, and `secrets:reseal` for a new master key. What remains is in [TODO.md](TODO.md).
 
 - P10.8 (in progress 2026-11-19; the legal review waits for the owner):
   - The template is [docs/legal/client-terms-template.md](docs/legal/client-terms-template.md): the wording a lab adds to its terms with the producers it tests for, so they are told in advance what becomes public (ISO/IEC 17025 4.2; spec 10.3). A plain-language notice for quotes and submission forms; twelve clauses for the service terms; an acknowledgment line for the sample submission form; nine questions for counsel; and an appendix of what each kind of reader can see, field by field, so counsel can check the wording against the system.
