@@ -16,8 +16,10 @@
 //   chain:reconcile --org <slug> [--fix] [--from-block <n>]
 //     After a restore (spec 9.8; plan P8.8): compare the database with the registry, report each
 //     difference, and with --fix rebuild what the chain shows. CHAINS gives the RPC endpoints, as
-//     for the worker; --from-block defaults to EVENTS_FROM_BLOCK for the chain, else 0. Exits 1
-//     while differences remain.
+//     for the worker, for every chain the lab records on, has moved from, or seals into;
+//     --from-block defaults to EVENTS_FROM_BLOCK for the records chain, else 0, and the other
+//     chains start at their EVENTS_FROM_BLOCK. Seals on the seal chain the database does not know
+//     are found, and with --fix rebuilt. Exits 1 while differences remain.
 //   signer:void-report --org <slug> --chain <id> --signer <address> --from <time>
 //     After the issuer admin invalidated a signer from <time> (spec 7.3, S8; runbook RB-04):
 //     every action it took on that chain's registry since, each marked genuine (a transaction the
@@ -321,10 +323,32 @@ async function orgCommand(): Promise<void> {
       const rpc = rpcFor(org.chainId);
       if (rpc === undefined) throw new Error(`CHAINS has no endpoint for chain ${org.chainId}`);
       const sealRpc = org.sealChainId === null ? undefined : rpcFor(org.sealChainId);
-      const fromEnv = (env["EVENTS_FROM_BLOCK"] ?? "")
-        .split(",")
-        .map((p) => p.trim().split("="))
-        .find(([id]) => Number(id) === org.chainId)?.[1];
+      // A lab that seals: its seals are checked too, including any the database does not know.
+      if (org.sealChainId !== null && sealRpc === undefined)
+        throw new Error(`CHAINS has no endpoint for chain ${org.sealChainId}, the seal chain`);
+      const startOf = (chainId: number) =>
+        (env["EVENTS_FROM_BLOCK"] ?? "")
+          .split(",")
+          .map((p) => p.trim().split("="))
+          .find(([id]) => Number(id) === chainId)?.[1];
+      const fromEnv = startOf(org.chainId);
+      // Each chain the lab moved from: its records there are checked against that chain.
+      const past = new Map(
+        pastRecordsOf(org.settings).map((p) => {
+          const pastRpc = rpcFor(p.chainId);
+          if (pastRpc === undefined)
+            throw new Error(
+              `CHAINS has no endpoint for chain ${p.chainId}, where ${org.slug} has records from before it moved`,
+            );
+          return [
+            p.chainId,
+            {
+              port: new ViemChainPort(p.chainId, pastRpc),
+              fromBlock: BigInt(startOf(p.chainId) ?? 0),
+            },
+          ] as const;
+        }),
+      );
       const report = await reconcile(
         db,
         {
@@ -350,13 +374,17 @@ async function orgCommand(): Promise<void> {
           fromBlock: BigInt(values["from-block"] ?? fromEnv ?? 0),
           fix: values.fix === true,
           now: new Date(),
+          past,
           ...(sealRpc && org.sealChainId !== null
-            ? { sealPort: new ViemChainPort(org.sealChainId, sealRpc) }
+            ? {
+                sealPort: new ViemChainPort(org.sealChainId, sealRpc),
+                sealFromBlock: BigInt(startOf(org.sealChainId) ?? 0),
+              }
             : {}),
         },
       );
       const lines = [
-        `${org.slug}: ${report.onChain} records on the chain, ${report.inDatabase} in the database`,
+        `${org.slug}: ${report.onChain} records on ${report.chains.length === 1 ? `chain ${report.chains[0]}` : `chains ${report.chains.join(", ")}`}, ${report.inDatabase} in the database`,
         ...report.differences.map(
           (d) => `  ${d.fixed ? "fixed" : "found"} ${d.kind} ${d.recordHash}: ${d.detail}`,
         ),

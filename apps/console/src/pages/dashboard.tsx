@@ -89,6 +89,8 @@ export const ACTIONS: Record<string, string> = {
   "chain.op.requeue": "queued a dropped transaction again",
   "chain.reattest.queue": "queued records to re-attest",
   "chain.force": "forced records in through Ethereum",
+  "chain.reconcile.check": "checked the database against the chain",
+  "chain.reconcile.fix": "repaired the database from the chain",
   "seal.create": "sealed the records into Ethereum",
   "audit.checkpoint": "made an audit-log checkpoint",
   "audit.export": "exported the audit log",

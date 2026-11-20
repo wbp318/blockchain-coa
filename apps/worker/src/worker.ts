@@ -1057,6 +1057,13 @@ export class AnchorWorker {
             target: [chainRecords.orgId, chainRecords.recordHash],
             set: { effective: 1, updatedAt: now },
           });
+        // A successor supersedes the record it replaces (7.2), as the registry now says.
+        if (p.supersedes !== ZERO_HASH) {
+          await tx
+            .update(chainRecords)
+            .set({ effective: 2, updatedAt: now })
+            .where(and(eq(chainRecords.recordHash, p.supersedes), eq(chainRecords.effective, 1)));
+        }
         await tx
           .update(intakes)
           .set({ state: "recorded" })
@@ -1135,6 +1142,17 @@ export class AnchorWorker {
         .update(chainRecords)
         .set({ effective: 1, updatedAt: now })
         .where(and(inArray(chainRecords.recordHash, revokes), eq(chainRecords.effective, 3)));
+    }
+    // A successor no longer on the chain no longer supersedes what it replaced.
+    const replaced = ops
+      .filter((o) => o.op === "record")
+      .map((o) => (o.payload as RecordPayload).supersedes)
+      .filter((h) => h !== ZERO_HASH);
+    if (replaced.length > 0) {
+      await tx
+        .update(chainRecords)
+        .set({ effective: 1, updatedAt: now })
+        .where(and(inArray(chainRecords.recordHash, replaced), eq(chainRecords.effective, 2)));
     }
     await appendAudit(
       tx,

@@ -189,9 +189,11 @@ pnpm --filter @vcoa/worker chain:reconcile --org demo-lab          # report only
 pnpm --filter @vcoa/worker chain:reconcile --org demo-lab --fix    # repair what the chain shows
 ```
 
-It reads every `Recorded` event of the issuer (`CHAINS` gives the endpoints; `--from-block`, or
-`EVENTS_FROM_BLOCK`, where to start) and every recorded seal on the seal chain, and compares them
-with `chain_records`, the outbox, and `seals`:
+It reads every `Recorded` event of the issuer on each records registry the lab has used, the
+current one and any it moved from, each from its own chain (`CHAINS` gives the endpoints, and must
+list every one; `--from-block`, or `EVENTS_FROM_BLOCK`, where to start), and every seal of the lab's
+on the seal chain, and compares them with `chain_records`, the outbox, and `seals`. A record is
+repaired only on the chain it was sent to.
 
 | Difference | Meaning | With `--fix` |
 |---|---|---|
@@ -201,11 +203,14 @@ with `chain_records`, the outbox, and `seals`:
 | `anchor-differs` | Another block or transaction | The chain's is kept |
 | `status-differs` | Another effective status, e.g. withdrawn after the backup | `chain_records` follows the chain; a lost revocation notice is reported |
 | `seal-not-on-chain` | A recorded seal the seal chain does not have | Re-queued |
+| `seal-unknown-to-service` | A seal of the lab's on the seal chain that the database does not have: made after the backup. Left so, the worker would seal the same blocks again, a second seal after the same one | Rebuilt: the records chain's logs after the newest seal the database has, up to the block whose document hashes to the seal on the chain; stored with its leaves as recorded |
 
 Both runs are in the audit log. It exits 1 while differences remain. [test/restore.test.ts](test/restore.test.ts) is the
 rehearsal: a lab works, the database is backed up mid-stream, the lab keeps working, the backup is
 restored; the check finds each difference, the fix repairs them, and the worker then carries on
-without recording anything twice.
+without recording anything twice. [test/scenarios.test.ts](test/scenarios.test.ts), "moving to
+another chain", restores a lab that moved: both registries are read, and the day's two lost seals,
+one per registry, are rebuilt exactly.
 
 ## Re-attestation after a key compromise (scenario S8)
 

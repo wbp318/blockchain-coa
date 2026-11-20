@@ -163,7 +163,6 @@ Steps that have no tool yet, or where the code and the spec differ. Each runbook
 
 | Gap | Runbooks |
 |---|---|
-| `chain:reconcile` checks only the current records registry and the seals the database knows. It does not check a registry the lab moved from, or look for seals recorded after the backup. | [RB-06](RB-06-restore.md) |
 | `chain:force --send` needs the worker stopped, but staging runs operator commands inside the worker's own container. No job in the template runs a worker command with the worker stopped. | [RB-07](RB-07-forced-inclusion.md) |
 | The contract deploys only to the five chains its script knows, and no tool verifies its source on a block explorer or Sourcify. | [RB-01](RB-01-deploy.md), [RB-08](RB-08-move-to-another-chain.md) |
 | No tool re-encrypts the secret store under a new `SECRETS_MASTER_KEY`. | [RB-09](RB-09-incident-response.md) |

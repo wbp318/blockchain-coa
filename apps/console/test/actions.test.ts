@@ -8,10 +8,13 @@ const sources = import.meta.glob(
   { query: "?raw", import: "default", eager: true },
 ) as Record<string, string>;
 
+// `action: "a.b"`, or a choice of them on the same line (`action: fix ? "a.b" : "a.c"`).
 const written = new Set(
   Object.values(sources).flatMap((text) =>
-    [...text.matchAll(/\baction: "([a-z][a-z0-9-]*(?:\.[a-z0-9-]+)+)"/g)].map(
-      (m) => m[1] as string,
+    [...text.matchAll(/\baction: ([^,\n]*)/g)].flatMap((m) =>
+      [...(m[1] as string).matchAll(/"([a-z][a-z0-9-]*(?:\.[a-z0-9-]+)+)"/g)].map(
+        (q) => q[1] as string,
+      ),
     ),
   ),
 );

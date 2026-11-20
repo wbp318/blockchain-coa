@@ -18,7 +18,7 @@ Recover the database from its point-in-time backups, then use the chain as the c
 ## Preconditions
 
 - Point-in-time backups. Staging keeps 7 days (`backupRetentionDays` in [main.bicep](../../tools/infra/main.bicep)).
-- The worker's `CHAINS` reaches the records chain and the seal chain, and `EVENTS_FROM_BLOCK` gives each registry's deployment block, which is where the check starts reading.
+- The worker's `CHAINS` reaches the records chain, the seal chain, and every chain a lab moved from, and `EVENTS_FROM_BLOCK` gives each registry's deployment block, which is where the check starts reading. The check refuses to run without an endpoint for each.
 - The organizations' slugs: the check runs once per organization.
 
 ## Steps
@@ -54,14 +54,13 @@ Recover the database from its point-in-time backups, then use the chain as the c
    | `anchor-differs` | Recorded in another block or transaction | The chain's is kept |
    | `status-differs` | Another effective status, for example withdrawn after the restore time | The record row follows the chain; a withdrawal notice that is lost is reported |
    | `seal-not-on-chain` | A seal the database has as recorded, which the seal chain does not have | Queued again |
+   | `seal-unknown-to-service` | A seal of the lab's on the seal chain that the database does not have: recorded after the restore time | Rebuilt from the records chain and stored as recorded; the line says which blocks it covers |
 
-   Anything of the last four kinds is worth understanding before it is repaired.
+   For a lab that moved chains, each line about a registry other than the current one names its chain. Anything of `not-on-chain`, `anchor-differs`, `status-differs`, or `seal-not-on-chain` is worth understanding before it is repaired.
 
-6. **Look for seals recorded after the restore time** (gap). The check compares the seals the database knows with the seal chain, but does not look for seals the database does not know. If the worker recorded a seal after the restore time, then on the restored database it would make another seal over the same blocks, a conflict that `coa-verify seal` reports ([SPEC.md 8.5](../../SPEC.md#85-the-ethereum-seal-normative)). On the seal chain's block explorer, look at the registry's `Recorded` events for the lab's seal issuer after the restore time. Seals are made once a day, shortly after 00:00 UTC. If there is one, do not start the worker on the restored database: no tool rebuilds the seal's document yet, and the owner decides what to do.
+6. **Seals recorded after the restore time.** If the worker recorded a seal after the restore time, then on the restored database it would make another seal over the same blocks, a second seal after the same one, which `coa-verify seal` reports as a conflict ([SPEC.md 8.5](../../SPEC.md#85-the-ethereum-seal-normative)). The check lists each such seal as `seal-unknown-to-service`, and `--fix` rebuilds it: the seal's hash is on the chain, its logs are on the records chain, and the tool finds the block range whose document has that hash. Do not start the worker on the restored database while a `seal-unknown-to-service` line says `found`. One that `--fix` cannot rebuild (the line says so) is not one the service made after its newest seal in the database: stop, and the owner decides what to do.
 
-   Also a gap: for a lab that moved chains, the check does not read the registry it moved from.
-
-7. **Repair what the chain shows,** with the same command and `--fix`. Each line then says `fixed` or `found`. `unknown-to-service` lines are never fixed, so the command still exits 1 if there are any.
+7. **Repair what the chain shows,** with the same command and `--fix`. Each line then says `fixed` or `found`. `unknown-to-service` lines are never fixed, so the command still exits 1 if there are any. A seal rebuilt with the first run can let a later lost seal be rebuilt; the first run handles them in order, so one run is enough unless a line says otherwise.
 
 8. **Switch the apps to the restored server.** Set the `database-url` secret to the restored server's address, then restart both apps so they read it. These commands have not yet been run on staging:
 

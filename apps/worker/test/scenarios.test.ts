@@ -30,8 +30,12 @@ import {
   alerts,
   auditLog,
   chainOps,
+  type Database,
   enqueueChainOp,
+  evidenceBatches,
   moveRecordsChain,
+  openDatabase,
+  organizations,
   sealLeaves,
   seals,
   setSealer,
@@ -68,8 +72,10 @@ import {
   planForcedInclusion,
   queueReattestation,
   queueRedo,
+  reconcile,
   sendForcedInclusion,
   voidReport,
+  type WorkerOrg,
 } from "../src/index.ts";
 import { type LocalChain, startChain } from "./chain.ts";
 
@@ -994,6 +1000,9 @@ describe("moving to another chain (spec 8.7; plan P10.7)", () => {
       expect((await l.verify(l.link(corrected), [], both)).verdict).toBe("REVOKED");
       expect((await l.verify(l.link(after.coaId), [], both)).verdict).toBe("REVOKED");
 
+      // A backup of the database now, before the day's seals; restored below.
+      const backup = await (l.env.db.dump as NonNullable<Database["dump"]>)();
+
       // The next day's seals (8.5): each registry has its own chain of seals, the new one from
       // its registration, the old one carrying on, so the correction made there is sealed too.
       chain.port.finalized = undefined;
@@ -1015,6 +1024,108 @@ describe("moving to another chain (spec 8.7; plan P10.7)", () => {
         const r = await l.verify(l.link(coaId), sealOpts, both);
         expect(r.extended?.find((c) => c.id === "seal.inclusion")?.outcome, coaId).toBe("pass");
       }
+
+      // The restore check (spec 9.8; runbook RB-06) reads both registries, each record against
+      // its own chain: on the live database it finds nothing, where reading only the new
+      // registry would call every record on the old one missing, and --fix would unrecord them.
+      const orgOf = async (db: Database): Promise<WorkerOrg> => {
+        const [o] = await db.asSystem((tx) =>
+          tx.select().from(organizations).where(eq(organizations.id, l.env.orgId)),
+        );
+        if (o === undefined) throw new Error("no organization");
+        return {
+          id: o.id,
+          slug: o.slug,
+          chainId: o.chainId,
+          registry: o.registry as Hex,
+          issuerId: o.issuerId,
+          settings: o.settings,
+          seal: {
+            chainId: SEAL_CHAIN_ID,
+            registry: o.sealRegistry as Hex,
+            issuerId: o.sealIssuerId as number,
+            fromBlock: o.sealFromBlock as number,
+          },
+        };
+      };
+      const check = async (db: Database, fix: boolean) =>
+        reconcile(db, await orgOf(db), next.port, {
+          fromBlock: 0n,
+          fix,
+          now: l.env.clock.now(),
+          past: new Map([[chain.chainId, { port: chain.port, fromBlock: 0n }]]),
+          sealPort: sealChain.port,
+        });
+      const live = await check(l.env.db, false);
+      expect(live.chains).toEqual([next.chainId, chain.chainId]);
+      expect(live.differences).toEqual([]);
+      await expect(
+        reconcile(l.env.db, await orgOf(l.env.db), next.port, {
+          fromBlock: 0n,
+          fix: false,
+          now: l.env.clock.now(),
+        }),
+      ).rejects.toThrow(`no endpoint for chain ${chain.chainId}`);
+
+      // Restored from the backup, the database lacks both of the day's seals. Left so, the worker
+      // would seal the same blocks again: a second seal after the same one. They are found, and
+      // rebuilt from the records chains, the same documents and leaves, found by their hashes.
+      const restored = await openDatabase({ loadDataDir: backup });
+      const lost = await check(restored, false);
+      const ofKind = (r: typeof lost, kind: string) => r.differences.filter((d) => d.kind === kind);
+      expect(ofKind(lost, "seal-unknown-to-service").map((d) => [d.recordHash, d.fixed])).toEqual(
+        made.map((m) => [m.sealHash, false]),
+      );
+      // And the day's audit-log checkpoint, whose evidence batch was made after the backup.
+      const batches = await l.env.db.withOrg(l.env.orgId, (tx) =>
+        tx.select().from(evidenceBatches),
+      );
+      expect(ofKind(lost, "unknown-to-service").map((d) => d.recordHash)).toEqual([
+        batches.at(-1)?.root,
+      ]);
+      expect(lost.differences).toHaveLength(3);
+      const rebuilt = await check(restored, true);
+      expect(ofKind(rebuilt, "seal-unknown-to-service").map((d) => d.fixed)).toEqual([true, true]);
+      const leavesOf = async (db: Database) =>
+        (await db.withOrg(l.env.orgId, (tx) => tx.select().from(sealLeaves))).map((r) => [
+          r.sealHash,
+          r.leafIndex,
+          r.log,
+        ]);
+      const sealsOf = async (db: Database) =>
+        (await db.withOrg(l.env.orgId, (tx) => tx.select().from(seals)))
+          .map((r) => [r.sealHash, r.document, r.fromBlock, r.toBlock, r.txHash, r.blockNumber])
+          .sort();
+      expect(await sealsOf(restored)).toEqual(await sealsOf(l.env.db));
+      expect((await leavesOf(restored)).sort()).toEqual((await leavesOf(l.env.db)).sort());
+      expect((await check(restored, false)).differences.map((d) => d.kind)).toEqual([
+        "unknown-to-service",
+      ]);
+
+      // A worker on the restored database goes on from the rebuilt seals: no second seal after
+      // the same one, on either registry.
+      const onRestored = new AnchorWorker({
+        db: restored,
+        chains: new Map<number, ChainPort>([
+          [chain.chainId, chain.port],
+          [SEAL_CHAIN_ID, sealChain.port],
+          [next.chainId, next.port],
+        ]),
+        signerFor: async () => l.signer(),
+        now: l.env.clock.now,
+        log: () => {},
+      });
+      l.env.clock.advance(86_400);
+      for (let i = 0; i < 4; i++) await onRestored.tick();
+      const follows = (await restored.withOrg(l.env.orgId, (tx) => tx.select().from(seals))).map(
+        (r) => {
+          const d = r.document as { issuer: { chainId: number }; prev?: string };
+          return `${d.issuer.chainId} after ${d.prev ?? "nothing"}`;
+        },
+      );
+      expect(follows.length).toBeGreaterThanOrEqual(2);
+      expect(new Set(follows).size).toBe(follows.length);
+      await restored.close();
     } finally {
       chain.port.finalized = 0n;
       next.stop();
