@@ -12,9 +12,20 @@ Until launch no lab uses the system, so the impact is stated for the record and 
 
 ## Unreleased
 
-- **Cotton traceability, a prototype (C1).** `pnpm demo:cotton` follows one fictional lot of upland cotton from gin to mill on a local chain: the gin, the classing office, the warehouse and the mill each sign their own step under one lot reference, and `coa-verify` reads the whole history. It uses the protocol as it is (HVI values as analytes in an "other" panel, cotton fields in `ext`); nothing in the protocol, the contract or the reporting path changed. Validation impact: none. See [docs/cotton-traceability.md](docs/cotton-traceability.md).
-Phase 10, hardening (P10.1 to P10.8 and P10.10 so far).
+Nothing yet.
 
+## 0.10.0 (2026-12-16)
+
+Phase 10, hardening, in progress (P10.1 to P10.8 and P10.10 so far), the repository made public, and a first cotton prototype.
+
+- **Cotton traceability, a prototype (C1).** `pnpm demo:cotton` follows one fictional lot of upland cotton from gin to mill on a local chain: the gin, the classing office, the warehouse and the mill each sign their own step under one lot reference, and `coa-verify` reads the whole history. It uses the protocol as it is (HVI values as analytes in an "other" panel, cotton fields in `ext`); nothing in the protocol, the contract or the reporting path changed. Validation impact: none. See [docs/cotton-traceability.md](docs/cotton-traceability.md).
+- **Public, all rights reserved (2026-12-15).** The repository is public so CI runs without billing. [LICENSE](LICENSE), [NOTICE.md](NOTICE.md), and the README now open with a plain statement that visibility grants no right to copy, run, build on, or train on any of it, and the repository description says so too. The history is public as published, including the financial and legal documents. A secret scan of the whole history found nothing.
+- **Owner startup guard.** The API, the worker, and the gateway refuse to start unless `VCOA_OWNER_TOKEN` hashes to the owner's token ([packages/db/src/license-guard.ts](packages/db/src/license-guard.ts)). A deterrent and a statement of terms, not a security control: the source is readable. CI and the container smoke tests pass the token from a repository secret, which forks cannot read. The token's hash is allowlisted in [.gitleaks.toml](.gitleaks.toml) as a public value.
+- **Dependencies.** `ws` is overridden to 8.23 or later (GHSA-37g9-w4hg-h9qr, memory exhaustion); a stale acceptance in [audit-policy.json](audit-policy.json) is gone.
+- **Console, on a narrow screen.** A record form's fieldsets may shrink below their content, and a long badge or address in a definition list wraps, so nothing scrolls sideways at 320 pixels (found when CI ran again on Linux).
+- **Tests.** The keyboard-only verifier test waits for the page, excuses only a first Tab spent on document focus, and polls its focus checks after a navigation; the console's 320-pixel page-width check polls. These were timing flakes, not product bugs.
+- **CI.** Runs `pnpm demo:cotton` after `pnpm demo`; the first full green run since 2026-11-17. Branch protection on `main`: a pull request and the six required checks.
+- **Docs.** The README gains the cotton lot, the on-chain record kinds, the CI pipeline, and a phase-status diagram; [docs/cotton-traceability.md](docs/cotton-traceability.md) is new.
 - **Threats (P10.1).** A test for every threat in the threat model that has a defence, kept so by `pnpm test`. Two defences added on the way: a link's `?rpc=` endpoints are added to the lab's and must agree with them, so they can make a check fail but never pass (T12); and an hour of unusual volume raises an alert (T9).
 - **A second verifier (P10.2).** `pyverify`, in Python with the standard library only, written from the protocol document, reaches the same verdict as `core` on every test vector and by replay. Two defects in `core` found and fixed: a record in the finalized block itself counted as not final, and a pinned issuer's batch proof ignored the verification host's document.
 - **Security (P10.3).** A security checklist ([docs/security.md](docs/security.md)); the dependency audit and secret scanning in CI; GitHub Actions pinned by commit. Sign-in limits per account, address, and second factor, with the same cost for an unknown account; the session token replaced when the second factor is confirmed; the public rate limit keyed on the proxy's address; security headers and body limits on every API answer; `coa-agent` refuses plain HTTP except to the same computer.
@@ -43,7 +54,7 @@ Phase 10, hardening (P10.1 to P10.8 and P10.10 so far).
 - **The audit log in words.** The dashboard and the audit log's page had no words for 25 of the 51 actions the services record, among them every signer, batch reference key, seal, and evidence action, and the password changes; they showed only the code. Each now has words, and a test fails if an action is added without them.
 - **Passwords.** A user changes their own password under **Your account**, with the current one and a fresh code; their other sessions end. An administrator gives another user a new password from **Settings > Users**, shown once; that user's sessions end. Spec 9.1 says so, and requirement UR-48 traces it.
 
-Validation impact: **Re-qualify**. Sign-in, the console's issuing flow, the verifier, and the API all changed.
+Validation impact: **Re-qualify**. Sign-in, the console's issuing flow, the verifier, and the API all changed, and the API, the worker, and the gateway now start only with the owner's token.
 
 ## 0.9.1 (2026-11-17)
 
