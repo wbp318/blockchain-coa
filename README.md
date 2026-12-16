@@ -423,7 +423,7 @@ Today each lab's batch history covers only that lab. If a state runs one batch-r
 
 ### Beyond cannabis: a cotton lot
 
-Nothing in the protocol is specific to cannabis. As a prototype, `pnpm demo:cotton` follows one fictional lot of upland cotton from gin to mill on a local chain. The gin, the classing office, the warehouse and the mill each sign their own step with their own key, all under one lot reference, and `coa-verify` checks the HVI classing certificate. It uses the protocol as it is: HVI values are analytes in an `other` panel, and cotton fields ride in `ext`. A second prototype, `pnpm demo:cotton-network`, makes every party an issuer of its own, joined by a lot authority that hands out the one lot reference, and reads the lot's history across all four. The classing office also commits to each bale in one Merkle root, so a single bale's file and proof can be checked against the certificate. See [docs/cotton-traceability.md](docs/cotton-traceability.md).
+Nothing in the protocol is specific to cannabis. As a prototype, `pnpm demo:cotton` follows one fictional lot of upland cotton from gin to mill on a local chain. The gin, the classing office, the warehouse and the mill each sign their own step with their own key, all under one lot reference, and `coa-verify` checks the HVI classing certificate. It uses the protocol as it is: HVI values are analytes in an `other` panel, and cotton fields ride in `ext`. A second prototype, `pnpm demo:cotton-network`, makes every party an issuer of its own, joined by a lot authority that hands out the one lot reference, and reads the lot's history across all four. The classing office also commits to each bale in one Merkle root, so a single bale's file and proof can be checked against the certificate, in code and on the verifier's `/bale` page. See [docs/cotton-traceability.md](docs/cotton-traceability.md).
 
 ```mermaid
 flowchart LR
@@ -593,7 +593,7 @@ flowchart LR
 
 ## Status
 
-As of 2026-12-15 (the repository is public, with all rights reserved; nothing is deployed and there are no customers yet):
+As of 2026-12-16 (release v0.10.1; the repository is public, with all rights reserved; nothing is deployed and there are no customers yet):
 
 ```mermaid
 flowchart LR
@@ -608,15 +608,18 @@ flowchart LR
     classDef todo fill:#e5e7eb,stroke:#6b7280,color:#1f2937
 ```
 
-The list below is as of 2026-11-12; PLAN.md is the current record.
+The list below is as of 2026-12-16; PLAN.md is the full record.
 
 - **Done:** the protocol library, the registry contract, the `coa-verify` CLI and a Python verifier, and a walking skeleton that runs the whole flow on a local chain (phases 0 to 3).
 - **Done:** phase 4, the service: the database, sign-in with a second factor, the hash-chained audit log, intakes, COAs (upload, approve, supersede, revoke, QR artwork, proof bundles), the public endpoints, and the anchor worker that records approved records on-chain. End-to-end tests run the API, the worker, a local chain, and `coa-verify` through every scenario, with failures injected.
-- **Done:** phase 5, the public verifier: a page that checks a COA in the visitor's own browser against the blockchain, by link or by dropping in the PDF (never uploaded), in English and Spanish, with batch history, a PDF viewer, strict security headers, a phone-speed budget, and a reproducible build whose hash is published.
+- **Done:** phase 5, the public verifier: a page that checks a COA in the visitor's own browser against the blockchain, by link or by dropping in the PDF (never uploaded), in English and Spanish, with batch history, a PDF viewer, strict security headers, a phone-speed budget, and a reproducible build whose hash is published. It also has a page to check one bale of a lot, from its proof file.
 - **Done:** phase 6, the lab console: sign-in with an authenticator app; intakes and COAs following the lab's state rules, with a preview drawn by the verifier itself; corrections and withdrawals; QR codes, print sheets, and stamped PDFs; a dashboard with alerts; settings for staff, API keys, and the lab's details, with the changes only the lab's own wallet can make prepared for it and confirmed from the chain; and the audit log with export. A browser test takes an empty organization to a verified COA using only the console and the verifier.
 - **Done:** phase 7, batch history: the lab's batch reference keys are kept encrypted, backed up offline, replaced, or declared lost without splitting a batch's history; readers see every sample and COA recorded for a batch with its purpose and what became of it, from the chain alone if the lab's server is down; tests show a lab cannot hide a retest and the chain gives nothing away about which batch is which.
 - **In progress:** phase 8, public test networks. Done: the production signer (Azure Key Vault, or AWS KMS), the daily Ethereum seal with `coa-verify seal`, monitoring and alerts that reach the operator, the backup and restore rehearsal with the tool that rebuilds chain state, and the two-lab policy demo. Staging on Azure is prepared up to the owner's part (the Bicep template, the container images, the deploy workflow). Waiting on the owner: the Azure subscription and a domain, the RPC providers, the licence decision, deployment to the test networks, and the three-day soak test. The owner's review of the console (checkpoint 2) is deferred and still open, and the policy explainer awaits the owner's review.
-- **Then:** phase 9 (evidence of raw data, the lab agent, audit packages), phase 10 (hardening), phase 11 (launch on mainnet), and phase 12 (state mode and transparency reports in full).
+- **Done:** phase 9, evidence of raw data, the lab agent, and audit packages (2026-11-17): the end-to-end scenario passes, and a COA verifies by replay with the records chain never read.
+- **In progress:** phase 10, hardening. Done: a test for every threat with a defence (P10.1), the independent Python verifier (P10.2), the security checklist with dependency and secret scanning in CI (P10.3), the validation pack (P10.6), and the re-read of every cited rule (P10.10). Done up to the owner's part: P10.4 (the contract's independent review), P10.5 (the Spanish review), P10.7 (the forced-inclusion rehearsal on the test networks), and P10.8 (the legal review of the client terms). The owner's: ASTM D8558-25 (P10.9). CI is green again on Windows and Linux.
+- **Also built, outside the numbered phases:** a cotton traceability prototype (`pnpm demo:cotton`, `pnpm demo:cotton-network`, and the verifier's `/bale` page): every party its own issuer, joined by a lot authority, down to one bale. Released in v0.10.0 and v0.10.1; see [docs/cotton-traceability.md](docs/cotton-traceability.md).
+- **Then:** phase 11 (launch on mainnet) and phase 12 (state mode and transparency reports in full).
 
 See [PLAN.md](PLAN.md) for every task.
 

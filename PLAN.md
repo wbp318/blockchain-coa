@@ -604,3 +604,4 @@ Work that is not code and can run alongside the build.
 | 10 Hardening | In progress (started 2026-11-17, Phase 8 still waiting on the owner): P10.1 to P10.3, P10.6, and P10.10 done; P10.4, P10.5, P10.7, and P10.8 done up to the owner (the contract's independent review, the Spanish review, the forced-inclusion rehearsal on the test networks, the legal review of the client terms); CI waits on the owner's GitHub billing |
 | 11 Launch | Not started |
 | 12 State mode and transparency | Not started |
+| Cotton traceability prototype (outside the numbered phases; [docs/cotton-traceability.md](docs/cotton-traceability.md)) | C1 to C3 done 2026-12-16, released in v0.10.0 and v0.10.1: one lot gin to mill; every party its own issuer under a lot authority; bale-level proofs at the classing step; the verifier's `/bale` page. Open items are in [TODO.md](TODO.md) |

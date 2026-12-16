@@ -71,7 +71,7 @@ flowchart TB
   C --> V
 ```
 
-A mill that is handed one bale's file and its proof can check three things, and the demo does:
+A mill that is handed one bale's file and its proof can check three things, and the demo does (and the verifier's `/bale` page, below):
 
 | Check | Result |
 |---|---|
@@ -80,6 +80,12 @@ A mill that is handed one bale's file and its proof can check three things, and 
 | A forged leaf for the bale, with a path to the real root | `evidence.inclusion` fails: the certificate does not list that leaf |
 
 This is the protocol's evidence mechanism (spec 6.4), used for bales; nothing in the protocol changed.
+
+### Checking one bale in the verifier
+
+The public verifier has a `/bale` page. The reader drops the bale's **proof file** (and the bale's own file, if they have it), and the page checks the certificate the proof names as any certificate is checked, with the bale's proof added. It says one of five things: the bale is covered; covered, but the certificate was replaced; not covered; the file is not the one recorded; or the certificate could not be relied on. The bale's file is read on the device and never uploaded.
+
+The proof file is `{ "type": "bale-proof", "v": 1, "coaId", "proof" }`, where `proof` is the evidence proof of spec 6.4. `pnpm demo:cotton-network` writes one, and the bale's own file, to `demo-output/` to try it with. See [apps/verifier/README.md](../apps/verifier/README.md).
 
 ## What it uses, and what it does not change
 
@@ -91,12 +97,12 @@ It proves a record was made by an authorized key, existed by a recorded time, is
 
 ## Limits of this prototype
 
-- **One issuer in the first prototype.** `pnpm demo:cotton` has all four parties as signers under one issuer (the network operator). `pnpm demo:cotton-network` (below) gives each party an issuer of its own.
+- **One issuer in the first prototype.** `pnpm demo:cotton` has all four parties as signers under one issuer (the network operator). `pnpm demo:cotton-network` (above) gives each party an issuer of its own.
 - **Who may be in a lot's history.** The chain lets any issuer record under any lot reference, and the history across issuers lists them all, with their issuer ids. A verifier must therefore also decide which issuers it accepts as parties (the lot authority, or a co-op, would publish that list as a `Statement`, plan P12.1). The prototype shows the ids; it does not yet filter them.
 - **A lot authority is a new trusted party.** It cannot forge a record, but it decides what a lot's reference is, and a lost key splits history (the issuer metadata can declare a key lost). Who runs it is a governance question for the co-op, not a technical one.
 - **The CLI reads one issuer.** `coa-verify` does not yet take a lot authority; the network demo calls the core verifier with the authority's trust policy, as the state-mode verifier does.
 - **Bales only at the classing step.** The classing office commits to every bale in a Merkle root. The gin, warehouse and mill records are still one per lot; a bale's movement between parties is not yet its own record.
-- **Checking one bale in the verifier.** The public verifier has a `/bale` page: drop the bale's proof file (and the bale's own file) and it checks the bale against the certificate that lists it. `pnpm demo:cotton-network` writes the two files to `demo-output/`. The proof file is `{ "type": "bale-proof", "v": 1, "coaId", "proof" }`; how a mill is handed one (a lab endpoint, a QR on the bale tag) is not built.
+- **No way yet to hand a mill a proof.** The `/bale` page takes a proof file; a lab endpoint that serves one, or a QR on the bale tag that leads to it, is not built.
 - **A bale's proof does not tie the bale in hand to the tag.** It proves the classing office committed to that bale's data at that time. That the physical bale is the tagged one is a tag-and-seal problem outside the chain.
 - **No cotton vocabulary in the schema.** Cotton matrices, an HVI panel code, PIB tags and party roles would be a protocol change and need the spec, the vectors and both verifiers updated.
 - **Fictional data only.**
