@@ -1,3 +1,5 @@
+> **PROPRIETARY. NOT OPEN SOURCE. ALL RIGHTS RESERVED.** No one may copy, run, or build on this repository without the Owner's signed written permission. See LICENSE and NOTICE.md.
+
 # CLAUDE.md
 
 Guidance for anyone, human or model, building this repository.

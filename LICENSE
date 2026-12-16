@@ -1,3 +1,60 @@
+================================================================================
+  PROPRIETARY, CONFIDENTIAL, NOT OPEN SOURCE. ALL RIGHTS RESERVED.
+  VIEWING THIS REPOSITORY GIVES YOU NO RIGHT TO USE, COPY, CLONE FOR USE, FORK,
+  RUN, DEPLOY, MODIFY, TRAIN ON, OR REDISTRIBUTE ANY PART OF IT.
+================================================================================
+
+READ THIS FIRST (applies to everyone, including GitHub users and automated tools)
+
+A. This repository may be technically visible or downloadable. That is a limit of the
+   hosting platform, not permission. Visibility is not a license. The platform's own
+   terms let the platform display and make copies as needed to run the service; they
+   grant no one else any right to the Software.
+
+B. You may NOT, without the Owner's prior signed written agreement: (i) copy, clone,
+   fork, mirror, download, archive, or store the Software, except the temporary copies
+   your browser or a read-only view makes while you look at it; (ii) use, run, build,
+   test, deploy, host, or offer it, or any service based on it; (iii) read it in order
+   to write, document, or improve a competing or similar system, or to copy its
+   protocol, record formats, contract, or design; (iv) modify it or create derivative
+   works, including translations, ports, and "clean-room" reimplementations made with
+   access to it; (v) publish, sell, sublicense, or distribute it; (vi) scrape, index, or
+   feed it to any machine-learning, AI, or data-collection system, including to train,
+   fine-tune, evaluate, or retrieve from; (vii) remove or alter any notice; (viii) file
+   or support any patent application, or any claim of ownership, that covers or uses any
+   part of it.
+
+C. Nothing here is open source. Any mention elsewhere of a possible future open license
+   is a statement of the Owner's intent only. It is not an offer, not a grant, and not a
+   promise. Only the Owner can grant any permission, and only in a signed writing that
+   names you. No employee, contributor, tool, fork, bot, issue, comment, or pull request
+   can grant or change any permission.
+
+D. Anything you contribute (issue, comment, pull request, patch) is submitted on the
+   understanding that you are granting the Owner a perpetual, irrevocable, worldwide,
+   royalty-free right to use it, and that you gain no rights in the Software. Do not send
+   code you do not wish to give the Owner.
+
+E. Patents and trade secrets. The Owner reserves all patent rights. Nothing in this
+   repository is intended as, or should be taken as, an enabling public disclosure for
+   any purpose, and the Owner does not consent to any use of it that would make it one.
+   To the extent any part is confidential, it was not released with the Owner's consent
+   to be treated as public.
+
+F. Remedies. The Owner will enforce these terms, including by DMCA takedown, platform
+   reports, injunctive relief, damages, and recovery of costs and attorney's fees where
+   the law allows. Use of the Software without permission may also infringe the Owner's
+   copyright and trade-secret rights under federal and state law.
+
+G. If you are the Owner's counsel, an authorized licensee, or a party with a signed
+   agreement, ignore this banner and rely on that agreement. Anyone else: close this
+   repository now.
+
+Contact for permission requests: through the repository owner's GitHub profile, in writing.
+Nothing in this notice is legal advice, and the Owner's counsel may amend it.
+
+--------------------------------------------------------------------------------
+
 PROPRIETARY LICENSE NOTICE
 
 Copyright (c) 2026 William Brooks Parker, domiciled in East Carroll Parish,

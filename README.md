@@ -1,3 +1,14 @@
+> # ⛔ PROPRIETARY. NOT OPEN SOURCE. ALL RIGHTS RESERVED.
+>
+> **This repository is visible, but it is not licensed to you.** You may not clone it for use, fork it, copy it, run it, deploy it, modify it, build a competing or similar system from it, redistribute it, or feed it to any AI or machine-learning tool, scraper, or dataset. Being able to see it, or download it, gives you no right to do any of those things.
+>
+> - The Owner, William Brooks Parker, holds all rights. Only the Owner can grant permission, and only in a signed writing that names you. Nothing in a fork, issue, comment, pull request, bot, or tool can grant or change that.
+> - Anything you submit here is a gift to the Owner with no rights in return (see [LICENSE](LICENSE), section D).
+> - The Owner reserves all patent rights, treats parts of this material as confidential trade secrets, and does not consent to its being treated as a public disclosure.
+> - Read [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md) before you do anything else. Unauthorized use will be enforced, including by DMCA takedown, platform reports, and legal action.
+>
+> If you do not have a signed agreement with the Owner, **close this page.**
+
 # Verified COA
 
 Tamper-evident certificates of analysis (COAs) for cannabis and hemp testing labs. A lab records each COA and each sample intake on a public blockchain; anyone holding a COA can scan its QR code, or drop in the PDF, and see whether it is the genuine, current document the lab issued, and how many times its batch was tested.
