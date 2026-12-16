@@ -197,9 +197,9 @@ test("the whole check with a keyboard alone: focus visible at every stop and nev
   await page.keyboard.type(s.VALID);
   await page.keyboard.press("Enter");
 
-  // A new page: focus on its heading, and the verdict announced when it comes.
+  // A new page: focus on its heading (once the page has rendered), and the verdict announced.
   await expect(page).toHaveURL(new RegExp(`/v/${s.VALID}$`));
-  expect((await focused(page)).name).toBe("h1: Result of the check");
+  await expect.poll(async () => (await focused(page)).name).toBe("h1: Result of the check");
   await expect(page.getByRole("status").first()).toHaveText(/^Authentic and current\. /);
   await settled(page);
 
@@ -214,7 +214,7 @@ test("the whole check with a keyboard alone: focus visible at every stop and nev
   await page.getByRole("button", { name: "View the PDF" }).focus();
   await page.keyboard.press("Enter");
   await expect(page.locator(".pdf canvas")).toHaveCount(1);
-  expect((await focused(page)).name).toBe("a: Download the PDF");
+  await expect.poll(async () => (await focused(page)).name).toBe("a: Download the PDF");
 
   // The skip link takes focus past the header.
   await page.goto(`/v/${s.VALID}`);
@@ -247,5 +247,5 @@ test("a file checked on the page: the verdict is announced, and focus stays wher
     buffer: Buffer.from(s.unknownFile, "base64"),
   });
   await expect(page.getByRole("status").first()).toHaveText(/^Not on record\. /);
-  expect((await focused(page)).name).toMatch(/^input: Drop a COA PDF here/);
+  await expect.poll(async () => (await focused(page)).name).toMatch(/^input: Drop a COA PDF here/);
 });
