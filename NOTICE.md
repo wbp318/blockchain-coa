@@ -33,3 +33,7 @@ Only the Owner can change these terms, grant a permission, or authorize anyone, 
 - Parts of this repository describe plans, estimates, and business and legal questions. They are working notes, not representations, and they do not create duties to anyone.
 - Third-party components keep their own licenses (see LICENSE section 5).
 - Nothing here has been independently security-reviewed or deployed. Do not rely on it for anything.
+
+## Startup check
+
+The API, worker, and gateway refuse to start unless the Owner's authorization token is set (`packages/db/src/license-guard.ts`). It is a deterrent and a statement of terms: the code is readable, so deleting the check does not grant any permission.

@@ -14,10 +14,14 @@ import {
   openDatabase,
   organizations,
   pastRecordsOf,
+  requireOwnerAuthorization,
   secretStoreFromEnv,
   storageFromEnv,
 } from "@vcoa/db";
 import { createGateway, type VerifierConfig } from "./gateway.ts";
+
+// Proprietary: refuses to start without the Owner's authorization (see LICENSE, NOTICE.md).
+requireOwnerAuthorization();
 
 const env = process.env;
 const json = <T>(name: string, fallback: T): T => {

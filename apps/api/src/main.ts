@@ -1,7 +1,15 @@
 // The API server. Configuration from the environment; see .env.example.
 import { serve } from "@hono/node-server";
-import { openDatabase, secretStoreFromEnv, storageFromEnv } from "@vcoa/db";
+import {
+  openDatabase,
+  requireOwnerAuthorization,
+  secretStoreFromEnv,
+  storageFromEnv,
+} from "@vcoa/db";
 import { createApp } from "./app.ts";
+
+// Proprietary: refuses to start without the Owner's authorization (see LICENSE, NOTICE.md).
+requireOwnerAuthorization();
 
 const env = process.env;
 const db = await openDatabase({

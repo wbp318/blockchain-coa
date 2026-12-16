@@ -11,12 +11,20 @@
 //   SECRETS_MASTER_KEY, SECRETS_DIR, STORAGE_*   the secret store for development signing keys,
 //                                  as the API reads it (apps/api/.env.example)
 //   INTERVAL_MS                    time between ticks (default 2000)
-import { openDatabase, secretStoreFromEnv, storageFromEnv } from "@vcoa/db";
+import {
+  openDatabase,
+  requireOwnerAuthorization,
+  secretStoreFromEnv,
+  storageFromEnv,
+} from "@vcoa/db";
 import { parseGwei } from "viem";
 import { type ChainPort, ViemChainPort } from "./chain.ts";
 import { keyServiceFromEnv } from "./kms-signer.ts";
 import { orgSigners } from "./signers.ts";
 import { AnchorWorker } from "./worker.ts";
+
+// Proprietary: refuses to start without the Owner's authorization (see LICENSE, NOTICE.md).
+requireOwnerAuthorization();
 
 const env = process.env;
 const pairs = (v: string | undefined) =>

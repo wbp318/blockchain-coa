@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+env:
+  # The Owner's authorization for the server processes (packages/db/src/license-guard.ts).
+  # Not available to forks or their pull requests, which is the point.
+  VCOA_OWNER_TOKEN: ${{ secrets.VCOA_OWNER_TOKEN }}
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
