@@ -32,6 +32,7 @@ It was designed first for cannabis and hemp labs, but nothing in it is specific 
   - [When a key is stolen](#when-a-key-is-stolen)
   - [The Ethereum seal](#the-ethereum-seal)
   - [State mode: every lab, one batch](#state-mode-every-lab-one-batch)
+  - [Beyond cannabis: a cotton lot](#beyond-cannabis-a-cotton-lot)
 - [The code](#the-code)
 - [Where it runs](#where-it-runs)
 - [Requirements](#requirements)
@@ -47,6 +48,7 @@ It was designed first for cannabis and hemp labs, but nothing in it is specific 
 - [PLAN.md](PLAN.md): the build plan, phase by phase, with notes on every task and its status
 - [TODO.md](TODO.md): everything still open in one place: what waits for the owner, gaps found while building, what to watch
 - [CLAUDE.md](CLAUDE.md): commands, layout, and conventions for developers
+- [docs/cotton-traceability.md](docs/cotton-traceability.md): the cotton lot prototype (`pnpm demo:cotton`): one lot, gin to mill, each party signing its own step
 - [docs/protocol.md](docs/protocol.md): the protocol on its own, for independent implementations (generated from the spec)
 - [docs/security.md](docs/security.md): the security checklist: every control, where it is enforced, the test that proves it, and what is still open
 - [docs/validation/README.md](docs/validation/README.md): the validation pack an accredited lab needs: user requirements traced to tests, the qualification run (`coa-agent qualify`), and procedure templates
@@ -233,6 +235,32 @@ The nonce makes every `recordHash` unguessable, so nobody can confirm a guess ab
 | Status: active, superseded (with the successor's hash), revoked (with a reason code and the hash of the notice) | The withdrawal notice's text, served with the COA |
 | The lab's issuer, its signers, the hash of its public details | Staff, users, API keys, the audit log |
 
+### What a record looks like on the chain
+
+Five kinds of record share one registry. Each stores only fingerprints and bookkeeping, never readable data.
+
+```mermaid
+erDiagram
+    ISSUER ||--o{ SIGNER : authorizes
+    ISSUER ||--o{ RECORD : owns
+    RECORD ||--o| RECORD : supersedes
+    RECORD }o--o| BATCH_REF : "groups under"
+    RECORD {
+        bytes32 recordHash "key: SHA-256 of canonical JSON"
+        bytes32 batchRef "optional, from the lab's VRF key"
+        bytes32 fileHash "COA only: the PDF's hash"
+        bytes32 supersedes "optional"
+        uint recordedAt
+        address signer
+        enum kind "Intake, Coa, EvidenceRoot, Statement, Seal"
+        enum status "current, superseded, revoked, void"
+        uint8 purpose
+    }
+    BATCH_REF {
+        bytes32 value "computed only by the lab, deterministic"
+    }
+```
+
 ### Checking a COA
 
 ```mermaid
@@ -393,6 +421,59 @@ flowchart LR
 
 Today each lab's batch history covers only that lab. If a state runs one batch-reference key for all its licensed labs ([SPEC.md](SPEC.md) section 14.1), every lab gets the same reference for the same batch, and a COA's batch history shows every lab that tested it: lab shopping made visible as it happens. Only counts and dates are shown, never another lab's results, and the results never leave the labs. The state's verifier takes the state's key only from a document whose hash is on-chain, so no website can substitute one. `pnpm present --policy` runs it with two fictional labs; [docs/policy-explainer.md](docs/policy-explainer.md) explains it in plain language.
 
+### Beyond cannabis: a cotton lot
+
+Nothing in the protocol is specific to cannabis. As a prototype, `pnpm demo:cotton` follows one fictional lot of upland cotton from gin to mill on a local chain. The gin, the classing office, the warehouse and the mill each sign their own step with their own key, all under one lot reference, and `coa-verify` checks the HVI classing certificate. It uses the protocol as it is: HVI values are analytes in an `other` panel, and cotton fields ride in `ext`. See [docs/cotton-traceability.md](docs/cotton-traceability.md).
+
+```mermaid
+flowchart LR
+    GIN["Gin<br/>lot receipt<br/>(intake)"] --> CL["Classing office<br/>HVI certificate<br/>(COA)"]
+    CL --> WH["Warehouse<br/>custody receipt<br/>(intake)"]
+    WH --> MILL["Mill<br/>receipt<br/>(intake)"]
+    GIN & CL & WH & MILL -->|"one lot reference"| REG[("Registry on Base")]
+    REG --> V["coa-verify:<br/>certificate plus the lot's<br/>whole history"]
+```
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Gin
+    participant Cls as Classing office
+    participant Wh as Warehouse
+    participant Mill
+    participant Reg as Registry
+    participant Ver as coa-verify
+    Gin->>Reg: record(intake, lot ref)
+    Cls->>Reg: record(COA with HVI values, lot ref)
+    Wh->>Reg: record(intake, lot ref)
+    Mill->>Reg: record(intake, lot ref)
+    Ver->>Reg: read lot history and the COA
+    Reg-->>Ver: four records, signers authorized, COA current
+    Ver-->>Ver: recompute hashes from the PDF and record
+    Ver-->>Gin: VALID, with all four steps listed
+```
+
+What the prototype checks, every verdict from the real verifier:
+
+```mermaid
+flowchart TB
+    S["Classing certificate"] --> V1["From its link: VALID<br/>lot history lists 4 steps"]
+    S --> V2["PDF checked by file: VALID"]
+    S --> V3["PDF with one HVI value changed:<br/>NOT_FOUND"]
+    S --> V4["Re-class supersedes it:<br/>first is VALID_SUPERSEDED,<br/>both stay listed"]
+    S --> V5["Issued against the wrong lot,<br/>withdrawn: REVOKED"]
+```
+
+Today all four parties are signers under one issuer, and records are per lot, not per bale. The next builds are each party as its own issuer with a shared lot-ID authority, and bale-level proofs (a Merkle root over a lot's bales, using the evidence tree). A cotton schema vocabulary (matrix, HVI panel code, PIB tags, party roles) would be a protocol change.
+
+```mermaid
+flowchart LR
+    NOW["Now:<br/>one issuer, four signers,<br/>lot-level records"] --> N1["Each party its own issuer<br/>shared lot-ID authority<br/>cross-party lot view"]
+    N1 --> N2["Bale-level proofs<br/>Merkle root per lot,<br/>verify this bale"]
+    N2 --> N3["Cotton vocabulary in the schema<br/>(protocol change: spec, vectors,<br/>both verifiers)"]
+    N3 --> N4["Hosted onboarding for small<br/>gins and warehouses"]
+```
+
 ## The code
 
 A pnpm monorepo in TypeScript 7, plus the contract in Solidity and an independent verifier in Python. Everything is proprietary, all rights reserved ([LICENSE](LICENSE)). The protocol, the contract, the chain client, the CLI, the verifier, and the Python verifier are built so they can be published later, which would let anyone check a certificate without the vendor; they never import the service's packages ([CLAUDE.md](CLAUDE.md), ground rule 9). Whether and when to publish them is the owner's decision (spec O2).
@@ -498,9 +579,35 @@ On the laptop, open a link and use the browser's device toolbar (F12, then Ctrl+
 - **Independent:** the Python verifier reaches the same verdict as the TypeScript one on every vector.
 - **Infrastructure:** the Bicep template compiled with a pinned release and its security properties checked; CI also builds and starts both container images.
 
+```mermaid
+flowchart LR
+    PUSH["push or pull request"] --> L["lint and typecheck"]
+    L --> T["pnpm test<br/>protocol, contract, service,<br/>browser, Python verifier"]
+    T --> D["pnpm demo<br/>and pnpm demo:cotton"]
+    D --> B["build verifier,<br/>agent, container images"]
+    PUSH --> SEC["Security workflow:<br/>secret scan, dependency audit,<br/>contract static analysis"]
+    B --> OK["green: can merge"]
+    SEC --> OK
+```
+
 ## Status
 
-As of 2026-11-12:
+As of 2026-12-15 (the repository is public, with all rights reserved; nothing is deployed and there are no customers yet):
+
+```mermaid
+flowchart LR
+    P0["Phases 0 to 3<br/>protocol, contract,<br/>CLI, walking skeleton"]:::done --> P4["4 to 7<br/>service, verifier,<br/>console, batch history"]:::done
+    P4 --> P9["9<br/>evidence, agent,<br/>audit packages"]:::done
+    P9 --> P8["8<br/>public test networks<br/>waits on owner accounts"]:::wip
+    P8 --> P10["10<br/>hardening"]:::wip
+    P10 --> P11["11<br/>launch"]:::todo
+    P11 --> P12["12<br/>state mode in full"]:::todo
+    classDef done fill:#dcfce7,stroke:#15803d,color:#14532d
+    classDef wip fill:#fef3c7,stroke:#b45309,color:#451a03
+    classDef todo fill:#e5e7eb,stroke:#6b7280,color:#1f2937
+```
+
+The list below is as of 2026-11-12; PLAN.md is the current record.
 
 - **Done:** the protocol library, the registry contract, the `coa-verify` CLI and a Python verifier, and a walking skeleton that runs the whole flow on a local chain (phases 0 to 3).
 - **Done:** phase 4, the service: the database, sign-in with a second factor, the hash-chained audit log, intakes, COAs (upload, approve, supersede, revoke, QR artwork, proof bundles), the public endpoints, and the anchor worker that records approved records on-chain. End-to-end tests run the API, the worker, a local chain, and `coa-verify` through every scenario, with failures injected.
