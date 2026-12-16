@@ -66,6 +66,10 @@ code {
   font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
   font-size: 0.95em;
 }
+/* An address in a definition list wraps on a narrow screen instead of reaching past the window. */
+dd code {
+  overflow-wrap: anywhere;
+}
 
 /* Forms */
 label {
@@ -422,6 +426,11 @@ table.list tr:last-child td {
   font-weight: 600;
   white-space: nowrap;
   border: 1px solid transparent;
+}
+/* A long badge in a definition list wraps on a narrow screen. */
+dd > .badge {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .tone-ok {
   background: var(--ok-bg);
@@ -1021,11 +1030,4 @@ table.rows {
 /* A status region with nothing to say takes no room. */
 p[role="status"]:empty {
   margin: 0;
-}
-
-/* In a definition list on a narrow screen, a long badge or an address wraps instead of reaching past the window. */
-dd > .badge,
-dd code {
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
