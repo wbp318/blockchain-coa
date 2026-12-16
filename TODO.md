@@ -2,13 +2,13 @@
 
 Everything still open, in one place. [PLAN.md](PLAN.md) is the order of the work and says when each task is done; this file is the list of what is left, including what was found along the way and has no task of its own. If the two differ, [PLAN.md](PLAN.md) wins.
 
-Keep it current: whoever finishes, finds, or decides something updates this file in the same commit. Items done are removed, not ticked; [CHANGELOG.md](CHANGELOG.md) and the plan's notes are the record. Last updated 2026-11-19.
+Keep it current: whoever finishes, finds, or decides something updates this file in the same commit. Items done are removed, not ticked; [CHANGELOG.md](CHANGELOG.md) and the plan's notes are the record. Last updated 2026-12-15.
 
 ## Waiting on the owner
 
 ### Urgent
 
-- [ ] **GitHub billing.** CI has not run since 2026-11-17: every run fails in seconds on billing. Until it runs, nothing can be released (a release needs a `main` commit whose CI passed). When it runs again, re-run the reproducible-build job, which never ran for 031329b.
+- [ ] **CI on the public repository.** The repository is public (2026-12-15), so Actions run without billing. Check the first full green run, then re-run the reproducible-build job, which never ran for 031329b.
 - [ ] **Ownership, the patent question, and the company** ([legal plan](docs/legal/legal-plan.md), steps 1 to 3, and its questions for Ellender & Ellender). Do these before anything is published: verifying the contract's source on a block explorer (P8.4) publishes it, and a public disclosure can end patent rights.
 
 ### Phase 8: test networks
@@ -63,6 +63,13 @@ Found while building, each with where it is described. None lets anyone forge, a
 - [ ] Warn before a console session ends and let the user extend it (WCAG 2.2.1; needs a session-renewal decision in spec 9.1).
 - [ ] A lab's text carries no language tag (3.1.2; a protocol change).
 - [ ] Check with a screen reader whether the "·" separators in the batch timeline are read aloud.
+
+### Cotton traceability (prototype C1, `pnpm demo:cotton`; [docs/cotton-traceability.md](docs/cotton-traceability.md))
+
+- [ ] Each party as its own issuer, with a shared lot-id authority and a verifier view across issuers (the main new build).
+- [ ] Bale-level proofs: a Merkle root over a lot's bales, with a per-bale inclusion proof and a "verify this bale" page.
+- [ ] Cotton vocabulary in the schema (matrix, HVI panel code, PIB and gin-lot tracking schemes, party roles): a protocol change, so the spec, vectors and both verifiers move together.
+- [ ] A cotton jurisdiction profile and relabelled console and verifier strings.
 
 ## Phase 12: state mode and transparency
 
