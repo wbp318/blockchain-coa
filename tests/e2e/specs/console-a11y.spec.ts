@@ -90,10 +90,13 @@ test("every page: axe clean in dark mode, and nothing scrolls sideways at 320 pi
         );
     });
     expect(past, path).toEqual([]);
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
-      path,
-    ).toBe(true);
+    // The page fits the window. Polled, because a page can be mid-render when it is first measured
+    // (a table arriving, a toast leaving); a width that stays too wide still fails.
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), {
+        message: `${path} is wider than the window`,
+      })
+      .toBeLessThanOrEqual(0);
   }
 });
 
