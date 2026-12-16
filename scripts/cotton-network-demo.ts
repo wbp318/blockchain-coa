@@ -16,6 +16,15 @@
 //   a verifier that trusts no       VALID, but the lot reference cannot be checked (a failed
 //   lot authority                   batch.proof), so the cross-party history is not shown
 //
+// And down to the bale. The classing office makes one evidence leaf per bale (its tag, and a
+// hash of the bale's own classing file, which stays private), builds a Merkle tree over the 25,
+// and records the one root on-chain. The certificate lists the bales. Then, for a single bale:
+//
+//   a genuine bale's file + proof   the proof verifies against the certificate (evidence.inclusion)
+//   that bale's file, one byte      its hash no longer matches the leaf
+//   changed
+//   a forged bale leaf              evidence.inclusion fails: the leaf is not one the certificate lists
+//
 // Exits non-zero if any verdict is not the expected one. Everything is local and fictional.
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -26,14 +35,19 @@ import { LocalKeySigner, MultiEndpointReader, RegistryWriter } from "@vcoa/chain
 import {
   batchAuthorityPolicy,
   buildLink,
+  bytesToHash,
   type CoaRecord,
+  type EvidenceLeaf,
+  type EvidenceProof,
   generateId26,
   generateNonce,
   generateVrfKey,
+  hashToBytes,
   type IntakeRecord,
   type IssuerMetadata,
   type IssuerRef,
   KIND,
+  MerkleTree,
   purposeCode,
   recordHash,
   sha256Hex,
@@ -338,6 +352,7 @@ async function issueClassing(
   hvi: Hvi,
   intakeHash: string,
   supersedes?: Issued,
+  evidence?: { leaf: string; kind: "other"; label: string }[],
 ): Promise<Issued> {
   const coaId = generateId26();
   const link = buildLink(classer.base, coaId);
@@ -364,6 +379,7 @@ async function issueClassing(
     issuer: classer.ref,
     ext: { cotton: { stage: "classing", party: classer.name, bales: 25, crop: 2026 } },
     coaId,
+    ...(evidence ? { evidence } : {}),
     report: {
       number: name,
       revision: supersedes ? supersedes.record.report.revision + 1 : 0,
@@ -486,12 +502,13 @@ const trust = (policy: boolean) => ({
   allowDevelopmentHosts: true,
   ...(policy ? { policy: batchAuthorityPolicy([authority.ref]), batchAcrossIssuers: true } : {}),
 });
-const linkInput = (c: Issued, file?: Uint8Array) => ({
+const linkInput = (c: Issued, file?: Uint8Array, evidenceProofs?: EvidenceProof[]) => ({
   mode: "link" as const,
   id: c.record.coaId,
   baseUrl: classer.base,
   bundle: c.bundle,
   ...(file ? { file } : {}),
+  ...(evidenceProofs ? { evidenceProofs } : {}),
 });
 
 const VERDICT_CODE = ["VALID", "VALID_SUPERSEDED", "REVOKED", "INVALID", "NOT_FOUND"];
@@ -532,7 +549,71 @@ say("");
 say("One lot, from gin to mill, each step by its own issuer:");
 await custody(gin, "gin");
 const classingReceipt = await custody(classer, "sample"); // the classing office receives the sample
-const a = await issueClassing("DEMO-NET-HVI-0042", HVI, classingReceipt.hash);
+
+// The bales. Each has a tag and its own classing file (private to the classing office); the leaf
+// commits to the file's hash, not its contents.
+const BALES = 25;
+const baleTag = (i: number) => `DEMOGIN01-0042-${String(i + 1).padStart(3, "0")}`;
+const baleFile = (i: number) =>
+  utf8Encode(
+    JSON.stringify({
+      tag: baleTag(i),
+      weightLb: 480 + ((i * 7) % 21),
+      micronaire: (3.9 + ((i * 3) % 9) / 10).toFixed(1),
+      length: (1.12 + (i % 6) / 100).toFixed(2),
+      strength: (29.5 + (i % 7) * 0.5).toFixed(1),
+    }),
+  );
+const baleLeaf = async (i: number, file = baleFile(i)): Promise<EvidenceLeaf> => ({
+  type: "evidence",
+  v: 1,
+  nonce: generateNonce(),
+  issuer: classer.ref,
+  ext: { cotton: { bale: baleTag(i) } },
+  kind: "other",
+  createdAt: timestampFromSeconds(await now()),
+  source: { instrument: "Demo HVI line (fictional)" },
+  labSampleIds: [baleTag(i)],
+  manifest: [{ path: `bales/${baleTag(i)}.json`, size: file.length, sha256: sha256Hex(file) }],
+});
+const leaves: EvidenceLeaf[] = [];
+for (let i = 0; i < BALES; i++) leaves.push(await baleLeaf(i));
+const leafHashes = leaves.map((l) => recordHash(l));
+const tree = new MerkleTree(leafHashes.map(hashToBytes));
+const baleRoot = bytesToHash(tree.root);
+// The one on-chain record for all 25 bales, recorded before the certificate that lists them.
+await writer(classer.signer).record(classer.issuerId, {
+  kind: KIND.EvidenceRoot,
+  purpose: 0,
+  recordHash: baleRoot,
+});
+say(
+  `  recorded by issuer ${classer.issuerId}: one Merkle root over ${BALES} bales (${baleRoot.slice(0, 12)}...)`,
+);
+const baleProof = (
+  i: number,
+  leaf = leaves[i] as EvidenceLeaf,
+  leafHash = leafHashes[i] as string,
+): EvidenceProof => ({
+  leaf,
+  leafHash,
+  root: baleRoot,
+  index: i,
+  size: BALES,
+  path: tree.proof(i).map(bytesToHash),
+});
+
+const a = await issueClassing(
+  "DEMO-NET-HVI-0042",
+  HVI,
+  classingReceipt.hash,
+  undefined,
+  leaves.map((_, i) => ({
+    leaf: leafHashes[i] as string,
+    kind: "other" as const,
+    label: baleTag(i),
+  })),
+);
 await publish(a);
 say(`  recorded by issuer ${classer.issuerId}: classing    ${classer.name} (HVI certificate)`);
 await custody(warehouse, "warehouse");
@@ -573,6 +654,49 @@ show(
   },
 );
 
+// One bale, from the mill's side: it is handed the bale's file and its proof.
+const outcomeOf = (r: VerificationResult, id: string) =>
+  r.extended.find((c) => c.id === id)?.outcome;
+function expectCheck(title: string, r: VerificationResult, id: string, expected: string) {
+  const got = outcomeOf(r, id);
+  const ok = r.verdict === "VALID" && got === expected;
+  if (!ok) failures++;
+  say(
+    `  ${ok ? "ok  " : "FAIL"}  ${title.padEnd(58)} ${id}: ${got}${ok ? "" : `  (expected ${expected}, verdict ${r.verdict})`}`,
+  );
+}
+const BALE = 6; // bale 7 of 25
+const baleBytes = baleFile(BALE);
+const fileMatchesLeaf = (file: Uint8Array, leaf: EvidenceLeaf) =>
+  sha256Hex(file) === leaf.manifest[0]?.sha256;
+say(
+  `  Bale ${baleTag(BALE)}: the file matches its leaf: ${fileMatchesLeaf(baleBytes, leaves[BALE] as EvidenceLeaf)}`,
+);
+expectCheck(
+  "4. That bale's proof against the certificate",
+  await verify(linkInput(a, undefined, [baleProof(BALE)]), trust(true), verifyDeps),
+  "evidence.inclusion",
+  "pass",
+);
+const changedBale = baleBytes.slice();
+changedBale[changedBale.length - 3] = (changedBale[changedBale.length - 3] as number) ^ 1;
+const changedMatches = fileMatchesLeaf(changedBale, leaves[BALE] as EvidenceLeaf);
+if (changedMatches) failures++;
+say(
+  `  ${changedMatches ? "FAIL" : "ok  "}  5. That bale's file with one byte changed                      hash matches the leaf: ${changedMatches}`,
+);
+const forged = await baleLeaf(BALE, changedBale); // the bale as the forger claims it
+expectCheck(
+  "6. A forged leaf for that bale, with a path to the real root",
+  await verify(
+    linkInput(a, undefined, [baleProof(BALE, forged, recordHash(forged))]),
+    trust(true),
+    verifyDeps,
+  ),
+  "evidence.inclusion",
+  "fail",
+);
+
 const b = await issueClassing(
   "DEMO-NET-HVI-0042-R1",
   { ...HVI, micronaire: "4.4" },
@@ -581,7 +705,7 @@ const b = await issueClassing(
 );
 await publish(b);
 show(
-  "4. The first class, once a re-class supersedes it",
+  "7. The first class, once a re-class supersedes it",
   await verify(linkInput(a), trust(true), verifyDeps),
   "VALID_SUPERSEDED",
   (r) =>

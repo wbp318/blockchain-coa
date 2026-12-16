@@ -51,6 +51,36 @@ Each party registers, authorizes and signs for itself, so none can write under a
 | A verifier that trusts no lot authority | VALID, but the lot reference is not checkable and no cross-party history is shown |
 | A re-class supersedes the first; both stay listed | VALID_SUPERSEDED, then VALID |
 
+## Down to the bale
+
+The classing office does not publish a certificate per bale. It builds one Merkle tree over the lot's bales, records the one root on-chain, and lists the bales in the certificate. Each bale's own classing file stays private; its leaf holds only the file's hash and the bale's tag.
+
+```mermaid
+flowchart TB
+  subgraph private["Classing office (private)"]
+    F1["bale 001 file"] --> L1["leaf 001<br/>tag + file hash"]
+    F2["bale 002 file"] --> L2["leaf 002"]
+    F3["... 25 bales"] --> L3["leaf 025"]
+  end
+  L1 --> T(("Merkle tree"))
+  L2 --> T
+  L3 --> T
+  T --> RT["root: one EvidenceRoot record on-chain"]
+  C["HVI certificate<br/>lists all 25 leaves"] -. "names" .-> L1
+  RT --> V["A mill with one bale's file + proof<br/>checks it against the certificate"]
+  C --> V
+```
+
+A mill that is handed one bale's file and its proof can check three things, and the demo does:
+
+| Check | Result |
+|---|---|
+| The bale's proof against the certificate | `evidence.inclusion` passes |
+| The bale's file with one byte changed | its hash no longer matches the leaf |
+| A forged leaf for the bale, with a path to the real root | `evidence.inclusion` fails: the certificate does not list that leaf |
+
+This is the protocol's evidence mechanism (spec 6.4), used for bales; nothing in the protocol changed.
+
 ## What it uses, and what it does not change
 
 The prototype uses the protocol as it is. HVI values are analytes in an `other` panel, cotton fields (stage, party, bales, crop) are in `ext`, and the lot is a `lot` tracking id. The protocol, the contract and the reporting path are unchanged.
@@ -65,6 +95,7 @@ It proves a record was made by an authorized key, existed by a recorded time, is
 - **Who may be in a lot's history.** The chain lets any issuer record under any lot reference, and the history across issuers lists them all, with their issuer ids. A verifier must therefore also decide which issuers it accepts as parties (the lot authority, or a co-op, would publish that list as a `Statement`, plan P12.1). The prototype shows the ids; it does not yet filter them.
 - **A lot authority is a new trusted party.** It cannot forge a record, but it decides what a lot's reference is, and a lost key splits history (the issuer metadata can declare a key lost). Who runs it is a governance question for the co-op, not a technical one.
 - **The CLI reads one issuer.** `coa-verify` does not yet take a lot authority; the network demo calls the core verifier with the authority's trust policy, as the state-mode verifier does.
-- **Lot level, not bale level.** One record per step for the lot. Bale-level proofs (a Merkle root over a lot's bales) are not built.
+- **Bales only at the classing step.** The classing office commits to every bale in a Merkle root. The gin, warehouse and mill records are still one per lot; a bale's movement between parties is not yet its own record.
+- **A bale's proof does not tie the bale in hand to the tag.** It proves the classing office committed to that bale's data at that time. That the physical bale is the tagged one is a tag-and-seal problem outside the chain.
 - **No cotton vocabulary in the schema.** Cotton matrices, an HVI panel code, PIB tags and party roles would be a protocol change and need the spec, the vectors and both verifiers updated.
 - **Fictional data only.**
