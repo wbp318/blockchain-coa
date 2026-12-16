@@ -8,7 +8,7 @@ The audit for plan P10.5, held to WCAG 2.2 level AA. Spec 9.4 requires that leve
 
 ## How it was checked
 
-1. **Automated scan.** axe-core 4.14 runs on every page of both apps in every browser test, with the tags `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, and `wcag22aa`; any violation fails the build. The scan covers the verifier in both languages and every verdict, and the console in light and dark mode. See [verifier-helpers.ts](../tests/e2e/specs/verifier-helpers.ts) and [console-helpers.ts](../tests/e2e/specs/console-helpers.ts).
+1. **Automated scan.** axe-core 4.14 runs on every page of both apps in every browser test, with the tags `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, and `wcag22aa`; any violation fails the build. The scan covers the verifier in both languages, the bale page (`/bale`), and every verdict, and the console in light and dark mode. See [verifier-helpers.ts](../tests/e2e/specs/verifier-helpers.ts) and [console-helpers.ts](../tests/e2e/specs/console-helpers.ts).
 2. **Browser tests for what a scan cannot see.**
    - [verifier-a11y.spec.ts](../tests/e2e/specs/verifier-a11y.spec.ts):
      - titles, first-level headings, and the page language on every page, in both languages;
