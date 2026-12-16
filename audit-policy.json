@@ -9,14 +9,6 @@
       "scope": "dev",
       "reason": "Memory exhaustion validating oversized constrained collections. Fixed only in zod 4.6.6; this 3.x copy is Hardhat's own (hardhat-zod-utils), used to validate Hardhat's configuration, never untrusted input. Our code uses zod 4.6.7, which is fixed.",
       "reviewBy": "2027-02-17"
-    },
-    {
-      "advisory": "GHSA-fc5q-39xc-vjpf",
-      "package": "picomatch",
-      "versions": "4.0.7",
-      "scope": "dev",
-      "reason": "ReDoS through crafted extglob patterns. No fixed release exists. It reaches us only through Vite's file globbing (tinyglobby), at build time, on patterns we write; no untrusted pattern is ever matched.",
-      "reviewBy": "2027-02-17"
     }
   ]
 }

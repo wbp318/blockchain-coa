@@ -42,3 +42,8 @@ minimumReleaseAgeExclude:
 # esbuild's script only verifies its platform binary, which pnpm already installs.
 allowBuilds:
   esbuild: false
+
+overrides:
+  # GHSA-37g9-w4hg-h9qr: ws below 8.23.0 can be made to exhaust memory. viem (through isows) and
+  # hardhat both pull ws 8; this takes every copy to a fixed release.
+  ws: ">=8.23.0 <9"
