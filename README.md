@@ -423,7 +423,7 @@ Today each lab's batch history covers only that lab. If a state runs one batch-r
 
 ### Beyond cannabis: a cotton lot
 
-Nothing in the protocol is specific to cannabis. As a prototype, `pnpm demo:cotton` follows one fictional lot of upland cotton from gin to mill on a local chain. The gin, the classing office, the warehouse and the mill each sign their own step with their own key, all under one lot reference, and `coa-verify` checks the HVI classing certificate. It uses the protocol as it is: HVI values are analytes in an `other` panel, and cotton fields ride in `ext`. See [docs/cotton-traceability.md](docs/cotton-traceability.md).
+Nothing in the protocol is specific to cannabis. As a prototype, `pnpm demo:cotton` follows one fictional lot of upland cotton from gin to mill on a local chain. The gin, the classing office, the warehouse and the mill each sign their own step with their own key, all under one lot reference, and `coa-verify` checks the HVI classing certificate. It uses the protocol as it is: HVI values are analytes in an `other` panel, and cotton fields ride in `ext`. A second prototype, `pnpm demo:cotton-network`, makes every party an issuer of its own, joined by a lot authority that hands out the one lot reference, and reads the lot's history across all four. See [docs/cotton-traceability.md](docs/cotton-traceability.md).
 
 ```mermaid
 flowchart LR
@@ -549,6 +549,7 @@ corepack enable        # on Windows without admin rights, see CLAUDE.md
 pnpm install
 pnpm test              # every package's tests
 pnpm demo:cotton       # one fictional cotton lot, gin to mill, each party signing its own step (docs/cotton-traceability.md)
+pnpm demo:cotton-network  # the same lot with every party its own issuer, joined by a lot authority
 pnpm demo              # a local chain, a fictional lab, and coa-verify through every change of state
 pnpm present           # the whole system in a browser, for showing people (below)
 ```

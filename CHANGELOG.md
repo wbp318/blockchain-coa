@@ -12,7 +12,8 @@ Until launch no lab uses the system, so the impact is stated for the record and 
 
 ## Unreleased
 
-Nothing yet.
+- **Cotton traceability, every party its own issuer (C2).** `pnpm demo:cotton-network` registers a gin, a classing office, a warehouse and a mill each as an issuer of its own, with its own verification host and signing key, plus a separate lot authority that holds the one VRF key and gives the lot its reference. A verifier that accepts only that authority reads the lot's history across all four issuers (spec 14.1, state mode): five records from four issuers. It checks the classing certificate (VALID), that PDF with a value changed (INVALID), a re-class (the first becomes VALID_SUPERSEDED, both stay listed), and a verifier that trusts no lot authority (VALID, but the lot reference is not checkable and no cross-party history is shown). It uses the protocol as it is. Validation impact: none. See [docs/cotton-traceability.md](docs/cotton-traceability.md).
+- **CI.** Runs `pnpm demo:cotton-network` after `pnpm demo:cotton`.
 
 ## 0.10.0 (2026-12-16)
 

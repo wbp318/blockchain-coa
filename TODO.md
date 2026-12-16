@@ -66,7 +66,8 @@ Found while building, each with where it is described. None lets anyone forge, a
 
 ### Cotton traceability (prototype C1, `pnpm demo:cotton`; [docs/cotton-traceability.md](docs/cotton-traceability.md))
 
-- [ ] Each party as its own issuer, with a shared lot-id authority and a verifier view across issuers (the main new build).
+- [x] Each party as its own issuer, with a shared lot-id authority and a verifier view across issuers (C2, `pnpm demo:cotton-network`).
+- [ ] A list of accepted party issuers for a lot (a `Statement`), so a verifier can drop an issuer that recorded under a lot reference but is not a party; and `coa-verify` taking a lot authority.
 - [ ] Bale-level proofs: a Merkle root over a lot's bales, with a per-bale inclusion proof and a "verify this bale" page.
 - [ ] Cotton vocabulary in the schema (matrix, HVI panel code, PIB and gin-lot tracking schemes, party roles): a protocol change, so the spec, vectors and both verifiers move together.
 - [ ] A cotton jurisdiction profile and relabelled console and verifier strings.

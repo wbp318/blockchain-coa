@@ -15,6 +15,7 @@
     "dev": "pnpm -r --parallel --if-present run dev",
     "demo": "node --conditions=source scripts/demo.ts",
     "demo:cotton": "node --conditions=source scripts/cotton-demo.ts",
+    "demo:cotton-network": "node --conditions=source scripts/cotton-network-demo.ts",
     "check:licenses": "node scripts/check-licenses.mjs",
     "gen:protocol-doc": "node --conditions=source scripts/gen-protocol-doc.ts",
     "present": "pnpm --filter @vcoa/e2e run present",
