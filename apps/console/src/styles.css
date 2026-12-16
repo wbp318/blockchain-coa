@@ -1022,3 +1022,10 @@ table.rows {
 p[role="status"]:empty {
   margin: 0;
 }
+
+/* In a definition list on a narrow screen, a long badge or an address wraps instead of reaching past the window. */
+dd > .badge,
+dd code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
