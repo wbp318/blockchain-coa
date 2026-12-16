@@ -1,11 +1,12 @@
 // Routes (spec 9.4): / (drop a file or type an id), /v/{coaId} and /V/{COAID} (the QR landing),
-// /about, /independent. No router library: the app has five routes.
+// /bale (check one bale), /about, /independent. No router library: the app has six routes.
 import { normalizeId26, parseLink } from "@vcoa/core";
 import { useEffect, useState } from "react";
 
 export type Route =
   | { name: "home" }
   | { name: "verify"; id: string }
+  | { name: "bale" }
   | { name: "about" }
   | { name: "independent" }
   | { name: "missing" };
@@ -13,6 +14,7 @@ export type Route =
 export function parseRoute(pathname: string): Route {
   const p = pathname.replace(/\/+$/, "") || "/";
   if (p === "/") return { name: "home" };
+  if (p.toLowerCase() === "/bale") return { name: "bale" };
   if (p.toLowerCase() === "/about") return { name: "about" };
   if (p.toLowerCase() === "/independent") return { name: "independent" };
   // The QR form is uppercase (6.8); both lead here, with the id normalized as in 6.1.

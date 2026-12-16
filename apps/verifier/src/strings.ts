@@ -13,6 +13,7 @@ const en = {
   nav: {
     label: "Main",
     home: "Verify",
+    bale: "Check a bale",
     about: "What this proves",
     independent: "Check without this site",
   },
@@ -281,6 +282,51 @@ const en = {
     buildHash: "Build hash of this page",
     buildUnknown: "This site does not publish its build hash.",
   },
+  /** One bale of a lot: its proof, against the certificate that lists it. */
+  bale: {
+    title: "Check one bale",
+    intro:
+      "A certificate can cover every bale of a lot. Drop a bale's proof file here to check that this bale is one the certificate lists, and that the proof leads to a record on the blockchain. The proof is checked on this device.",
+    drop: "Drop a bale proof file here",
+    choose: "or choose a file",
+    fileHint:
+      "Have the bale's own file too? Drop it with the proof. It is read on this device and never uploaded, and is compared with what the proof commits to.",
+    bad: "That is not a bale proof file.",
+    checking: "Checking the bale…",
+    certificate: "The certificate this bale is listed in",
+    verdict: {
+      OK: [
+        "This bale is covered by the certificate",
+        "The certificate is genuine and current, it lists this bale, and the proof leads to a record on the blockchain.",
+      ],
+      OK_SUPERSEDED: [
+        "This bale is covered, but the certificate was replaced",
+        "The certificate lists this bale and the proof holds, but the lab has since issued a corrected certificate. Ask for the new one.",
+      ],
+      NOT_LISTED: [
+        "This bale is not covered by the certificate",
+        "The proof does not show that the certificate lists this bale. Do not rely on it.",
+      ],
+      FILE_MISMATCH: [
+        "This file is not the one recorded for the bale",
+        "The bale is covered by the certificate, but the file you gave is not the file its record commits to. It may have been changed.",
+      ],
+      CERTIFICATE: [
+        "The certificate could not be relied on",
+        "A bale is only as good as the certificate that lists it. See the result below.",
+      ],
+    } as Record<string, [string, string]>,
+    factsTitle: "About this bale",
+    tag: "Bale tag",
+    leaf: "Fingerprint of the bale's record",
+    root: "Root recorded on the blockchain",
+    file: "The file you gave",
+    fileMatches: "matches the bale's record",
+    fileDiffers: "does not match the bale's record",
+    noFile: "none given",
+    limits:
+      "This shows that the certificate's issuer recorded this bale, unchanged, when the certificate was issued. It does not show that the bale in your hands is the bale with this tag, or that the values were measured correctly.",
+  },
   notFound: { title: "Page not found", body: "There is no page here.", home: "Check a COA" },
 };
 
@@ -293,6 +339,7 @@ const es: Strings = {
   nav: {
     label: "Principal",
     home: "Verificar",
+    bale: "Verificar una paca",
     about: "Qué demuestra",
     independent: "Verificar sin este sitio",
   },
@@ -555,6 +602,50 @@ const es: Strings = {
     ],
     buildHash: "Hash de compilación de esta página",
     buildUnknown: "Este sitio no publica su hash de compilación.",
+  },
+  bale: {
+    title: "Verificar una paca",
+    intro:
+      "Un certificado puede cubrir todas las pacas de un lote. Suelte aquí el archivo de prueba de una paca para comprobar que esa paca figura en el certificado y que la prueba lleva a un registro en la cadena de bloques. La prueba se verifica en este dispositivo.",
+    drop: "Suelte aquí un archivo de prueba de paca",
+    choose: "o elija un archivo",
+    fileHint:
+      "¿Tiene también el archivo de la paca? Suéltelo junto con la prueba. Se lee en este dispositivo, nunca se sube, y se compara con lo que la prueba registra.",
+    bad: "Ese no es un archivo de prueba de paca.",
+    checking: "Verificando la paca…",
+    certificate: "El certificado en el que figura esta paca",
+    verdict: {
+      OK: [
+        "Esta paca está cubierta por el certificado",
+        "El certificado es auténtico y vigente, incluye esta paca, y la prueba lleva a un registro en la cadena de bloques.",
+      ],
+      OK_SUPERSEDED: [
+        "Esta paca está cubierta, pero el certificado fue reemplazado",
+        "El certificado incluye esta paca y la prueba es válida, pero el laboratorio ya emitió un certificado corregido. Pida el nuevo.",
+      ],
+      NOT_LISTED: [
+        "Esta paca no está cubierta por el certificado",
+        "La prueba no demuestra que el certificado incluya esta paca. No confíe en ella.",
+      ],
+      FILE_MISMATCH: [
+        "Este archivo no es el registrado para la paca",
+        "La paca está cubierta por el certificado, pero el archivo que dio no es el que su registro respalda. Puede haber sido modificado.",
+      ],
+      CERTIFICATE: [
+        "No se puede confiar en el certificado",
+        "Una paca vale lo que vale el certificado que la incluye. Vea el resultado más abajo.",
+      ],
+    },
+    factsTitle: "Sobre esta paca",
+    tag: "Etiqueta de la paca",
+    leaf: "Huella del registro de la paca",
+    root: "Raíz registrada en la cadena de bloques",
+    file: "El archivo que dio",
+    fileMatches: "coincide con el registro de la paca",
+    fileDiffers: "no coincide con el registro de la paca",
+    noFile: "ninguno",
+    limits:
+      "Esto demuestra que el emisor del certificado registró esta paca, sin cambios, cuando emitió el certificado. No demuestra que la paca que usted tiene sea la que lleva esta etiqueta, ni que los valores se hayan medido correctamente.",
   },
   notFound: {
     title: "Página no encontrada",

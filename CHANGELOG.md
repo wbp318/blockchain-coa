@@ -12,7 +12,7 @@ Until launch no lab uses the system, so the impact is stated for the record and 
 
 ## Unreleased
 
-Nothing yet.
+- **Verifier: check one bale.** A new page, `/bale`, takes a bale proof file (and, if the reader has it, the bale's own file) and says whether the bale is covered by the certificate that lists it: the certificate is checked as any is, with the bale's proof added, and the page says covered, covered but the certificate was replaced, not covered, the file is not the one recorded, or the certificate could not be relied on. The bale's file is hashed on the device and never uploaded. English and Spanish; the Spanish review sheet is regenerated. No protocol or contract change; the reporting path is untouched, but the public verifier gains a page and a nav link. Validation impact: **Assess**. `pnpm demo:cotton-network` writes the files to try it with.
 
 ## 0.10.1 (2026-12-16)
 

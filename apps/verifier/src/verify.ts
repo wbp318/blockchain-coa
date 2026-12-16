@@ -7,9 +7,12 @@ import {
   type ChainAccess,
   type CoaBundle,
   type CoreResult,
+  type EvidenceProof,
+  EvidenceProofSchema,
   type IssuerMetadata,
   IssuerMetadataSchema,
   type IssuerRef,
+  normalizeId26,
   parseJsonBytes,
   type RegistrySnapshot,
   recordHash,
@@ -43,6 +46,30 @@ export interface Progress {
   /** A file checked on this device: its SHA-256, and its bytes, which stay here. */
   fileHash?: string;
   file?: Uint8Array;
+  /** A bale's proof, when the reader came to check one bale (see verifyBale). */
+  bale?: BaleInfo;
+}
+
+/** A bale proof file: the certificate it belongs to, and the bale's inclusion proof (6.4). */
+export interface BaleProofFile {
+  type: "bale-proof";
+  v: 1;
+  coaId: string;
+  proof: EvidenceProof;
+}
+
+/** What a bale's proof says, and, if the reader gave the bale's own file, whether it matches. */
+export interface BaleInfo {
+  coaId: string;
+  /** The bale's tag, from the leaf's labSampleIds. */
+  tag?: string;
+  leafHash: string;
+  root: string;
+  /** The SHA-256 each file of the bale's leaf commits to. */
+  committed: string[];
+  /** The SHA-256 of the file the reader gave, and whether the leaf commits to it. */
+  fileHash?: string;
+  fileMatches?: boolean;
 }
 
 /** Everything verification touches outside itself, so tests can replace it. */
@@ -268,7 +295,12 @@ function asBundle(bytes: Uint8Array): CoaBundle | undefined {
 }
 
 /** A verification link: /v/{coaId} on the lab's verification host. */
-export async function verifyLink(id: string, env: Env, on: (p: Progress) => void): Promise<void> {
+export async function verifyLink(
+  id: string,
+  env: Env,
+  on: (p: Progress) => void,
+  evidenceProofs?: EvidenceProof[],
+): Promise<void> {
   try {
     on({ stage: "resolving" });
     const trust = await trustFor(env);
@@ -294,7 +326,13 @@ export async function verifyLink(id: string, env: Env, on: (p: Progress) => void
       return;
     }
     const bundle = asBundle(r.bytes);
-    const input: VerifyInput = { mode: "link", id, baseUrl: env.base, bundle };
+    const input: VerifyInput = {
+      mode: "link",
+      id,
+      baseUrl: env.base,
+      bundle,
+      ...(evidenceProofs ? { evidenceProofs } : {}),
+    };
     on({ stage: "checking", ...(bundle ? { bundle } : {}) });
     const core = await verifyCore(input, trust, deps);
     const { context: _c, ...shown } = core;
@@ -414,4 +452,68 @@ export async function recordedFile(
   } catch {
     return { problem: "noFile" };
   }
+}
+
+/** Why a bale proof file cannot be used. */
+export type BaleProblem = "unreadable";
+
+/** The parts of a bale proof file this page can use, or why not. */
+export function readBaleProof(bytes: Uint8Array): BaleProofFile | BaleProblem {
+  let doc: unknown;
+  try {
+    doc = parseJsonBytes(bytes);
+  } catch {
+    return "unreadable";
+  }
+  const d = doc as { type?: unknown; v?: unknown; coaId?: unknown; proof?: unknown } | null;
+  if (d?.type !== "bale-proof" || d.v !== 1 || typeof d.coaId !== "string") return "unreadable";
+  const coaId = normalizeId26(d.coaId);
+  const proof = validateDocument(EvidenceProofSchema, d.proof);
+  if (coaId === undefined || !proof.ok) return "unreadable";
+  return { type: "bale-proof", v: 1, coaId, proof: proof.value as EvidenceProof };
+}
+
+/**
+ * One bale (spec 6.4, evidence proofs): the certificate it belongs to is checked as any
+ * certificate is, with the bale's proof added, so the same page says whether the certificate is
+ * genuine, whether the bale is one it lists, and whether the proof leads to a root recorded on
+ * the chain. If the reader gives the bale's own file it is hashed here, never uploaded, and
+ * compared with what the bale's leaf commits to.
+ */
+export async function verifyBale(
+  proofFile: BaleProofFile,
+  baleFile: Uint8Array | undefined,
+  env: Env,
+  report: (p: Progress) => void,
+): Promise<void> {
+  const { leaf, leafHash, root } = proofFile.proof;
+  const committed = leaf.manifest.map((m) => m.sha256);
+  const fileHash = baleFile ? sha256Hex(baleFile) : undefined;
+  const tag = leaf.labSampleIds?.[0];
+  const bale: BaleInfo = {
+    coaId: proofFile.coaId,
+    ...(tag === undefined ? {} : { tag }),
+    leafHash,
+    root,
+    committed,
+    ...(fileHash === undefined ? {} : { fileHash, fileMatches: committed.includes(fileHash) }),
+  };
+  await verifyLink(proofFile.coaId, env, (p) => report({ ...p, bale }), [proofFile.proof]);
+}
+
+export type BaleVerdict = "OK" | "OK_SUPERSEDED" | "NOT_LISTED" | "FILE_MISMATCH" | "CERTIFICATE";
+
+/**
+ * What a bale check comes to, once every check is in: the certificate must be genuine (current or
+ * replaced), it must list this bale with a proof to a root on the chain, and a file the reader
+ * gave must be one the bale's record commits to. Undefined until then.
+ */
+export function baleVerdict(p: Progress): BaleVerdict | undefined {
+  const full = p.full;
+  if (full === undefined || p.bale === undefined) return undefined;
+  if (full.verdict !== "VALID" && full.verdict !== "VALID_SUPERSEDED") return "CERTIFICATE";
+  const inclusion = full.extended.find((c) => c.id === "evidence.inclusion");
+  if (inclusion?.outcome !== "pass" && inclusion?.outcome !== "warn") return "NOT_LISTED";
+  if (p.bale.fileMatches === false) return "FILE_MISMATCH";
+  return full.verdict === "VALID_SUPERSEDED" ? "OK_SUPERSEDED" : "OK";
 }

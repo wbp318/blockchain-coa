@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { accentColor, loadConfig, type VerifierConfig } from "./config.ts";
 import { type Lang, LangContext, pickLang, STRINGS } from "./i18n.ts";
-import { About, Home, Independent, Link, Missing, Verify } from "./pages.tsx";
+import { About, Bale, Home, Independent, Link, Missing, Verify } from "./pages.tsx";
 import { parseRoute, usePath } from "./router.ts";
 import { browserEnv, type Env } from "./verify.ts";
 
@@ -62,6 +62,7 @@ export function App({ env: given }: { env?: Env }) {
       <header>
         <nav aria-label={t.nav.label}>
           <Link to="/">{t.nav.home}</Link>
+          <Link to="/bale">{t.nav.bale}</Link>
           <Link to="/about">{t.nav.about}</Link>
           <Link to="/independent">{t.nav.independent}</Link>
         </nav>
@@ -84,6 +85,7 @@ export function App({ env: given }: { env?: Env }) {
         {route.name === "independent" && <Independent />}
         {route.name === "missing" && <Missing />}
         {env && route.name === "home" && <Home env={env} />}
+        {env && route.name === "bale" && <Bale env={env} />}
         {env && route.name === "verify" && <Verify env={env} id={route.id} />}
       </main>
     </LangContext.Provider>
