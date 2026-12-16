@@ -666,6 +666,13 @@ function expectCheck(title: string, r: VerificationResult, id: string, expected:
   );
 }
 const BALE = 6; // bale 7 of 25
+// The files a reader would drop on the verifier's "Check one bale" page (/bale): the bale's proof,
+// and the bale's own file.
+writeFileSync(
+  join(outDir, `${baleTag(BALE)}.proof.json`),
+  `${JSON.stringify({ type: "bale-proof", v: 1, coaId: a.record.coaId, proof: baleProof(BALE) }, null, 2)}\n`,
+);
+writeFileSync(join(outDir, `${baleTag(BALE)}.json`), baleFile(BALE));
 const baleBytes = baleFile(BALE);
 const fileMatchesLeaf = (file: Uint8Array, leaf: EvidenceLeaf) =>
   sha256Hex(file) === leaf.manifest[0]?.sha256;

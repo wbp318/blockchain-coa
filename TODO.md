@@ -69,7 +69,8 @@ Found while building, each with where it is described. None lets anyone forge, a
 - [x] Each party as its own issuer, with a shared lot-id authority and a verifier view across issuers (C2, `pnpm demo:cotton-network`).
 - [ ] A list of accepted party issuers for a lot (a `Statement`), so a verifier can drop an issuer that recorded under a lot reference but is not a party; and `coa-verify` taking a lot authority.
 - [x] Bale-level proofs at the classing step: a Merkle root over a lot's bales, with a per-bale inclusion proof (C3, in `pnpm demo:cotton-network`).
-- [ ] A "verify this bale" page in the verifier (a bale file and proof checked in the browser), and bale records at the gin, warehouse and mill.
+- [x] A "check one bale" page in the verifier (`/bale`: a bale proof file, and the bale's own file, checked in the browser).
+- [ ] A lab endpoint that serves a bale's proof (so a QR on a bale tag can lead to it), and bale records at the gin, warehouse and mill.
 - [ ] Cotton vocabulary in the schema (matrix, HVI panel code, PIB and gin-lot tracking schemes, party roles): a protocol change, so the spec, vectors and both verifiers move together.
 - [ ] A cotton jurisdiction profile and relabelled console and verifier strings.
 

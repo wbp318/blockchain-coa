@@ -1,0 +1,219 @@
+// Checking one bale (spec 6.4): a bale proof file against the certificate that lists it, and the
+// bale's own file against what its leaf commits to. The world is core's test world: a certificate,
+// a chain that replays its logs, and an evidence root recorded before the certificate.
+import { bytesToHash, hashToBytes, KIND, MerkleTree, recordHash, sha256Hex } from "@vcoa/core";
+import { describe, expect, test } from "vitest";
+import { evidenceLeaf, issuer } from "../../../packages/core/test/fixtures.ts";
+import { BASE_URL, ISSUED, REGISTRY_KEY, World } from "../../../packages/core/test/world.ts";
+import { baleVerdict, type Env, type Progress, readBaleProof, verifyBale } from "../src/verify.ts";
+
+const enc = new TextEncoder();
+const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
+const BALES = 5;
+const baleFile = (i: number) => enc.encode(JSON.stringify({ tag: `BALE-${i}`, weight: 480 + i }));
+
+/** A certificate that lists five bales, the root recorded before it, and an environment for it. */
+function world(opts: { supersededBy?: boolean } = {}) {
+  const w = new World();
+  const leaves = Array.from({ length: BALES }, (_, i) => ({
+    ...evidenceLeaf(),
+    nonce: `${i}`.padStart(32, "0"),
+    kind: "other",
+    labSampleIds: [`BALE-${i}`],
+    manifest: [
+      { path: `bales/BALE-${i}.json`, size: baleFile(i).length, sha256: sha256Hex(baleFile(i)) },
+    ],
+  }));
+  const hashes = leaves.map((l) => recordHash(l));
+  const tree = new MerkleTree(hashes.map((h) => hashToBytes(h)));
+  const root = bytesToHash(tree.root);
+  w.record(root, KIND.EvidenceRoot, { at: ISSUED });
+  const rec = clone(w.coa);
+  rec.evidence = hashes.map((leaf, i) => ({ leaf, kind: "other" as const, label: `BALE-${i}` }));
+  w.events.splice(
+    w.events.findIndex((e) => e.body.name === "Recorded" && e.body.kind === KIND.Coa),
+    1,
+  );
+  w.record(recordHash(rec), KIND.Coa, {
+    batchRef: w.batchRef,
+    fileHash: rec.file.sha256,
+    at: ISSUED + 60,
+  });
+  if (opts.supersededBy) {
+    const next = clone(rec);
+    next.report.revision = rec.report.revision + 1;
+    next.report.supersedes = {
+      recordHash: recordHash(rec),
+      coaId: rec.coaId,
+      reasonCode: "result-correction",
+      reason: "Re-class.",
+    };
+    next.file = { ...rec.file, sha256: "ab".repeat(32) };
+    w.record(recordHash(next), KIND.Coa, {
+      batchRef: w.batchRef,
+      fileHash: next.file.sha256,
+      supersedes: recordHash(rec),
+      at: ISSUED + 120,
+    });
+  }
+  const bundle = w.bundleFor(rec);
+  const doc = JSON.stringify(w.metadata);
+  const chain = w.deps().chain;
+  const env: Env = {
+    config: {
+      rpc: { [String(issuer.chainId)]: ["https://rpc.invalid"] },
+      allowSingleRpc: true,
+      pin: issuer,
+    },
+    base: BASE_URL,
+    fetchBytes: async (url) => {
+      if (url === `${BASE_URL}/.well-known/coa-issuer.json`)
+        return { status: 200, bytes: enc.encode(doc) };
+      if (url === `${BASE_URL}/public/v1/coas/${rec.coaId}`)
+        return { status: 200, bytes: enc.encode(JSON.stringify(bundle)) };
+      return { status: 404, bytes: new Uint8Array() };
+    },
+    chain: () => chain,
+    now: () => w.now,
+  };
+  const proofFile = (i: number, over: Record<string, unknown> = {}) => ({
+    type: "bale-proof",
+    v: 1,
+    coaId: rec.coaId,
+    proof: {
+      leaf: leaves[i],
+      leafHash: hashes[i],
+      root,
+      index: i,
+      size: BALES,
+      path: tree.proof(i).map(bytesToHash),
+      ...over,
+    },
+  });
+  return { w, env, rec, proofFile, leaves, hashes, REGISTRY_KEY };
+}
+
+async function run(proof: unknown, file: Uint8Array | undefined, env: Env) {
+  const parsed = readBaleProof(enc.encode(JSON.stringify(proof)));
+  if (typeof parsed === "string") return { parsed };
+  const steps: Progress[] = [];
+  await verifyBale(parsed, file, env, (p) => steps.push(p));
+  const last = steps.at(-1) as Progress;
+  return { parsed, steps, last, verdict: baleVerdict(last) };
+}
+
+describe("a bale proof file", () => {
+  test("is read: its certificate id, and the bale's tag and fingerprint", () => {
+    const { proofFile, hashes } = world();
+    const parsed = readBaleProof(enc.encode(JSON.stringify(proofFile(2))));
+    expect(typeof parsed).toBe("object");
+    if (typeof parsed === "string") return;
+    expect(parsed.proof.leafHash).toBe(hashes[2]);
+  });
+
+  test.each([
+    ["not JSON", "this is not json"],
+    ["the wrong type", JSON.stringify({ type: "coa-bundle", v: 1 })],
+    ["no proof", JSON.stringify({ type: "bale-proof", v: 1, coaId: "0".repeat(26) })],
+  ])("is refused when it is %s", (_n, text) => {
+    expect(readBaleProof(enc.encode(text))).toBe("unreadable");
+  });
+});
+
+describe("checking one bale", () => {
+  test("a genuine bale, with its own file, is covered by the certificate", async () => {
+    const { env, proofFile } = world();
+    const r = await run(proofFile(3), baleFile(3), env);
+    expect(r.verdict).toBe("OK");
+    expect(r.last?.bale?.tag).toBe("BALE-3");
+    expect(r.last?.bale?.fileMatches).toBe(true);
+    expect(r.last?.full?.extended.find((c) => c.id === "evidence.inclusion")?.outcome).toBe("pass");
+  });
+
+  test("a bale without its own file is covered too, and no file is claimed to match", async () => {
+    const { env, proofFile } = world();
+    const r = await run(proofFile(0), undefined, env);
+    expect(r.verdict).toBe("OK");
+    expect(r.last?.bale?.fileMatches).toBeUndefined();
+  });
+
+  test("the last bale, in a tree whose size is not a power of two, verifies", async () => {
+    const { env, proofFile } = world();
+    expect((await run(proofFile(BALES - 1), baleFile(BALES - 1), env)).verdict).toBe("OK");
+  });
+
+  test("a bale file with one byte changed is not the one recorded", async () => {
+    const { env, proofFile } = world();
+    const changed = baleFile(1).slice();
+    changed[changed.length - 3] = (changed[changed.length - 3] as number) ^ 1;
+    const r = await run(proofFile(1), changed, env);
+    expect(r.verdict).toBe("FILE_MISMATCH");
+    expect(r.last?.bale?.fileMatches).toBe(false);
+  });
+
+  test("another bale's file is not this bale's", async () => {
+    const { env, proofFile } = world();
+    expect((await run(proofFile(1), baleFile(2), env)).verdict).toBe("FILE_MISMATCH");
+  });
+
+  test("a forged leaf, with a path to the real root, is not covered", async () => {
+    const { env, proofFile, leaves } = world();
+    const forged = {
+      ...clone(leaves[1]),
+      manifest: [{ ...leaves[1]?.manifest[0], sha256: "cd".repeat(32) }],
+    };
+    const r = await run(
+      proofFile(1, { leaf: forged, leafHash: recordHash(forged) }),
+      undefined,
+      env,
+    );
+    expect(r.verdict).toBe("NOT_LISTED");
+  });
+
+  test("a path that does not lead to the root is not covered", async () => {
+    const { env, proofFile } = world();
+    expect((await run(proofFile(1, { index: 2 }), undefined, env)).verdict).toBe("NOT_LISTED");
+  });
+
+  test("a root that is not on the chain is not covered", async () => {
+    const { env, proofFile } = world();
+    expect((await run(proofFile(1, { root: "ee".repeat(32) }), undefined, env)).verdict).toBe(
+      "NOT_LISTED",
+    );
+  });
+
+  test("a certificate the lab has not recorded cannot cover a bale", async () => {
+    const { env, proofFile } = world();
+    const noCert: Env = {
+      ...env,
+      fetchBytes: async () => ({ status: 404, bytes: new Uint8Array() }),
+    };
+    const r = await run(proofFile(1), undefined, noCert);
+    expect(r.last?.failure).toBe("notFound");
+    expect(r.verdict).toBeUndefined();
+  });
+
+  test("the bale file never leaves the device: only the lab's own URLs are fetched", async () => {
+    const { env, proofFile } = world();
+    const urls: string[] = [];
+    const watched: Env = {
+      ...env,
+      fetchBytes: async (u) => {
+        urls.push(u);
+        return env.fetchBytes(u);
+      },
+    };
+    await run(proofFile(2), baleFile(2), watched);
+    expect(urls.every((u) => u.startsWith(BASE_URL))).toBe(true);
+    expect(urls.some((u) => u.includes(sha256Hex(baleFile(2))))).toBe(false);
+  });
+});
+
+describe("a replaced certificate", () => {
+  test("still covers the bale, and says the certificate was replaced", async () => {
+    const { env, proofFile } = world({ supersededBy: true });
+    const r = await run(proofFile(2), baleFile(2), env);
+    expect(r.last?.full?.verdict).toBe("VALID_SUPERSEDED");
+    expect(r.verdict).toBe("OK_SUPERSEDED");
+  });
+});

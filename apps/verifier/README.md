@@ -31,8 +31,18 @@ replaces it. A visitor may bring their own endpoints with `?rpc=<url>&rpc=<url>`
 
 ## Routes
 
-`/` (drop a file or a saved proof bundle, or type an id or link), `/v/{coaId}` and `/V/{COAID}` (the QR landing), `/about`,
+`/` (drop a file or a saved proof bundle, or type an id or link), `/v/{coaId}` and `/V/{COAID}` (the QR landing), `/bale` (check one bale), `/about`,
 `/independent`. English and Spanish: `?lang=es`, else the browser's preference; nothing is stored.
+
+## One bale
+
+`/bale` checks a single bale of a lot (spec 6.4, evidence proofs; [docs/cotton-traceability.md](../../docs/cotton-traceability.md)). The reader drops a **bale proof file**, and the bale's own file if they have it:
+
+```json
+{ "type": "bale-proof", "v": 1, "coaId": "<the certificate's id>", "proof": { "leaf": {…}, "leafHash": "…", "root": "…", "index": 6, "size": 25, "path": ["…"] } }
+```
+
+The page fetches the certificate the file names and checks it as any certificate is, with the bale's proof added, then says one of five things (`baleVerdict` in [src/verify.ts](src/verify.ts)): the bale is covered (the certificate is genuine and current, it lists the bale, and the proof leads to a root on the chain); covered but the certificate was replaced; not covered; the bale's file is not the one its record commits to; or the certificate could not be relied on. The bale's file is hashed on the device and never uploaded; only the lab's own URLs are fetched. The page says what it cannot show: that the bale in hand is the tagged one, or that the values were measured correctly. A saved proof is checked by [test/bale.test.ts](test/bale.test.ts), against a certificate with an evidence root on a replayed chain.
 
 ## The result
 

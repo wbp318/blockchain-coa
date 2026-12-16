@@ -4,7 +4,17 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useT } from "./i18n.ts";
 import { Result, Status, verdictTitle } from "./Result.tsx";
 import { idFromInput, navigate } from "./router.ts";
-import { type Env, type Progress, verifyBundle, verifyFile, verifyLink } from "./verify.ts";
+import {
+  type BaleVerdict,
+  baleVerdict,
+  type Env,
+  type Progress,
+  readBaleProof,
+  verifyBale,
+  verifyBundle,
+  verifyFile,
+  verifyLink,
+} from "./verify.ts";
 
 /** The tab's title: the page's, then the site's (WCAG 2.4.2), in the reader's language. */
 export function useTitle(page: string | undefined) {
@@ -144,6 +154,134 @@ export function Verify({ env, id }: { env: Env; id: string }) {
       <h1 className="visually-hidden">{t.verify.title}</h1>
       <Status progress={progress} />
       <Result progress={progress} env={env} target={`${env.base}/v/${id}`} />
+    </>
+  );
+}
+
+const BALE_TONE: Record<BaleVerdict, [string, string]> = {
+  OK: ["v-valid", "✓"],
+  OK_SUPERSEDED: ["v-valid_superseded", "!"],
+  NOT_LISTED: ["v-invalid", "✗"],
+  FILE_MISMATCH: ["v-invalid", "✗"],
+  CERTIFICATE: ["v-error", "!"],
+};
+
+/** One bale (spec 6.4): its proof file, and optionally its own file, against its certificate. */
+export function Bale({ env }: { env: Env }) {
+  const { t } = useT();
+  const [over, setOver] = useState(false);
+  const [bad, setBad] = useState(false);
+  const [progress, setProgress] = useState<Progress>();
+  const verdict = progress && baleVerdict(progress);
+  useTitle(verdict ? t.bale.verdict[verdict]?.[0] : t.bale.title);
+
+  /** The proof file (.json), and the bale's own file if the reader has it. */
+  const check = async (list: FileList | null | undefined) => {
+    const files = [...(list ?? [])];
+    const proofFile = files.find(isBundle);
+    const baleFile = files.find((f) => !isBundle(f));
+    if (files.length === 0) return;
+    const proof = proofFile && readBaleProof(new Uint8Array(await proofFile.arrayBuffer()));
+    if (proof === undefined || proof === "unreadable") {
+      setBad(true);
+      setProgress(undefined);
+      return;
+    }
+    setBad(false);
+    setProgress({ stage: "hashing" });
+    // Read and hashed here; the bale's file never leaves this device (9.4).
+    const bytes = baleFile ? new Uint8Array(await baleFile.arrayBuffer()) : undefined;
+    await verifyBale(proof, bytes, env, setProgress);
+  };
+
+  const tone = verdict ? BALE_TONE[verdict] : undefined;
+  const bale = progress?.bale;
+  return (
+    <>
+      <h1>{t.bale.title}</h1>
+      <p>{t.bale.intro}</p>
+      <label
+        className={`drop${over ? " over" : ""}`}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setOver(true);
+        }}
+        onDragLeave={() => setOver(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setOver(false);
+          void check(e.dataTransfer.files);
+        }}
+      >
+        <span className="drop-title">{t.bale.drop}</span>
+        <span>{t.bale.choose}</span>
+        <input
+          type="file"
+          multiple
+          aria-describedby="bale-hint"
+          onChange={(e) => void check(e.target.files)}
+        />
+      </label>
+      <p className="hint" id="bale-hint">
+        {t.bale.fileHint}
+      </p>
+      {bad && (
+        <p className="warn" role="alert">
+          {t.bale.bad}
+        </p>
+      )}
+      <p role="status" className="visually-hidden">
+        {verdict ? t.bale.verdict[verdict]?.join(". ") : progress ? t.bale.checking : ""}
+      </p>
+      {progress && bale && (
+        <>
+          {verdict && tone ? (
+            <section className={`verdict ${tone[0]}`}>
+              <h2>
+                <span className="icon" aria-hidden="true">
+                  {tone[1]}
+                </span>{" "}
+                {t.bale.verdict[verdict]?.[0]}
+              </h2>
+              <p>{t.bale.verdict[verdict]?.[1]}</p>
+            </section>
+          ) : (
+            <section className="verdict pending">
+              <p className="stage">{t.bale.checking}</p>
+            </section>
+          )}
+          <section>
+            <h2>{t.bale.factsTitle}</h2>
+            <dl className="facts">
+              {bale.tag && (
+                <>
+                  <dt>{t.bale.tag}</dt>
+                  <dd>{bale.tag}</dd>
+                </>
+              )}
+              <dt>{t.bale.leaf}</dt>
+              <dd>
+                <code className="hash">{bale.leafHash}</code>
+              </dd>
+              <dt>{t.bale.root}</dt>
+              <dd>
+                <code className="hash">{bale.root}</code>
+              </dd>
+              <dt>{t.bale.file}</dt>
+              <dd>
+                {bale.fileMatches === undefined
+                  ? t.bale.noFile
+                  : bale.fileMatches
+                    ? t.bale.fileMatches
+                    : t.bale.fileDiffers}
+              </dd>
+            </dl>
+            <p className="hint">{t.bale.limits}</p>
+          </section>
+          <h2>{t.bale.certificate}</h2>
+          <Result progress={progress} env={env} target={`${env.base}/v/${bale.coaId}`} />
+        </>
+      )}
     </>
   );
 }

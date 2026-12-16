@@ -3,7 +3,7 @@ import type { HistoryEntry } from "@vcoa/core";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
 import { type Lang, LangContext, pickLang, STRINGS } from "../src/i18n.ts";
-import { Missing, Verify } from "../src/pages.tsx";
+import { Bale, Missing, Verify } from "../src/pages.tsx";
 import { Result, Status } from "../src/Result.tsx";
 import { idFromInput, parseRoute } from "../src/router.ts";
 import { type Progress, verifyFile, verifyLink } from "../src/verify.ts";
@@ -28,6 +28,8 @@ describe("routes", () => {
     expect(parseRoute("/v/not-an-id")).toEqual({ name: "missing" });
     expect(parseRoute("/")).toEqual({ name: "home" });
     expect(parseRoute("/About")).toEqual({ name: "about" });
+    expect(parseRoute("/bale")).toEqual({ name: "bale" });
+    expect(parseRoute("/Bale/")).toEqual({ name: "bale" });
     expect(parseRoute("/independent")).toEqual({ name: "independent" });
     expect(parseRoute("/elsewhere")).toEqual({ name: "missing" });
   });
@@ -353,6 +355,39 @@ describe("T3: a look-alike site", () => {
 });
 
 // P10.5: what the automated accessibility checks in the browser tests cannot see.
+describe("the bale page", () => {
+  for (const lang of ["en", "es"] as const) {
+    test(`(${lang}) asks for a proof file, says the bale's file stays on the device, and states what it cannot show`, async () => {
+      const { env } = await finalProgress("VALID");
+      const t = STRINGS[lang];
+      const html = renderToStaticMarkup(
+        <LangContext.Provider value={{ lang, t, setLang: () => {} }}>
+          <Bale env={env} />
+        </LangContext.Provider>,
+      );
+      expect(text(html)).toContain(t.bale.title);
+      expect(text(html)).toContain(t.bale.drop);
+      expect(text(html)).toContain(t.bale.fileHint);
+      // One status region, empty until a proof is given; no result before then.
+      expect(html).toContain('<p role="status" class="visually-hidden"></p>');
+      expect(html).not.toContain('class="verdict');
+    });
+  }
+
+  test("every bale verdict has its words in both languages", () => {
+    for (const lang of ["en", "es"] as const) {
+      const v = STRINGS[lang].bale.verdict;
+      expect(Object.keys(v).sort()).toEqual(
+        ["CERTIFICATE", "FILE_MISMATCH", "NOT_LISTED", "OK", "OK_SUPERSEDED"].sort(),
+      );
+      for (const [title, body] of Object.values(v)) {
+        expect(title.length).toBeGreaterThan(0);
+        expect(body.length).toBeGreaterThan(0);
+      }
+    }
+  });
+});
+
 describe("accessibility", () => {
   const inLang = (node: React.ReactNode, lang: Lang = "en") =>
     renderToStaticMarkup(
