@@ -12,6 +12,7 @@ Until launch no lab uses the system, so the impact is stated for the record and 
 
 ## Unreleased
 
+- **Cotton traceability, a prototype (C1).** `pnpm demo:cotton` follows one fictional lot of upland cotton from gin to mill on a local chain: the gin, the classing office, the warehouse and the mill each sign their own step under one lot reference, and `coa-verify` reads the whole history. It uses the protocol as it is (HVI values as analytes in an "other" panel, cotton fields in `ext`); nothing in the protocol, the contract or the reporting path changed. Validation impact: none. See [docs/cotton-traceability.md](docs/cotton-traceability.md).
 Phase 10, hardening (P10.1 to P10.8 and P10.10 so far).
 
 - **Threats (P10.1).** A test for every threat in the threat model that has a defence, kept so by `pnpm test`. Two defences added on the way: a link's `?rpc=` endpoints are added to the lab's and must agree with them, so they can make a check fail but never pass (T12); and an hour of unusual volume raises an alert (T9).

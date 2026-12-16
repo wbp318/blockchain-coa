@@ -32,3 +32,8 @@ regexes = [
 description = "The test vectors' BLS secret key, published as test-only (packages/core/test-vectors/README.md)"
 regexTarget = "secret"
 regexes = ['''^263dbd792f5b1be47ed85f8938c0f29586af0d3ac7b977f21c278fe1462040e3$''']
+
+[[allowlists]]
+description = "SHA-256 of the owner token in packages/db/src/license-guard.ts: a hash, public by design; the token itself is never committed"
+regexTarget = "secret"
+regexes = ['''^13e005490585668c45a824ddeac4dad2953586c98b7d3227b8b4ed99f675f5b3$''']

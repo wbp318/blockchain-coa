@@ -467,6 +467,7 @@ No Docker and no WSL are needed. Development uses Hardhat's built-in network, PG
 corepack enable        # on Windows without admin rights, see CLAUDE.md
 pnpm install
 pnpm test              # every package's tests
+pnpm demo:cotton       # one fictional cotton lot, gin to mill, each party signing its own step (docs/cotton-traceability.md)
 pnpm demo              # a local chain, a fictional lab, and coa-verify through every change of state
 pnpm present           # the whole system in a browser, for showing people (below)
 ```

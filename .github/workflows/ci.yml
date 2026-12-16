@@ -47,6 +47,7 @@ jobs:
       - run: pnpm test
       - run: pnpm run check:licenses
       - run: pnpm demo
+      - run: pnpm demo:cotton
       # The verifier's build must be the same on every machine (plan P5.9).
       - run: pnpm --filter @vcoa/verifier build
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -110,6 +111,7 @@ jobs:
       - run: echo "pnpm test passed on ${{ github.sha }}" > test-results/suite-passed.txt
       - run: pnpm run check:licenses
       - run: pnpm demo
+      - run: pnpm demo:cotton
       - run: pnpm --filter @vcoa/verifier build
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -153,13 +155,13 @@ jobs:
       - run: docker build -f tools/infra/Dockerfile --target worker -t vcoa-worker .
       - name: The gateway starts and answers its health check
         run: |
-          docker run -d --name gw -p 8787:8787 -e CONSOLE_HOST=console.test \
+          docker run -d --name gw -p 8787:8787 -e VCOA_OWNER_TOKEN -e CONSOLE_HOST=console.test \
             -e VERIFIER_RPC='{"84532":["https://a.example","https://b.example"]}' vcoa-gateway
           for i in $(seq 1 30); do curl -sf http://localhost:8787/healthz && break; sleep 2; done
           curl -sf http://localhost:8787/healthz | grep -qx ok || { docker logs gw; exit 1; }
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: console.test' http://localhost:8787/)" = 200
       - name: The worker starts its loop
         run: |
-          docker run -d --name wk -e CHAINS=31337=http://127.0.0.1:9 vcoa-worker
+          docker run -d --name wk -e VCOA_OWNER_TOKEN -e CHAINS=31337=http://127.0.0.1:9 vcoa-worker
           for i in $(seq 1 30); do docker logs wk 2>&1 | grep -q "worker running" && break; sleep 2; done
           docker logs wk 2>&1 | grep -q "worker running" || { docker logs wk; exit 1; }
