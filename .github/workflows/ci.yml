@@ -48,6 +48,7 @@ jobs:
       - run: pnpm run check:licenses
       - run: pnpm demo
       - run: pnpm demo:cotton
+      - run: pnpm demo:cotton-network
       # The verifier's build must be the same on every machine (plan P5.9).
       - run: pnpm --filter @vcoa/verifier build
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -112,6 +113,7 @@ jobs:
       - run: pnpm run check:licenses
       - run: pnpm demo
       - run: pnpm demo:cotton
+      - run: pnpm demo:cotton-network
       - run: pnpm --filter @vcoa/verifier build
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

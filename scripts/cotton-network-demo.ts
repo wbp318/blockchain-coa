@@ -1,0 +1,600 @@
+// pnpm demo:cotton-network: cotton lot traceability with every party its own issuer (a prototype).
+//
+// The first prototype (pnpm demo:cotton) runs the whole lot under one issuer. Here each party is
+// an organisation of its own: a gin, a classing office, a warehouse and a mill each register as
+// their own issuer, run their own verification host, and hold their own signing key. None of them
+// can write under another's name. They are joined by one lot reference that a separate lot-ID
+// authority hands out (spec 14.1, "state mode": a shared batch authority), so the lot's history
+// reads across all four of them and no one party can change a lot's identity.
+//
+// It uses the protocol as it is: no protocol change. Checked with the real verifier code from
+// @vcoa/core, with the lot authority as the one accepted batch authority:
+//
+//   the classing certificate        VALID, and the lot's history lists 5 records from 4 issuers
+//   that PDF with one HVI changed   INVALID
+//   a re-class, which supersedes    the first becomes VALID_SUPERSEDED, both stay listed
+//   a verifier that trusts no       VALID, but the lot reference cannot be checked (a failed
+//   lot authority                   batch.proof), so the cross-party history is not shown
+//
+// Exits non-zero if any verdict is not the expected one. Everything is local and fictional.
+import { type ChildProcess, spawn, spawnSync } from "node:child_process";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { join } from "node:path";
+import { LocalKeySigner, MultiEndpointReader, RegistryWriter } from "@vcoa/chain";
+import {
+  batchAuthorityPolicy,
+  buildLink,
+  type CoaRecord,
+  generateId26,
+  generateNonce,
+  generateVrfKey,
+  type IntakeRecord,
+  type IssuerMetadata,
+  type IssuerRef,
+  KIND,
+  purposeCode,
+  recordHash,
+  sha256Hex,
+  signBatchRef,
+  timestampFromSeconds,
+  utf8Encode,
+  type VerificationResult,
+  verify,
+} from "@vcoa/core";
+import {
+  createPublicClient,
+  createWalletClient,
+  type Hex,
+  http,
+  type PublicClient,
+  parseEther,
+} from "viem";
+import { deployRegistry } from "../packages/contracts/scripts/deploy-lib.ts";
+
+const root = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+const contractsDir = join(root, "packages", "contracts");
+const outDir = join(root, "demo-output");
+const started = Date.now();
+const say = (s = "") => process.stdout.write(`${s}\n`);
+const children: ChildProcess[] = [];
+const cleanup = () => {
+  for (const c of children) c.kill();
+};
+process.on("exit", cleanup);
+
+// ---------------------------------------------------------------- a minimal, valid PDF
+
+function makePdf(lines: string[]): Uint8Array {
+  const esc = (s: string) => s.replace(/[\\()]/g, (c) => `\\${c}`);
+  const text = lines
+    .map((l, i) => `BT /F1 ${i === 0 ? 16 : 11} Tf 72 ${740 - i * 20} Td (${esc(l)}) Tj ET`)
+    .join("\n");
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+    `<< /Length ${text.length} >>\nstream\n${text}\nendstream`,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+  ];
+  let pdf = "%PDF-1.4\n";
+  const offsets: number[] = [];
+  objects.forEach((o, i) => {
+    offsets.push(pdf.length);
+    pdf += `${i + 1} 0 obj\n${o}\nendobj\n`;
+  });
+  const xref = pdf.length;
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (const off of offsets) pdf += `${String(off).padStart(10, "0")} 00000 n \n`;
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return utf8Encode(pdf);
+}
+
+// ---------------------------------------------------------------- local chain
+
+const hardhat = join(contractsDir, "node_modules", "hardhat", "dist", "src", "cli.js");
+say("Building the registry contract...");
+const build = spawnSync(process.execPath, [hardhat, "build", "--quiet"], {
+  cwd: contractsDir,
+  encoding: "utf8",
+});
+if (build.status !== 0) {
+  say(build.stdout + build.stderr);
+  process.exit(1);
+}
+const artifact = JSON.parse(
+  readFileSync(
+    join(contractsDir, "artifacts", "contracts", "CoaRegistry.sol", "CoaRegistry.json"),
+    "utf8",
+  ),
+) as { bytecode: Hex; abi: unknown };
+
+const RPC_PORT = 18545;
+const RPC = `http://127.0.0.1:${RPC_PORT}`;
+say("Starting a local chain...");
+const node = spawn(process.execPath, [hardhat, "node", "--port", String(RPC_PORT)], {
+  cwd: contractsDir,
+  stdio: "ignore",
+});
+children.push(node);
+const pub = createPublicClient({ transport: http(RPC) }) as PublicClient;
+for (let i = 0; ; i++) {
+  try {
+    await pub.getBlockNumber();
+    break;
+  } catch {
+    if (i > 120) throw new Error("the local chain did not start");
+    await new Promise((r) => setTimeout(r, 250));
+  }
+}
+const chainId = await pub.getChainId();
+const [funder] = (await createWalletClient({ transport: http(RPC) }).getAddresses()) as Hex[];
+if (funder === undefined) throw new Error("no unlocked account");
+const chain = {
+  id: chainId,
+  name: "local",
+  nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
+  rpcUrls: { default: { http: [RPC] } },
+};
+const funderWallet = createWalletClient({ account: funder, chain, transport: http(RPC) });
+
+// ---------------------------------------------------------------- deploy
+
+const deployment = await deployRegistry({
+  publicClient: pub,
+  walletClient: funderWallet,
+  initCode: artifact.bytecode,
+  compiler: { version: "0.8.38", evmVersion: "osaka", optimizer: { enabled: true, runs: 200 } },
+  installProxy: async (rawTx, fundSigner) => {
+    await fundSigner();
+    await pub.waitForTransactionReceipt({
+      hash: await pub.sendRawTransaction({ serializedTransaction: rawTx }),
+    });
+  },
+});
+const registry = deployment.address.toLowerCase();
+say(`Registry deployed at ${deployment.address} (the same address on every chain).`);
+
+// ---------------------------------------------------------------- five organisations
+
+const writer = (signer: LocalKeySigner) =>
+  new RegistryWriter({ publicClient: pub, transport: http(RPC), chain, registry, signer });
+const now = async () => Number((await pub.getBlock()).timestamp);
+
+interface Org {
+  key: string;
+  name: string;
+  issuerId: number;
+  ref: IssuerRef;
+  admin: LocalKeySigner; // registers the issuer, authorizes the signer
+  signer: LocalKeySigner; // signs the records
+  base: string;
+  server: Server;
+  doc?: IssuerMetadata;
+  bundles: Map<string, unknown>;
+  byRecord: Map<string, unknown>;
+}
+
+// One lot authority (issuer 1) and four parties (issuers 2 to 5), registered in this order on a
+// fresh registry, so the ids are known before the metadata is written.
+const spec = [
+  { key: "authority", name: "Demo Lot Authority (fictional)" },
+  { key: "gin", name: "Demo Gin (fictional)" },
+  { key: "classer", name: "Demo Classing Office (fictional)" },
+  { key: "warehouse", name: "Demo Warehouse (fictional)" },
+  { key: "mill", name: "Demo Mill (fictional)" },
+];
+const orgs: Record<string, Org> = {};
+for (const [i, s] of spec.entries()) {
+  const org: Org = {
+    ...s,
+    issuerId: i + 1,
+    ref: { chainId, registry, issuerId: i + 1 },
+    admin: LocalKeySigner.random(),
+    signer: LocalKeySigner.random(),
+    base: "",
+    server: createServer(),
+    bundles: new Map(),
+    byRecord: new Map(),
+  };
+  for (const k of [org.admin, org.signer]) {
+    await pub.waitForTransactionReceipt({
+      hash: await funderWallet.sendTransaction({
+        account: funder,
+        chain,
+        to: k.address,
+        value: parseEther("10"),
+      }),
+    });
+  }
+  // Each party's own verification host: its metadata, and the records it has published.
+  org.server.on("request", (req, res) => {
+    const url = req.url ?? "";
+    let body: unknown;
+    if (url === "/.well-known/coa-issuer.json") body = org.doc;
+    else if (url.startsWith("/public/v1/coas/by-record/")) body = org.byRecord.get(url.slice(26));
+    else if (url.startsWith("/public/v1/coas/"))
+      body = org.bundles.get(url.slice(16).toUpperCase());
+    if (body === undefined) {
+      res.writeHead(404).end();
+      return;
+    }
+    res.writeHead(200, { "content-type": "application/json", "access-control-allow-origin": "*" });
+    res.end(JSON.stringify(body));
+  });
+  await new Promise<void>((r) => org.server.listen(0, "127.0.0.1", r));
+  org.base = `http://localhost:${(org.server.address() as AddressInfo).port}`;
+  orgs[s.key] = org;
+}
+const authority = orgs["authority"] as Org;
+const gin = orgs["gin"] as Org;
+const classer = orgs["classer"] as Org;
+const warehouse = orgs["warehouse"] as Org;
+const mill = orgs["mill"] as Org;
+
+// The lot authority holds the only VRF key. A party asks it for a lot's reference; a party never
+// makes a reference of its own, so no party can give a lot a different identity.
+const vrf = generateVrfKey();
+const fromBlock = Number(await pub.getBlockNumber());
+for (const o of Object.values(orgs)) {
+  const validFrom = timestampFromSeconds(await now());
+  o.doc = {
+    type: "issuer",
+    v: 1,
+    name: o.name,
+    domain: "localhost",
+    verifyBaseUrl: o.base,
+    licenses: [],
+    accreditations: [],
+    registries: [{ chainId, address: registry, issuerId: o.issuerId, role: "records", fromBlock }],
+    vrfKeys:
+      o === authority
+        ? [
+            {
+              id: "lot-k1",
+              alg: "bls12381-basic-v1",
+              publicKey: vrf.publicKey,
+              status: "active",
+              validFrom,
+            },
+          ]
+        : [],
+    disclosure: { batchHistory: "count-status" },
+    contact: { email: "demo@example.com" },
+    updatedAt: validFrom,
+  };
+  await writer(o.admin).registerIssuer(recordHash(o.doc), `${o.base}/.well-known/coa-issuer.json`);
+  if (o !== authority) await writer(o.admin).setSigner(o.issuerId, o.signer.address);
+}
+say("Registered five issuers, each with its own host and keys:");
+for (const o of Object.values(orgs)) say(`  issuer ${o.issuerId}  ${o.name.padEnd(36)} ${o.base}`);
+
+// One lot, one reference, from the authority. The lot id is producer|lot.
+const tracking = { scheme: "lot" as const, jurisdiction: "US-MS", id: "DEMOGIN01|LOT-2026-0042" };
+const { sigma, batchRef } = signBatchRef(vrf.secretKey, tracking);
+const LOT_NAME = "Upland cotton, lot LOT-2026-0042 (25 bales)";
+say(`The lot authority issues the lot's reference: ${batchRef.slice(0, 18)}...`);
+
+/** A custody step: the party records a receipt for the lot under its own issuer. */
+async function custody(org: Org, stage: string, bales = 25) {
+  const record: IntakeRecord = {
+    type: "intake",
+    v: 1,
+    nonce: generateNonce(),
+    issuer: org.ref,
+    ext: { cotton: { stage, party: org.name, bales, crop: 2026 } },
+    intakeId: generateId26(),
+    receivedAt: timestampFromSeconds(await now()),
+    purpose: "other",
+    sample: {
+      labSampleId: `LOT-2026-0042-${stage.toUpperCase()}`,
+      matrix: "plant-material",
+      name: LOT_NAME,
+      tracking,
+      containerCount: bales,
+      condition: "accepted",
+    },
+  };
+  const hash = recordHash(record);
+  await writer(org.signer).record(org.issuerId, {
+    kind: KIND.Intake,
+    purpose: purposeCode(record.purpose),
+    recordHash: hash,
+    batchRef,
+  });
+  say(`  recorded by issuer ${org.issuerId}: ${stage.padEnd(10)} ${org.name}`);
+  return { record, hash };
+}
+
+interface Issued {
+  record: CoaRecord;
+  hash: string;
+  file: Uint8Array;
+  link: string;
+  bundle?: unknown;
+}
+
+interface Hvi {
+  micronaire: string;
+  length: string;
+  strength: string;
+  uniformity: string;
+  color: string;
+  leaf: string;
+}
+const HVI: Hvi = {
+  micronaire: "4.2",
+  length: "1.17",
+  strength: "31.5",
+  uniformity: "82.0",
+  color: "31-3",
+  leaf: "3",
+};
+
+/** The classing office's certificate: HVI values for the lot, as a PDF and a record. */
+async function issueClassing(
+  name: string,
+  hvi: Hvi,
+  intakeHash: string,
+  supersedes?: Issued,
+): Promise<Issued> {
+  const coaId = generateId26();
+  const link = buildLink(classer.base, coaId);
+  const file = makePdf([
+    "HVI Classing Certificate (DEMO, FICTIONAL)",
+    classer.name,
+    `Report ${name}${supersedes ? `, revision ${supersedes.record.report.revision + 1}` : ""}`,
+    `Lot: ${LOT_NAME}`,
+    `Micronaire: ${hvi.micronaire}   Length: ${hvi.length} in   Strength: ${hvi.strength} g/tex`,
+    `Uniformity: ${hvi.uniformity} %   Color: ${hvi.color}   Leaf: ${hvi.leaf}`,
+    `Verify: ${link}`,
+  ]);
+  const analyte = (n: string, key: string, value: string, unit?: string) => ({
+    name: n,
+    key,
+    qualifier: "eq" as const,
+    value,
+    ...(unit ? { unit } : {}),
+  });
+  const record: CoaRecord = {
+    type: "coa",
+    v: 1,
+    nonce: generateNonce(),
+    issuer: classer.ref,
+    ext: { cotton: { stage: "classing", party: classer.name, bales: 25, crop: 2026 } },
+    coaId,
+    report: {
+      number: name,
+      revision: supersedes ? supersedes.record.report.revision + 1 : 0,
+      issuedAt: timestampFromSeconds(await now()),
+      purpose: "other",
+      result: "none",
+      jurisdiction: "US-MS",
+      approvedBy: [{ name: "A. Classer", title: "Classing Supervisor" }],
+      ...(supersedes
+        ? {
+            supersedes: {
+              recordHash: supersedes.hash,
+              coaId: supersedes.record.coaId,
+              reasonCode: "result-correction" as const,
+              reason: "Re-class after a sample re-pull.",
+            },
+          }
+        : {}),
+    },
+    lab: { name: classer.name, licenses: [] },
+    sample: {
+      labSampleId: "LOT-2026-0042",
+      name: LOT_NAME,
+      matrix: "plant-material",
+      tracking,
+      intake: { recordHash: intakeHash },
+    },
+    file: {
+      name: `${name}.pdf`,
+      mediaType: "application/pdf",
+      size: file.length,
+      sha256: sha256Hex(file),
+    },
+    results: {
+      panels: [
+        {
+          code: "other",
+          status: "tested",
+          method: { technique: "HVI" },
+          analytes: [
+            analyte("Micronaire", "micronaire", hvi.micronaire),
+            analyte("Staple length", "length", hvi.length, "in"),
+            analyte("Strength", "strength", hvi.strength, "g/tex"),
+            analyte("Uniformity", "uniformity", hvi.uniformity, "%"),
+            analyte("Color grade", "color", "31"),
+            analyte("Leaf grade", "leaf", hvi.leaf),
+          ],
+        },
+      ],
+    },
+  };
+  return { record, hash: recordHash(record), file, link };
+}
+
+async function publish(c: Issued) {
+  const { txHash, blockNumber } = await writer(classer.signer).record(classer.issuerId, {
+    kind: KIND.Coa,
+    purpose: purposeCode(c.record.report.purpose),
+    recordHash: c.hash,
+    batchRef,
+    fileHash: c.record.file.sha256,
+    supersedes: c.record.report.supersedes?.recordHash,
+  });
+  // The bundle names its own issuer, and carries the lot authority's proof for the reference.
+  const bundle = {
+    type: "coa-bundle",
+    v: 1,
+    record: c.record,
+    recordHash: c.hash,
+    anchor: {
+      chainId,
+      registry,
+      issuerId: classer.issuerId,
+      txHash,
+      blockNumber: Number(blockNumber),
+      recordedAt: timestampFromSeconds(await now()),
+    },
+    batch: { proofs: [{ authority: authority.ref, keyId: "lot-k1", sigma }] },
+    issuerMetadata: classer.doc,
+  };
+  c.bundle = bundle;
+  classer.bundles.set(c.record.coaId, bundle);
+  classer.byRecord.set(c.hash, bundle);
+  writeFileSync(join(outDir, `${c.record.report.number}.pdf`), c.file);
+}
+
+// ---------------------------------------------------------------- the verifier
+
+const chainReader = new MultiEndpointReader({
+  // cacheTime 0: viem caches the block number for a few seconds, and a stale one predates the records.
+  endpoints: {
+    [chainId]: [createPublicClient({ transport: http(RPC), cacheTime: 0 }) as PublicClient],
+  },
+  allowSingleEndpoint: true,
+});
+const verifyDeps = {
+  chain: chainReader,
+  now: () => Math.floor(Date.now() / 1000),
+  fetchDocument: async (url: string) => {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return new Uint8Array(await r.arrayBuffer());
+  },
+  // The lot authority's own metadata, accepted only if it is the document on record on-chain.
+  authorityMetadata: async (a: IssuerRef) => {
+    if (a.issuerId !== authority.issuerId) return undefined;
+    const snap = await chainReader.snapshot(chainId, registry as Hex);
+    const info = await snap.getIssuer(a.issuerId);
+    const doc = (await (
+      await fetch(`${authority.base}/.well-known/coa-issuer.json`)
+    ).json()) as IssuerMetadata;
+    return info !== undefined && recordHash(doc) === info.metadataHash ? doc : undefined;
+  },
+};
+// A verifier that accepts exactly one batch authority: the lot authority. It trusts the classing
+// office's issuer for the certificate itself, and reads the lot's history across every issuer.
+const trust = (policy: boolean) => ({
+  issuer: classer.ref,
+  resolvedFromDomain: false,
+  allowDevelopmentHosts: true,
+  ...(policy ? { policy: batchAuthorityPolicy([authority.ref]), batchAcrossIssuers: true } : {}),
+});
+const linkInput = (c: Issued, file?: Uint8Array) => ({
+  mode: "link" as const,
+  id: c.record.coaId,
+  baseUrl: classer.base,
+  bundle: c.bundle,
+  ...(file ? { file } : {}),
+});
+
+const VERDICT_CODE = ["VALID", "VALID_SUPERSEDED", "REVOKED", "INVALID", "NOT_FOUND"];
+let failures = 0;
+function show(
+  title: string,
+  r: VerificationResult,
+  expected: string,
+  also?: (r: VerificationResult) => string | undefined,
+) {
+  const extra = also?.(r);
+  const ok = r.verdict === expected && VERDICT_CODE.includes(expected) && extra === undefined;
+  if (!ok) failures++;
+  say(
+    `  ${ok ? "ok  " : "FAIL"}  ${title.padEnd(58)} ${r.verdict}${ok ? "" : `  (expected ${expected})`}`,
+  );
+  if (extra) say(`        ${extra}`);
+  if (r.error) say(`        error: ${r.error}`);
+  if (!ok)
+    say(
+      JSON.stringify(
+        r.core.concat(r.extended).filter((c) => c.outcome === "fail"),
+        null,
+        2,
+      )
+        .split("\n")
+        .map((l) => `        | ${l}`)
+        .join("\n"),
+    );
+}
+const owners = (r: VerificationResult) =>
+  (r.history ?? []).map((h) => (h as { issuerId?: number }).issuerId);
+
+// ---------------------------------------------------------------- the story
+
+mkdirSync(outDir, { recursive: true });
+say("");
+say("One lot, from gin to mill, each step by its own issuer:");
+await custody(gin, "gin");
+const classingReceipt = await custody(classer, "sample"); // the classing office receives the sample
+const a = await issueClassing("DEMO-NET-HVI-0042", HVI, classingReceipt.hash);
+await publish(a);
+say(`  recorded by issuer ${classer.issuerId}: classing    ${classer.name} (HVI certificate)`);
+await custody(warehouse, "warehouse");
+await custody(mill, "mill");
+
+say("");
+say("Verifying with the core verifier (the lot authority is the one accepted batch authority):");
+const first = await verify(linkInput(a), trust(true), verifyDeps);
+show("1. The classing certificate, from its verification link", first, "VALID", (r) => {
+  const ids = new Set(owners(r));
+  return (r.history?.length ?? 0) === 5 && ids.size === 4
+    ? undefined
+    : `the lot's history should list 5 records from 4 issuers; it lists ${r.history?.length ?? 0} from ${ids.size}`;
+});
+say(
+  `        (history: ${(first.history ?? []).map((h) => `issuer ${(h as { issuerId?: number }).issuerId}`).join(", ")})`,
+);
+
+const tampered = a.file.slice();
+const at = new TextDecoder().decode(a.file).indexOf("Micronaire: 4.2");
+tampered["Micronaire: ".length + at] = "3".charCodeAt(0); // 4.2 -> 3.2
+writeFileSync(join(outDir, "tampered-network.pdf"), tampered);
+show(
+  "2. That PDF with one HVI value changed (micronaire 4.2 -> 3.2)",
+  await verify(linkInput(a, tampered), trust(true), verifyDeps),
+  "INVALID",
+);
+
+show(
+  "3. The same certificate, for a verifier that trusts no lot authority",
+  await verify(linkInput(a), trust(false), verifyDeps),
+  "VALID",
+  (r) => {
+    const proof = r.extended.find((c) => c.id === "batch.proof");
+    return proof?.outcome === "fail" && r.history === undefined
+      ? undefined
+      : "without the lot authority the reference must not be checkable, and no history shown";
+  },
+);
+
+const b = await issueClassing(
+  "DEMO-NET-HVI-0042-R1",
+  { ...HVI, micronaire: "4.4" },
+  classingReceipt.hash,
+  a,
+);
+await publish(b);
+show(
+  "4. The first class, once a re-class supersedes it",
+  await verify(linkInput(a), trust(true), verifyDeps),
+  "VALID_SUPERSEDED",
+  (r) =>
+    r.history?.some((h) => h.recordHash === a.hash)
+      ? undefined
+      : "the superseded class must stay listed in the lot's history",
+);
+show("   The re-class", await verify(linkInput(b), trust(true), verifyDeps), "VALID");
+
+for (const o of Object.values(orgs)) o.server.close();
+cleanup();
+say("");
+say(
+  `Files are in ${outDir}. ${failures === 0 ? "Every verdict was as expected" : `${failures} step(s) failed`}, in ${((Date.now() - started) / 1000).toFixed(1)} s.`,
+);
+process.exit(failures === 0 ? 0 : 1);
