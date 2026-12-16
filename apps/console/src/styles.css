@@ -457,6 +457,8 @@ table.list tr:last-child td {
   max-width: 44rem;
 }
 .record-form fieldset {
+  /* A fieldset's default minimum width is its content's; on a narrow screen that pushed it past the window. */
+  min-width: 0;
   border: 1px solid var(--line);
   border-radius: 0.5rem;
   padding: 0.5rem 1.25rem 1.25rem;
