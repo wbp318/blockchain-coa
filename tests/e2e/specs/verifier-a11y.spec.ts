@@ -160,7 +160,13 @@ async function tabTo(page: Page, last: RegExp, max = 40) {
   const stops: string[] = [];
   for (let i = 0; i < max; i++) {
     await page.keyboard.press("Tab");
-    const f = await focused(page);
+    let f = await focused(page);
+    // A fresh page in a headless browser can take its first Tab to give the document focus, which
+    // leaves it on <body>; the stop is then the next Tab. Only the very first press is excused.
+    if (i === 0 && stops.length === 0 && f.name === "<body>") {
+      await page.keyboard.press("Tab");
+      f = await focused(page);
+    }
     expect(f.ring, `focus ring on ${f.name}`).toBe(true);
     stops.push(f.name);
     if (last.test(f.name)) return stops;
@@ -172,6 +178,8 @@ test("the whole check with a keyboard alone: focus visible at every stop and nev
   page,
 }) => {
   await page.goto("/");
+  // The page has mounted before the first Tab: a Tab pressed during hydration can be lost.
+  await expect(page.getByRole("button", { name: "Check", exact: true })).toBeVisible();
   // The skip link first, then the header, then the page's controls, in reading order.
   const stops = await tabTo(page, /^button: Check$/);
   expect(stops[0]).toBe("a: Skip to content");
@@ -210,6 +218,7 @@ test("the whole check with a keyboard alone: focus visible at every stop and nev
 
   // The skip link takes focus past the header.
   await page.goto(`/v/${s.VALID}`);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
   expect(await page.evaluate(() => document.activeElement?.id)).toBe("main");
