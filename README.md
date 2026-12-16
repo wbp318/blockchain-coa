@@ -423,7 +423,7 @@ Today each lab's batch history covers only that lab. If a state runs one batch-r
 
 ### Beyond cannabis: a cotton lot
 
-Nothing in the protocol is specific to cannabis. As a prototype, `pnpm demo:cotton` follows one fictional lot of upland cotton from gin to mill on a local chain. The gin, the classing office, the warehouse and the mill each sign their own step with their own key, all under one lot reference, and `coa-verify` checks the HVI classing certificate. It uses the protocol as it is: HVI values are analytes in an `other` panel, and cotton fields ride in `ext`. A second prototype, `pnpm demo:cotton-network`, makes every party an issuer of its own, joined by a lot authority that hands out the one lot reference, and reads the lot's history across all four. See [docs/cotton-traceability.md](docs/cotton-traceability.md).
+Nothing in the protocol is specific to cannabis. As a prototype, `pnpm demo:cotton` follows one fictional lot of upland cotton from gin to mill on a local chain. The gin, the classing office, the warehouse and the mill each sign their own step with their own key, all under one lot reference, and `coa-verify` checks the HVI classing certificate. It uses the protocol as it is: HVI values are analytes in an `other` panel, and cotton fields ride in `ext`. A second prototype, `pnpm demo:cotton-network`, makes every party an issuer of its own, joined by a lot authority that hands out the one lot reference, and reads the lot's history across all four. The classing office also commits to each bale in one Merkle root, so a single bale's file and proof can be checked against the certificate. See [docs/cotton-traceability.md](docs/cotton-traceability.md).
 
 ```mermaid
 flowchart LR
