@@ -12,6 +12,7 @@ Until launch no lab uses the system, so the impact is stated for the record and 
 
 ## Unreleased
 
+- **A bale tag's QR from the console.** `GET /api/v1/coas/{coaId}/evidence/{leafHash}/qr.svg` and `.png` make the QR for a bale a certificate lists: the link `<verifyBaseUrl>/bale/<coaId>/<leaf>` (`buildBaleLink` in core), as is. The issued COA's page shows each `bale-record` leaf's QR links and a button that prints a sheet of all the bale tags. Additive: no protocol or contract change. Validation impact: **None**.
 - **A lot's parties, from the lab API and in the public verifier.** An organization that is a lot authority sets a lot's list with `PUT /api/v1/lot-parties` (an administrator, fresh second factor): the list is kept (migration 0015), queued for the chain as a `Statement` under the lot's reference, and the list it replaces is revoked. `GET /public/v1/lots/{batchRef}/parties` serves the current list once it is on-chain. The public verifier, when configured for a state, fetches it and shows that every issuer in a lot's history is named, or names the ones that are not and marks their entries (English and Spanish); the state's own entry is shown under its name and is not counted as a lab. A new table and routes, the recording path reused as it is. Validation impact: **Assess**.
 
 ## 0.10.3 (2026-12-17)

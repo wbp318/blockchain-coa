@@ -1091,6 +1091,7 @@ Every answer carries `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-
 | `POST /coas/{coaId}/revoke` | Revoke with reason |
 | `GET /coas`, `GET /coas/{coaId}` | List, read |
 | `GET /coas/{coaId}/qr.svg`, `qr.png` | QR artwork |
+| `GET /coas/{coaId}/evidence/{leafHash}/qr.svg`, `qr.png` | QR artwork for a bale the COA lists: the link `<verifyBaseUrl>/bale/<coaId>/<leafHash>` (6.4, 6.8), as is, for the verifier's page for that bale. `404` if the COA does not list the leaf. |
 | `PUT /lot-parties` | As a lot authority, set the list of a lot's parties (14.1): `batchRef` and `parties`. Needs an administrator with a fresh second factor. Records the list's hash as a `Statement` under the reference and revokes the list it replaces. |
 | `POST /evidence` | Submit an evidence leaf: `kind`, `manifest`, and optionally `createdAt` (at most 5 minutes ahead of the service's clock), `source`, `labSampleIds`. The service adds the envelope. Returns `leafHash` and the leaf. Needs an API key with `evidence:write`; no staff role includes it, since evidence comes from instruments and the lab agent (9.6). Kind `audit-log` is refused (`422`): only the worker's checkpoint (9.3) makes one, so a checkpoint on-chain is always the service's own log. |
 | `GET /evidence` | Leaves, newest first, without their manifests: by `labSampleId`, `kind`, or `batch`. Each with its state and batch |

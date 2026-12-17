@@ -5,6 +5,7 @@
 // into the record, and a leaf's page names the COAs that link it.
 import { createHash } from "node:crypto";
 import { describe, expect, test } from "vitest";
+import { qrSvg } from "../src/qr.ts";
 import {
   coaDraft,
   coaForm,
@@ -201,5 +202,43 @@ describe("evidence behind a COA", () => {
     expect((await agent.get(`/api/v1/evidence/${leaf}`)).json.coas).toMatchObject([
       { coaId, state: "approved" },
     ]);
+  });
+});
+
+describe("a bale tag's QR code (6.4, 6.8)", () => {
+  test("for a leaf the COA lists: the link to the bale's page, as SVG and PNG; any other is a 404", async () => {
+    const { env, submit, batch } = await lab();
+    const bale = await submit("bale-record", ["BALE-007"]);
+    const other = await submit("bale-record", ["BALE-008"]); // the lab's, but this COA does not list it
+    await batch([bale, other], true);
+    const pub = await signedIn(env, "pub@lab.example", ["publisher"]);
+    const created = await pub.post(
+      "/api/v1/coas",
+      coaForm({
+        draft: coaDraft({ evidence: [{ leaf: bale, kind: "bale-record", label: "BALE-007" }] }),
+        file: pdf("bale-qr"),
+      }),
+    );
+    expect(created.status).toBe(201);
+    const coaId = created.json.coaId as string;
+    const path = (leaf: string, ext: string) => `/api/v1/coas/${coaId}/evidence/${leaf}/qr.${ext}`;
+
+    const link = `https://verify.demolab.example/bale/${coaId}/${bale}`;
+    const svg = await pub.get(path(bale, "svg"));
+    expect(svg.status).toBe(200);
+    expect(svg.headers.get("content-type")).toBe("image/svg+xml");
+    expect(svg.text).toBe(await qrSvg(link)); // the QR's content is exactly the bale's link
+    const png = await pub.raw(path(bale.toUpperCase(), "png"));
+    expect(png.status).toBe(200);
+    expect(png.headers.get("content-type")).toBe("image/png");
+    expect(new Uint8Array(await png.arrayBuffer()).slice(0, 4)).toEqual(
+      new Uint8Array([0x89, 0x50, 0x4e, 0x47]),
+    );
+
+    expect((await pub.get(path(other, "svg"))).status).toBe(404);
+    expect((await pub.get(path("ab".repeat(32), "svg"))).status).toBe(404);
+    expect(
+      (await pub.get(`/api/v1/coas/3N8KQ2T7VWXYZ0123456789ABC/evidence/${bale}/qr.svg`)).status,
+    ).toBe(404);
   });
 });

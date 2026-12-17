@@ -754,13 +754,14 @@ button.pick:hover {
   margin-top: 0.75rem;
 }
 
-.print-sheet {
+.print-sheet,
+.print-tags {
   display: none;
 }
 @media print {
   .top,
   .side,
-  .content > *:not(.print-sheet),
+  .content > *:not(.print-sheet):not(.print-tags),
   .skip {
     display: none;
   }
@@ -783,6 +784,34 @@ button.pick:hover {
   .print-sheet .print-link {
     font-family: ui-monospace, Consolas, monospace;
     font-size: 10pt;
+  }
+  /* The bale tags: a grid of QR codes with their tags, instead of the certificate's sheet. */
+  body.print-bale-tags .print-sheet {
+    display: none;
+  }
+  body.print-bale-tags .print-tags {
+    display: block;
+    color: #000;
+  }
+  .print-tags .print-lab {
+    font-weight: 700;
+    text-align: center;
+  }
+  .print-tags ul {
+    list-style: none;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1rem;
+    text-align: center;
+  }
+  .print-tags li {
+    break-inside: avoid;
+  }
+  .print-tags li p {
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 9pt;
+    margin: 0;
   }
 }
 
