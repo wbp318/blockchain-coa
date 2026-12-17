@@ -36,6 +36,8 @@ export const MATRICES = [
   "topical",
   "capsule",
   "plant-material",
+  "cotton-lint",
+  "cottonseed",
   "other",
 ] as const;
 export const PANEL_CODES = [
@@ -49,15 +51,20 @@ export const PANEL_CODES = [
   "moisture",
   "water-activity",
   "foreign-material",
+  "hvi",
   "other",
 ] as const;
-export const TRACKING_SCHEMES = ["metrc", "biotrack", "ccrs", "lot", "other"] as const;
+export const TRACKING_SCHEMES = ["metrc", "biotrack", "ccrs", "lot", "pbi", "other"] as const;
 export const PARTY_ROLES = [
   "client",
   "distributor",
   "cultivator",
   "manufacturer",
   "processor",
+  "ginner",
+  "warehouse",
+  "merchant",
+  "mill",
   "other",
 ] as const;
 export const EVIDENCE_KINDS = [
@@ -68,6 +75,7 @@ export const EVIDENCE_KINDS = [
   "worksheet",
   "audit-log",
   "document",
+  "bale-record",
   "other",
 ] as const;
 export const SUPERSESSION_REASONS = [

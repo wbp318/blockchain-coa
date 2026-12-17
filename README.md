@@ -464,13 +464,13 @@ flowchart TB
     S --> V5["Issued against the wrong lot,<br/>withdrawn: REVOKED"]
 ```
 
-Today all four parties are signers under one issuer, and records are per lot, not per bale. The next builds are each party as its own issuer with a shared lot-ID authority, and bale-level proofs (a Merkle root over a lot's bales, using the evidence tree). A cotton schema vocabulary (matrix, HVI panel code, PIB tags, party roles) would be a protocol change.
+In `pnpm demo:cotton` all four parties are signers under one issuer and records are per lot. `pnpm demo:cotton-network` goes further: each party is its own issuer under a shared lot-ID authority, every party commits to its bales under a Merkle root of its own, the authority vouches for who belongs to the lot, and the public verifier can check one bale. The schema has a cotton vocabulary (matrix, HVI panel, party roles, bale ID, bale record), a protocol change made before launch.
 
 ```mermaid
 flowchart LR
-    NOW["Now:<br/>one issuer, four signers,<br/>lot-level records"] --> N1["Each party its own issuer<br/>shared lot-ID authority<br/>cross-party lot view"]
-    N1 --> N2["Bale-level proofs<br/>Merkle root per lot,<br/>verify this bale"]
-    N2 --> N3["Cotton vocabulary in the schema<br/>(protocol change: spec, vectors,<br/>both verifiers)"]
+    NOW["First prototype:<br/>one issuer, four signers,<br/>lot-level records"] --> N1["Each party its own issuer<br/>shared lot-ID authority<br/>cross-party lot view (done)"]
+    N1 --> N2["Bale-level proofs<br/>a Merkle root per party,<br/>verify this bale (done)"]
+    N2 --> N3["Cotton vocabulary in the schema<br/>(done: spec, vectors,<br/>both verifiers)"]
     N3 --> N4["Hosted onboarding for small<br/>gins and warehouses"]
 ```
 

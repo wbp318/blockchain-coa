@@ -57,6 +57,17 @@
       "messageHex": "636f612d62617463687265662d7631006c6f740055532d5458004845397c4c31",
       "sigma": "836e70251842cce4db2e8a3dac304486c4dd9ba8c99144a580dcd977108367ce7666291925d9880fea767cbe69488f810c41996b591b3d2dd466f29706cf6238caede1332141f62b6406e36628c5e351cb87522ea64b8b622c64d18fe690ab5d",
       "batchRef": "9cb54bb1adcbc8970a96f626555f04297840977f4c7e0663c3bdda79fcee064f"
+    },
+    {
+      "tracking": {
+        "scheme": "pbi",
+        "jurisdiction": "US-MS",
+        "idHex": "32333031322033343536373839"
+      },
+      "normalizedId": "230123456789",
+      "messageHex": "636f612d62617463687265662d7631007062690055532d4d5300323330313233343536373839",
+      "sigma": "8b511b0d2d1585b20989eb737342da48a849717ef7d93df93cef8d96f1d4e5dccdf01fe54f9dd343ddd393904fb6bf9404a23afa83d41f6ac1539e2315b0dd4ca7eb0151c9484e2224a42d0df5d390652c10cf9122d34c45b802f0eef11f2a51",
+      "batchRef": "32ec176d98220c20b338691096737f1008a25400a50c5a0b0f3ea27ac75cec45"
     }
   ],
   "invalidTrackingIds": [
@@ -83,6 +94,18 @@
     {
       "scheme": "lot",
       "idHex": "7c4c4f543432"
+    },
+    {
+      "scheme": "pbi",
+      "idHex": "3132333435363738393031"
+    },
+    {
+      "scheme": "pbi",
+      "idHex": "31323334353637383930313233"
+    },
+    {
+      "scheme": "pbi",
+      "idHex": "323330313241343536373839"
     }
   ],
   "rejectedProofs": [

@@ -87,6 +87,8 @@
             "topical",
             "capsule",
             "plant-material",
+            "cotton-lint",
+            "cottonseed",
             "other"
           ]
         },
@@ -104,6 +106,7 @@
                 "biotrack",
                 "ccrs",
                 "lot",
+                "pbi",
                 "other"
               ]
             },
@@ -235,6 +238,10 @@
               "cultivator",
               "manufacturer",
               "processor",
+              "ginner",
+              "warehouse",
+              "merchant",
+              "mill",
               "other"
             ]
           },
@@ -274,6 +281,7 @@
           "moisture",
           "water-activity",
           "foreign-material",
+          "hvi",
           "other"
         ]
       }

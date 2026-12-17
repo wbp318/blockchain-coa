@@ -32,6 +32,8 @@ export const MATRIX_LABELS: Labels<(typeof MATRICES)[number]> = {
   topical: "Topical",
   capsule: "Capsule",
   "plant-material": "Plant material",
+  "cotton-lint": "Cotton lint",
+  cottonseed: "Cottonseed",
   other: "Other",
 };
 
@@ -46,6 +48,7 @@ export const PANEL_LABELS: Labels<(typeof PANEL_CODES)[number]> = {
   moisture: "Moisture",
   "water-activity": "Water activity",
   "foreign-material": "Foreign material",
+  hvi: "Fiber properties (HVI)",
   other: "Other",
 };
 
@@ -54,6 +57,7 @@ export const SCHEME_LABELS: Labels<(typeof TRACKING_SCHEMES)[number]> = {
   biotrack: "BioTrack",
   ccrs: "CCRS (Washington)",
   lot: "Lot number",
+  pbi: "Permanent bale ID (PBI)",
   other: "Other",
 };
 
@@ -63,6 +67,10 @@ export const PARTY_LABELS: Labels<(typeof PARTY_ROLES)[number]> = {
   cultivator: "Cultivator",
   manufacturer: "Manufacturer",
   processor: "Processor",
+  ginner: "Ginner",
+  warehouse: "Warehouse",
+  merchant: "Merchant",
+  mill: "Mill",
   other: "Other",
 };
 
@@ -122,6 +130,7 @@ export const EVIDENCE_KIND_LABELS: Readonly<Record<string, string>> = {
   worksheet: "Worksheet",
   "audit-log": "Audit-log checkpoint",
   document: "Document",
+  "bale-record": "Bale record",
   other: "Other",
 };
 

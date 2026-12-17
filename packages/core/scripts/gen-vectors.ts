@@ -174,6 +174,8 @@ const trackings: Tracking[] = [
     jurisdiction: "US-TX",
     id: `${String.fromCodePoint(0xff28, 0xff25)}9${String.fromCodePoint(0xff5c)}L1`,
   },
+  // A cotton bale: its Permanent Bale Identification number, as printed with spaces.
+  { scheme: "pbi", jurisdiction: "US-MS", id: "23012 3456789" },
 ];
 const lot = trackings[0] as Tracking;
 const good = signBatchRef(SK, lot);
@@ -211,6 +213,9 @@ write("batch-refs.json", {
       ["lot", "HEMP9LOT42"],
       ["lot", "A|B|C"],
       ["lot", "|LOT42"],
+      ["pbi", "12345678901"],
+      ["pbi", "1234567890123"],
+      ["pbi", "23012A456789"],
     ] as const
   ).map(([scheme, id]) => {
     code(() => normalizeTrackingId(scheme, id));

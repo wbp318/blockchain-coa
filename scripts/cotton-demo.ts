@@ -257,7 +257,7 @@ async function custody(stage: "gin" | "warehouse" | "mill", party: string, signe
     purpose: "other",
     sample: {
       labSampleId: `LOT-2026-0042-${stage.toUpperCase()}`,
-      matrix: "plant-material",
+      matrix: "cotton-lint",
       name: LOT_NAME,
       tracking,
       containerCount: 25,
@@ -357,7 +357,7 @@ async function issueClassing(
     sample: {
       labSampleId: "LOT-2026-0042",
       name: LOT_NAME,
-      matrix: "plant-material",
+      matrix: "cotton-lint",
       tracking,
       intake: { recordHash: intakeHash },
     },
@@ -370,7 +370,7 @@ async function issueClassing(
     results: {
       panels: [
         {
-          code: "other",
+          code: "hvi",
           status: "tested",
           method: { technique: "HVI" },
           analytes: [

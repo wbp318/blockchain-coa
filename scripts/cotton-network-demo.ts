@@ -318,7 +318,7 @@ async function custody(org: Org, stage: string, bales = 25) {
     purpose: "other",
     sample: {
       labSampleId: `LOT-2026-0042-${stage.toUpperCase()}`,
-      matrix: "plant-material",
+      matrix: "cotton-lint",
       name: LOT_NAME,
       tracking,
       containerCount: bales,
@@ -367,7 +367,7 @@ async function issueClassing(
   hvi: Hvi,
   intakeHash: string,
   supersedes?: Issued,
-  evidence?: { leaf: string; kind: "other"; label: string }[],
+  evidence?: { leaf: string; kind: "bale-record"; label: string }[],
 ): Promise<Issued> {
   const coaId = generateId26();
   const link = buildLink(classer.base, coaId);
@@ -418,7 +418,7 @@ async function issueClassing(
     sample: {
       labSampleId: "LOT-2026-0042",
       name: LOT_NAME,
-      matrix: "plant-material",
+      matrix: "cotton-lint",
       tracking,
       intake: { recordHash: intakeHash },
     },
@@ -431,7 +431,7 @@ async function issueClassing(
     results: {
       panels: [
         {
-          code: "other",
+          code: "hvi",
           status: "tested",
           method: { technique: "HVI" },
           analytes: [
@@ -585,7 +585,7 @@ const baleLeaf = async (i: number, file = baleFile(i)): Promise<EvidenceLeaf> =>
   nonce: generateNonce(),
   issuer: classer.ref,
   ext: { cotton: { bale: baleTag(i) } },
-  kind: "other",
+  kind: "bale-record",
   createdAt: timestampFromSeconds(await now()),
   source: { instrument: "Demo HVI line (fictional)" },
   labSampleIds: [baleTag(i)],
@@ -625,7 +625,7 @@ const a = await issueClassing(
   undefined,
   leaves.map((_, i) => ({
     leaf: leafHashes[i] as string,
-    kind: "other" as const,
+    kind: "bale-record" as const,
     label: baleTag(i),
   })),
 );
@@ -815,7 +815,7 @@ async function stageReport(
       nonce: generateNonce(),
       issuer: org.ref,
       ext: { cotton: { bale: baleTag(i), stage } },
-      kind: "other",
+      kind: "bale-record",
       createdAt: timestampFromSeconds(await now()),
       source: { instrument: `${org.name} bale record` },
       labSampleIds: [baleTag(i)],
@@ -853,7 +853,7 @@ async function stageReport(
     coaId,
     evidence: bales.map((b, k) => ({
       leaf: hashes[k] as string,
-      kind: "other" as const,
+      kind: "bale-record" as const,
       label: baleTag(b),
     })),
     report: {
@@ -869,7 +869,7 @@ async function stageReport(
     sample: {
       labSampleId: "LOT-2026-0042",
       name: LOT_NAME,
-      matrix: "plant-material",
+      matrix: "cotton-lint",
       tracking,
       intake: { recordHash: receipt.hash },
     },
