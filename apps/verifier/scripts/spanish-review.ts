@@ -25,6 +25,9 @@ const SAMPLES: Record<string, (t: Strings) => unknown[][]> = {
   "history.lab": () => [[7]],
   "history.stateNote": () => [["{name}"]],
   "history.partiesAll": () => [["{name}"]],
+  "who.licensed": () => [["{regulator}"]],
+  "who.notLicensed": () => [["{regulator}"]],
+  "who.licensedFailed": () => [["{regulator}"]],
   "journey.summary": () => [
     [2, 4],
     [1, 1],

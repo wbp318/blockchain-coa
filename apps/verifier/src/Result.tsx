@@ -97,7 +97,7 @@ export function Result({
   return (
     <>
       <Verdict result={result} progress={progress} warnings={warnings} env={env} />
-      {details && bundle && <WhoWhen bundle={bundle} result={result} />}
+      {details && bundle && <WhoWhen bundle={bundle} result={result} env={env} />}
       {details && bundle && <Match record={bundle.record} />}
       {details && bundle && <Results record={bundle.record} now={env.now()} />}
       {details && (
@@ -176,7 +176,15 @@ function Verdict({
   );
 }
 
-function WhoWhen({ bundle, result }: { bundle: CoaBundle; result: VerificationResult }) {
+function WhoWhen({
+  bundle,
+  result,
+  env,
+}: {
+  bundle: CoaBundle;
+  result: VerificationResult;
+  env: Env;
+}) {
   const { t } = useT();
   const meta = bundle.issuerMetadata;
   const pendingFinal = result.extended.some(
@@ -185,6 +193,9 @@ function WhoWhen({ bundle, result }: { bundle: CoaBundle; result: VerificationRe
   // Sealed into Ethereum (spec 8.5): only when a seal proof checked out.
   const seal = result.extended.find((c) => c.id === "seal.inclusion" && c.outcome === "pass");
   const sealedAt = (seal?.values as { sealedAt?: number } | undefined)?.sealedAt;
+  // The regulator's list of licensed labs (14.1), when this verifier reads one.
+  const regulator = env.config.regulator;
+  const licensed = result.extended.find((c) => c.id === "issuer.licensed");
   return (
     <section>
       <h2>{t.who.title}</h2>
@@ -228,6 +239,21 @@ function WhoWhen({ bundle, result }: { bundle: CoaBundle; result: VerificationRe
                   </li>
                 ))}
               </ul>
+            </dd>
+          </>
+        )}
+        {regulator !== undefined && licensed !== undefined && licensed.outcome !== "skip" && (
+          <>
+            <dt>{regulator.name}</dt>
+            <dd>
+              {licensed.outcome === "pass" && t.who.licensed(regulator.name)}
+              {licensed.outcome === "warn" && (
+                <span className="warn">{t.who.notLicensed(regulator.name)}</span>
+              )}
+              {licensed.outcome === "fail" && (
+                <span className="warn">{t.who.licensedFailed(regulator.name)}</span>
+              )}
+              <span className="note"> {t.who.licensedNote}</span>
             </dd>
           </>
         )}

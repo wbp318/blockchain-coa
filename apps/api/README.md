@@ -219,6 +219,20 @@ only once its Statement is on-chain; a verifier believes it only if the Statemen
 revoked, so this host cannot add a party. Not built: the service does not issue the lot references
 themselves (the state's `BatchAuthority`, above, is still a separate service).
 
+### The licensed labs
+
+An organization that is a regulator says which issuers it licenses (spec 14.1). `PUT /api/v1/licensed-labs`
+(an administrator, with a fresh second factor) takes `{ labs }`, builds the list document (labs in a
+fixed order, none twice, a serial `seq` that counts the lists from 1), keeps it in `statement_docs`
+(migration 0017, which transparency reports and brand acknowledgments will use too), and queues its
+hash for the chain as a `Statement` under the regulator's own issuer, in the same transaction (9.3).
+Changes are serialized, and a database index allows one list in force. A different list revokes the one
+it replaces (reason 255, other), first; the same labs again change nothing; a lab taken off and put
+back is a new list (the serial), not a refused one. `GET /api/v1/licensed-labs` lists them. The
+public endpoint `GET /public/v1/licensed-labs` serves the current list once its Statement is
+on-chain; a verifier believes it only if the Statement is there and not revoked, so this host cannot
+add a lab. The shared mechanism is `src/statement-docs.ts`.
+
 ## Public endpoints
 
 Under `/public/v1` on the verification host (spec 9.2), found by the request's host: one organization
@@ -234,6 +248,7 @@ authentication (any credentials sent are ignored), `Access-Control-Allow-Origin:
 | `GET /coas/{coaId}/file` | The exact file bytes |
 | `GET /coas/by-record/{recordHash}`, `GET /coas/by-file/{sha256}` | The bundle for a record hash or a file hash (the newest issued COA with that file) |
 | `GET /coas/{coaId}/evidence/{leafHash}` | The evidence proof of one leaf the COA's record lists (a bale), as the verifier's `/bale` page reads it, `Cache-Control: private`. `404` if the COA does not list the leaf, `409` while the leaf's root is not on-chain. |
+| `GET /licensed-labs` | The regulator's current list of licensed labs (spec 14.1), once its Statement is on-chain. `404` if none. |
 | `GET /lots/{batchRef}/parties` | The lot authority's current list of a lot's parties (spec 14.1), once its Statement is on-chain. `404` if none. |
 | `GET /issuer`, and `/.well-known/coa-issuer.json` | The active issuer metadata document |
 | `GET /config` | Chain, registry, `issuerId`, and suggested RPC endpoints (`rpcHints`), as hints |

@@ -81,7 +81,7 @@ Found while building, each with where it is described. None lets anyone forge, a
 
 ## Phase 12: state mode and transparency
 
-- [ ] **P12.1** The regulator's licensed-lab list as a `Statement`, and a verifier trust policy that reads it.
+- [x] **P12.1** The regulator's licensed-lab list as a `Statement`, and a verifier trust policy that reads it.
 - [ ] **P12.2** The shared batch-reference authority as a service.
 - [ ] **P12.3** The regulator's read-only console.
 - [ ] **P12.4** Transparency reports.

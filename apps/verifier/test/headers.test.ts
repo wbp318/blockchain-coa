@@ -31,6 +31,15 @@ describe("connect-src", () => {
       connectSrc({ rpc, state: { authority, name: "A", metadataUrl: "/state/issuer.json" } }),
     ).toBe("'self' https://rpc-one.example https://rpc-two.example https:");
   });
+
+  test("a regulator's list of licensed labs: its host is allowed", () => {
+    expect(
+      connectSrc({
+        rpc,
+        regulator: { issuer: authority, name: "R", baseUrl: "https://lists.example/x" },
+      }),
+    ).toBe("'self' https://rpc-one.example https://rpc-two.example https://lists.example https:");
+  });
 });
 
 describe("T17: the rest of the policy keeps hostile content inert", () => {

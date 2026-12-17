@@ -59,6 +59,8 @@ The chain lets any issuer record under any lot reference, so a lot's history can
 
 ### Reading a lot with the command line
 
+A regulator can also vouch for who is licensed: it records a `Statement` of its list of licensed labs (`{ "type": "licensed-labs", v, regulator, seq, labs }`) under its own issuer and serves it at `/public/v1/licensed-labs`; a verifier configured with the regulator (`coa-verify --regulator <chain id>:<registry>:<issuer id>@<base URL>`, or `regulator` in `/verifier.json`) says whether a certificate's issuer is on it (`issuer.licensed`, a warning, never the verdict).
+
 `coa-verify` takes the lot authority too, with `--lot-authority <chain id>:<registry>:<issuer id>@<base URL>` (repeatable). The verifier then accepts only those authorities for the lot's reference, reads the lot's history across every issuer that recorded under it, and fetches each authority's issuer metadata from its base URL, believing it only if it is the document on record on-chain for that authority. Without the flag `coa-verify` reads one issuer, as before.
 
 ```

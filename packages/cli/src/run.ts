@@ -101,6 +101,11 @@ Options:
                        that recorded under it (spec 14.1). Its metadata is fetched from the base
                        URL and must be the document on record on-chain; so is its list of the
                        lot's parties, if it publishes one, and issuers not on it are named.
+  --regulator <chain>:<registry>:<issuer>@<base URL>
+                       a regulator whose list of licensed labs to read (repeatable): its list is
+                       fetched from the base URL, believed only if the regulator recorded it
+                       on-chain and has not revoked it, and says whether the record's issuer is
+                       on it (spec 14.1). A warning, never the verdict.
   --sealer <chain>:<registry>:<issuer>
                        replay: a sealer to trust (repeatable); by default those the lab's
                        metadata names. A replay never reads the records chain: no --rpc.
@@ -132,6 +137,7 @@ function parse(argv: string[]) {
       files: { type: "string" },
       sealer: { type: "string", multiple: true },
       "lot-authority": { type: "string", multiple: true },
+      regulator: { type: "string", multiple: true },
       json: { type: "boolean" },
       "single-rpc": { type: "boolean" },
       dev: { type: "boolean" },
@@ -230,15 +236,15 @@ interface LotAuthority {
   baseUrl: string;
 }
 
-function lotAuthorityArg(s: string, dev: boolean): LotAuthority {
+function lotAuthorityArg(s: string, dev: boolean, flag = "--lot-authority"): LotAuthority {
   const m = /^([0-9]+):(0x[0-9a-fA-F]{40}):([0-9]+)@(https?:\/\/.+)$/.exec(s);
   if (m === null)
-    throw new UsageError(
-      `--lot-authority is <chain id>:<registry>:<issuer id>@<base URL>, not ${s}`,
-    );
+    throw new UsageError(`${flag} is <chain id>:<registry>:<issuer id>@<base URL>, not ${s}`);
   const baseUrl = (m[4] as string).replace(/\/+$/, "");
   if (!baseUrl.startsWith("https://") && !dev)
-    throw new UsageError("a lot authority's base URL must be https (--dev allows http)");
+    throw new UsageError(
+      `a ${flag === "--regulator" ? "regulator" : "lot authority"}'s base URL must be https (--dev allows http)`,
+    );
   return {
     ref: {
       chainId: Number(m[1]),
@@ -280,6 +286,24 @@ function lotParties(lots: LotAuthority[], io: CliIO): NonNullable<VerifyDeps["lo
 }
 
 /**
+ * The regulators named with --regulator (spec 14.1): the verifier reads each one's list of licensed
+ * labs, and says whether the record's issuer is on it.
+ */
+function regulatorsOf(v: Options): LotAuthority[] {
+  return (v.regulator ?? []).map((s) => lotAuthorityArg(s, v.dev === true, "--regulator"));
+}
+
+/** The list of licensed labs a regulator serves, at <base URL>/public/v1/licensed-labs. */
+function licensedLabs(regs: LotAuthority[], io: CliIO): NonNullable<VerifyDeps["licensedLabs"]> {
+  return async (regulator) => {
+    const reg = regs.find((l) => sameIssuer(l.ref, regulator));
+    if (reg === undefined) return undefined;
+    const r = await io.fetch(`${reg.baseUrl}/public/v1/licensed-labs`);
+    return r.status === 200 ? safeJson(r.bytes) : undefined;
+  };
+}
+
+/**
  * A lot authority's metadata: fetched from its own host, and used only if it is the document on
  * record on-chain for that authority (its metadataHash), so a host cannot substitute its own key.
  */
@@ -300,9 +324,15 @@ function authorityMetadata(
   };
 }
 
-function deps(io: CliIO, chain: ChainAccess, lots: LotAuthority[] = []): VerifyDeps {
+function deps(
+  io: CliIO,
+  chain: ChainAccess,
+  lots: LotAuthority[] = [],
+  regulators: LotAuthority[] = [],
+): VerifyDeps {
   return {
     chain,
+    ...(regulators.length > 0 ? { licensedLabs: licensedLabs(regulators, io) } : {}),
     ...(lots.length > 0
       ? { authorityMetadata: authorityMetadata(lots, chain, io), lotParties: lotParties(lots, io) }
       : {}),
@@ -398,14 +428,16 @@ async function verifyCommand(target: string, v: Options, io: CliIO): Promise<num
     }
   }
   const lot = lotTrust(v);
+  const regulators = regulatorsOf(v);
   const trust: TrustConfig = {
     issuer,
     resolvedFromDomain,
     allowDevelopmentHosts: v.dev === true,
     ...lot.trust,
+    ...(regulators.length > 0 ? { regulators: regulators.map((r) => r.ref) } : {}),
   };
   const chain = makeChain(v, io, issuer.chainId);
-  const d = deps(io, chain, lot.lots);
+  const d = deps(io, chain, lot.lots, regulators);
   const file = v.file !== undefined ? await io.readFile(v.file) : undefined;
 
   if (kind === "link" || kind === "coaId") {

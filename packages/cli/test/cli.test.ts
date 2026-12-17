@@ -7,7 +7,7 @@ import { auditPackage } from "../../core/test/audit-world.ts";
 import { revocationNotice } from "../../core/test/fixtures.ts";
 import { Moved, NEW, OLD } from "../../core/test/moved.ts";
 import { sealChain, sealedLab } from "../../core/test/replay-world.ts";
-import { LAB_B, STATE, twoLabs, vouch } from "../../core/test/state-world.ts";
+import { LAB_B, license, STATE, twoLabs, vouch } from "../../core/test/state-world.ts";
 import { BASE_URL, ISSUED, S1, World } from "../../core/test/world.ts";
 import { type CliIO, EXIT, type FetchResponse, runCli, USAGE_EXIT } from "../src/index.ts";
 import { joinPath } from "../src/node-io.ts";
@@ -350,6 +350,60 @@ describe("--lot-authority: a lot read across issuers (spec 14.1)", () => {
       runCli(["bundle.json", ...PIN, "--lot-authority", a, ...more], e.io);
     expect(await run("not-an-authority")).toBe(USAGE_EXIT);
     expect(await run(`8453:0x${"11".repeat(20)}:3`)).toBe(USAGE_EXIT); // no host
+    expect(await run(`8453:0x${"11".repeat(20)}:3@http://state.example`)).toBe(USAGE_EXIT);
+    expect(await run(`8453:0x${"11".repeat(20)}:3@http://state.example`, "--dev")).not.toBe(
+      USAGE_EXIT,
+    );
+  });
+});
+
+describe("--regulator: the regulator's list of licensed labs (spec 14.1)", () => {
+  const REGULATOR = `8453:0x${"11".repeat(20)}:3@https://state.example`;
+  const LIST = "https://state.example/public/v1/licensed-labs";
+  const setup = (licensed: number[], serve = true) => {
+    const { w, bundle, stateMd } = twoLabs();
+    const { doc } = license(
+      w,
+      licensed.map((issuerId) => ({ ...STATE, issuerId })),
+    );
+    const e = env(w, {
+      files: { "bundle.json": json(bundle) },
+      urls: {
+        "https://state.example/.well-known/coa-issuer.json": stateMd,
+        ...(serve ? { [LIST]: doc } : {}),
+      },
+    });
+    return e;
+  };
+  const licensedCheck = (e: ReturnType<typeof env>) =>
+    JSON.parse(e.out.join("\n")).extended.find((c: { id: string }) => c.id === "issuer.licensed");
+
+  test("an issuer on the list passes; one that is not is a warning, never the verdict", async () => {
+    const on = setup([1, LAB_B]);
+    const code = await runCli(["bundle.json", ...PIN, "--regulator", REGULATOR, "--json"], on.io);
+    expect(code).toBe(EXIT.VALID);
+    expect(licensedCheck(on)?.outcome).toBe("pass");
+    const off = setup([LAB_B]);
+    expect(await runCli(["bundle.json", ...PIN, "--regulator", REGULATOR, "--json"], off.io)).toBe(
+      EXIT.VALID,
+    );
+    expect(licensedCheck(off)?.outcome).toBe("warn");
+  });
+
+  test("a regulator that publishes no list is skipped; without the flag there is no check", async () => {
+    const none = setup([1], false);
+    await runCli(["bundle.json", ...PIN, "--regulator", REGULATOR, "--json"], none.io);
+    expect(licensedCheck(none)?.outcome).toBe("skip");
+    const bare = setup([1]);
+    await runCli(["bundle.json", ...PIN, "--json"], bare.io);
+    expect(licensedCheck(bare)).toBeUndefined();
+  });
+
+  test("the flag is checked: its shape, and https unless --dev", async () => {
+    const e = setup([1]);
+    const run = (a: string, ...more: string[]) =>
+      runCli(["bundle.json", ...PIN, "--regulator", a, ...more], e.io);
+    expect(await run("not-a-regulator")).toBe(USAGE_EXIT);
     expect(await run(`8453:0x${"11".repeat(20)}:3@http://state.example`)).toBe(USAGE_EXIT);
     expect(await run(`8453:0x${"11".repeat(20)}:3@http://state.example`, "--dev")).not.toBe(
       USAGE_EXIT,

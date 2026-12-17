@@ -160,6 +160,26 @@ export const lotParties = pgTable(
   (t) => [primaryKey({ columns: [t.orgId, t.recordHash] })],
 );
 
+/**
+ * A document an issuer vouches for by recording its hash as a Statement: a regulator's list of
+ * licensed labs, a transparency report, a brand acknowledgment (spec 14; migration 0017).
+ */
+export const statementDocs = pgTable(
+  "statement_docs",
+  {
+    orgId: uuid("org_id").notNull(),
+    recordHash: text("record_hash").notNull(),
+    type: text("type").$type<"licensed-labs" | "transparency-report" | "brand-ack">().notNull(),
+    subject: text("subject").notNull(),
+    document: jsonb("document").notNull(),
+    state: text("state").$type<"active" | "revoked">().notNull(),
+    createdBy: text("created_by").notNull(),
+    createdAt: ts("created_at").notNull(),
+    revokedAt: ts("revoked_at"),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.recordHash] })],
+);
+
 export const intakes = pgTable(
   "intakes",
   {
@@ -408,6 +428,7 @@ export const schema = {
   vrfKeys,
   authorityBatches,
   lotParties,
+  statementDocs,
   batches,
   intakes,
   coas,

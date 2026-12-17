@@ -16,6 +16,7 @@ export * from "./merkle.ts";
 export * from "./profiles.ts";
 export * from "./registry.ts";
 export * from "./registry-link.ts";
+export * from "./regulator.ts";
 export * from "./replay.ts";
 export * from "./scalars.ts";
 export * from "./schemas.ts";

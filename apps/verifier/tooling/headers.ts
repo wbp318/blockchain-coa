@@ -19,6 +19,8 @@ export function securityHeaders(
   const stateMetadata = config.state?.metadataUrl;
   if (stateMetadata !== undefined && /^https?:\/\//.test(stateMetadata))
     connect.add(origin(stateMetadata));
+  // A regulator's list of licensed labs (14.1) is read from the regulator's own host.
+  if (config.regulator !== undefined) connect.add(origin(config.regulator.baseUrl));
   const everyHttps = [...connect].every((c) => c === "'self'" || c.startsWith("https:"));
   const csp = [
     "default-src 'none'",
