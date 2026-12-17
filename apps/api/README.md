@@ -205,6 +205,40 @@ The proof goes in the bundle (`batch.proofs`, under the authority's issuer), and
 verifier accepts no other. Keeping the first proof means a later change of the state's key never
 moves a batch to a new reference.
 
+### The authority as a service (plan P12.2)
+
+The state's side is a process of its own, [src/batch-authority-main.ts](src/batch-authority-main.ts)
+(`pnpm --filter @vcoa/api authority`), built on [src/batch-authority-service.ts](src/batch-authority-service.ts).
+It has no database and answers one question: `POST /v1/proofs` with a tracking key
+(`{ scheme, jurisdiction, id }`) returns `{ authority, keyId, sigma, batchRef }`. It normalizes the id
+itself, so a lab cannot get two references for one batch by writing its id two ways.
+
+- **Keys.** A keys file (`{ keys: [{ id, secretKey, status }] }`, or the same JSON in `AUTHORITY_KEYS`
+  from a secret manager) with exactly one active key; a retired key is kept so its public key stays
+  known, a lost one never signs. A key outside the curve's range is refused when the file is read.
+  `key:create` writes a new file (never over an old one, mode 0600) and prints the public key that
+  the authority's issuer metadata must carry; `key:show` prints the public keys. The secret is never
+  logged or served. Plain files are the development form: in production inject the keys from the
+  operator's vault or KMS-backed secret store.
+- **Access.** Each lab has a credential the operator mints (`lab:add`, a 256-bit random token shown
+  once); the service keeps only its SHA-256 and the lab's issuer. No known credential is a `401`.
+  A credentialed lab that is not licensed now is a `403`: with `AUTHORITY_LICENSED_FILE` set to the
+  regulator's list of licensed labs (the document its `/public/v1/licensed-labs` serves), a lab off
+  the list is refused within a minute, and a missing or malformed list licenses nobody. A lab is
+  limited to 600 requests a minute (`429`).
+- **Log.** One JSON line per request on stdout: when, which lab, what came of it, and the SHA-256 of
+  the tracking key, never the token, the secret key, or the id itself.
+- **Metadata.** `AUTHORITY_METADATA_FILE` is served byte for byte at `/.well-known/coa-issuer.json`; it
+  must be the document whose hash is the authority's on-chain `metadataHash`, carrying the keys'
+  public keys, which is what a state's verifier checks.
+
+A lab asks it with `httpBatchAuthority` ([src/batch-authority-client.ts](src/batch-authority-client.ts)),
+configured by `BATCH_AUTHORITY_URL`, `_TOKEN`, `_ISSUER` and `_KEYS` (the authority's public keys by key
+id) in the API's and the gateway's environment. The lab does not trust the answer: the proof must
+verify under the key it names, and give the reference it states; a service that refuses, is down,
+or lies is a `502` for that intake or COA, and nothing is recorded under a guess. The service speaks
+plain HTTP on `127.0.0.1` by default: put TLS in front of it, since the token is a bearer secret.
+
 ### A lot's parties
 
 An organization that is a lot authority says which issuers are the parties of a lot (spec 14.1).
@@ -217,7 +251,7 @@ cannot be recorded again (`409`). `GET /api/v1/lot-parties` lists them, with whe
 on-chain. The public endpoint `GET /public/v1/lots/{batchRef}/parties` serves the current list, but
 only once its Statement is on-chain; a verifier believes it only if the Statement is there and not
 revoked, so this host cannot add a party. Not built: the service does not issue the lot references
-themselves (the state's `BatchAuthority`, above, is still a separate service).
+themselves (the state's authority is the separate service above).
 
 ### The licensed labs
 

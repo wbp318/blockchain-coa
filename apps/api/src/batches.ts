@@ -206,7 +206,18 @@ async function sharedBatchRef(
       "this organization takes batch references from a shared authority, and none is configured",
     );
   }
-  const proof = await shared.prove({ ...tracking, id: normalizedId } as Tracking);
+  // A service that refuses, does not answer, or answers with a proof that does not check is a
+  // reference not made: the intake or COA waits, and nothing is recorded under a guess.
+  let proof: Awaited<ReturnType<BatchAuthority["prove"]>>;
+  try {
+    proof = await shared.prove({ ...tracking, id: normalizedId } as Tracking);
+  } catch (e) {
+    throw new Problem(
+      502,
+      "Batch authority",
+      `the batch authority gave no proof: ${(e as Error).message}`,
+    );
+  }
   await tx
     .insert(authorityBatches)
     .values({
