@@ -50,6 +50,12 @@ Each party registers, authorizes and signs for itself, so none can write under a
 | That PDF with one HVI value changed | INVALID |
 | A verifier that trusts no lot authority | VALID, but the lot reference is not checkable and no cross-party history is shown |
 | A re-class supersedes the first; both stay listed | VALID_SUPERSEDED, then VALID |
+| The lot authority vouches for a list of the lot's parties that leaves the mill off | VALID, with `batch.parties` warning that issuer 5 recorded under the lot without being named |
+| A corrected list that names the mill, the old list revoked | VALID, `batch.parties` passes |
+
+### Who belongs to the lot
+
+The chain lets any issuer record under any lot reference, so a lot's history can include an issuer that is not one of its parties. The lot authority can say who is: it records a `Statement` under the lot's reference whose hash is that of the list (`{ "type": "lot-parties", v, authority, batchRef, parties }`) and serves the list at `/public/v1/lots/<batchRef>/parties` on its host. A verifier that fetches the list believes it only if the authority has recorded it and not revoked it, then marks each issuer in the history as a party or not and, with the new check `batch.parties`, names any that is not. A new list is recorded and the old one revoked. `pnpm demo:cotton-network` does both (step 8), and `coa-verify --lot-authority` fetches the list.
 
 ### Reading a lot with the command line
 
@@ -109,9 +115,8 @@ It proves a record was made by an authorized key, existed by a recorded time, is
 ## Limits of this prototype
 
 - **One issuer in the first prototype.** `pnpm demo:cotton` has all four parties as signers under one issuer (the network operator). `pnpm demo:cotton-network` (above) gives each party an issuer of its own.
-- **Who may be in a lot's history.** The chain lets any issuer record under any lot reference, and the history across issuers lists them all, with their issuer ids. A verifier must therefore also decide which issuers it accepts as parties (the lot authority, or a co-op, would publish that list as a `Statement`, plan P12.1). The prototype shows the ids; it does not yet filter them.
+- **Who may be in a lot's history.** The list of parties (above) is the lot authority's word, and the authority is a trusted party. A party's record outside the list is named, not hidden, and the verdict does not change. Nothing yet serves the list from the lab API or shows it in the public verifier; the demo and `coa-verify` do. `pyverify`, the second verifier, does not read state mode at all.
 - **A lot authority is a new trusted party.** It cannot forge a record, but it decides what a lot's reference is, and a lost key splits history (the issuer metadata can declare a key lost). Who runs it is a governance question for the co-op, not a technical one.
-- **The CLI does not choose the parties.** `coa-verify --lot-authority` reads a lot across issuers, but like the core verifier it lists every issuer that recorded under the reference; deciding which of them are parties of the lot is still the reader's (see above).
 - **Bales only at the classing step.** The classing office commits to every bale in a Merkle root. The gin, warehouse and mill records are still one per lot; a bale's movement between parties is not yet its own record.
 - **The lab's host serves the proof, and the QR is only a link.** Nothing prints the QR for a bale yet (the console makes the certificate's QR, not a bale's), and a mill must trust that the tag it scans is the bale it holds (below).
 - **A bale's proof does not tie the bale in hand to the tag.** It proves the classing office committed to that bale's data at that time. That the physical bale is the tagged one is a tag-and-seal problem outside the chain.

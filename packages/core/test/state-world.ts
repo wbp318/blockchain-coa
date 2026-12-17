@@ -1,8 +1,17 @@
 // State mode (spec 14.1) in miniature: a state's batch authority, and two labs that record under its
 // reference. Shared by the core and the CLI tests.
-import { generateVrfKey, KIND, recordHash, sameIssuer, signBatchRef } from "../src/index.ts";
+import {
+  generateVrfKey,
+  type IssuerRef,
+  KIND,
+  lotParties,
+  lotPartiesHash,
+  recordHash,
+  sameIssuer,
+  signBatchRef,
+} from "../src/index.ts";
 import { issuer } from "./fixtures.ts";
-import { ADMIN, ISSUED, S2, World } from "./world.ts";
+import { ADMIN, ISSUED, S1, S2, World } from "./world.ts";
 
 export const STATE = { ...issuer, issuerId: 3 };
 export const LAB_B = 2;
@@ -74,5 +83,36 @@ export function twoLabs() {
     ...w.deps(),
     authorityMetadata: async (a: typeof STATE) => (sameIssuer(a, STATE) ? stateMd : undefined),
   };
-  return { w, bundle, deps, stateMd };
+  return { w, bundle, deps, stateMd, batchRef };
+}
+
+/**
+ * The state records a Statement vouching for a list of the lot's parties, under the lot's
+ * reference (14.1); returns the document the state would serve, and its hash.
+ */
+export function vouch(w: World, batchRef: string, parties: IssuerRef[], at = ISSUED + 10_000) {
+  if (!w.events.some((e) => e.issuerId === STATE.issuerId && e.body.name === "SignerSet")) {
+    w.push(
+      { name: "SignerSet", signer: S1, validFrom: ISSUED - 9 * 86400, validUntil: 0 },
+      ISSUED - 9 * 86400,
+      STATE.issuerId,
+    );
+  }
+  const doc = lotParties(STATE, batchRef, parties);
+  const hash = lotPartiesHash(doc);
+  w.push(
+    {
+      name: "Recorded",
+      recordHash: hash,
+      batchRef,
+      kind: KIND.Statement,
+      purpose: 0,
+      fileHash: "0".repeat(64),
+      supersedes: "0".repeat(64),
+      signer: S1,
+    },
+    at,
+    STATE.issuerId,
+  );
+  return { doc, hash };
 }

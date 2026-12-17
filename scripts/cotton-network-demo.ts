@@ -25,6 +25,11 @@
 //   changed
 //   a forged bale leaf              evidence.inclusion fails: the leaf is not one the certificate lists
 //
+// And who belongs to the lot. The lot authority records a Statement vouching for a list of the
+// lot's parties and serves the list (spec 14.1). A verifier that fetches it names any issuer that
+// recorded under the lot without being on it (batch.parties: warn); a corrected list, with the old
+// one revoked, clears it.
+//
 // Exits non-zero if any verdict is not the expected one. Everything is local and fictional.
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -47,6 +52,8 @@ import {
   type IssuerMetadata,
   type IssuerRef,
   KIND,
+  lotParties,
+  lotPartiesHash,
   MerkleTree,
   purposeCode,
   recordHash,
@@ -199,6 +206,8 @@ const spec = [
   { key: "warehouse", name: "Demo Warehouse (fictional)" },
   { key: "mill", name: "Demo Mill (fictional)" },
 ];
+// The lot authority's lists of a lot's parties, by the lot's reference (step 8).
+const partyLists = new Map<string, unknown>();
 const orgs: Record<string, Org> = {};
 for (const [i, s] of spec.entries()) {
   const org: Org = {
@@ -227,6 +236,8 @@ for (const [i, s] of spec.entries()) {
     const url = req.url ?? "";
     let body: unknown;
     if (url === "/.well-known/coa-issuer.json") body = org.doc;
+    else if (url.startsWith("/public/v1/lots/") && url.endsWith("/parties"))
+      body = partyLists.get(url.slice(16, -8));
     else if (url.startsWith("/public/v1/coas/by-record/")) body = org.byRecord.get(url.slice(26));
     else if (url.startsWith("/public/v1/coas/"))
       body = org.bundles.get(url.slice(16).toUpperCase());
@@ -721,6 +732,46 @@ show(
       : "the superseded class must stay listed in the lot's history",
 );
 show("   The re-class", await verify(linkInput(b), trust(true), verifyDeps), "VALID");
+
+// 8. Who belongs to the lot. The lot authority records a Statement vouching for a list of the
+// lot's parties, under the lot's reference, and serves the list. It first leaves the mill off.
+await writer(authority.admin).setSigner(authority.issuerId, authority.signer.address);
+const vouch = async (parties: Org[]) => {
+  const doc = lotParties(
+    authority.ref,
+    batchRef,
+    parties.map((p) => p.ref),
+  );
+  const hash = lotPartiesHash(doc);
+  await writer(authority.signer).record(authority.issuerId, {
+    kind: KIND.Statement,
+    purpose: 0,
+    recordHash: hash,
+    batchRef,
+  });
+  partyLists.set(batchRef, doc);
+  return hash;
+};
+const withLists = {
+  ...verifyDeps,
+  lotParties: async (_authority: IssuerRef, ref: string) => {
+    const r = await fetch(`${authority.base}/public/v1/lots/${ref}/parties`);
+    return r.ok ? ((await r.json()) as unknown) : undefined;
+  },
+};
+const firstList = await vouch([gin, classer, warehouse]);
+const unlisted = await verify(linkInput(b), trust(true), withLists);
+expectCheck("8a. The lot authority's list leaves the mill off", unlisted, "batch.parties", "warn");
+say(`        (${unlisted.extended.find((c) => c.id === "batch.parties")?.detail})`);
+// A corrected list, and the old one revoked: the old one is no longer believed, the new one is.
+await vouch([gin, classer, warehouse, mill]);
+await writer(authority.signer).revoke(authority.issuerId, firstList as Hex, 1);
+expectCheck(
+  "8b. A corrected list names the mill; the old list is revoked",
+  await verify(linkInput(b), trust(true), withLists),
+  "batch.parties",
+  "pass",
+);
 
 for (const o of Object.values(orgs)) o.server.close();
 cleanup();

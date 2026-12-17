@@ -10,6 +10,7 @@ import { purposeCode, revocationReason } from "./codes.ts";
 import { checkResultsConsistency } from "./consistency.ts";
 import { recordHash as computeRecordHash, sha256Hex } from "./hash.ts";
 import { normalizeId26 } from "./id26.ts";
+import { LotPartiesSchema } from "./lot-parties.ts";
 import { verifyEvidenceProof } from "./merkle.ts";
 import {
   EFFECTIVE,
@@ -116,6 +117,11 @@ export interface VerifyDeps {
   fetchDocument?(url: string): Promise<Uint8Array>;
   /** Issuer metadata of a batch authority other than the record's issuer (state mode). */
   authorityMetadata?(authority: IssuerRef): Promise<IssuerMetadata | undefined>;
+  /**
+   * The list of parties the lot authority serves for a lot (state mode, 14.1), as the document it
+   * published, or undefined if it publishes none. Believed only if the authority has recorded it.
+   */
+  lotParties?(authority: IssuerRef, batchRef: Hash): Promise<unknown | undefined>;
 }
 
 export type VerifyInput =
@@ -156,6 +162,8 @@ export interface HistoryEntry {
   voidFrom?: number;
   /** Whose record it is, in history across issuers (state mode, 14.1). */
   issuerId?: number;
+  /** With a list of the lot's parties the authority has recorded: whether this issuer is one. */
+  party?: boolean;
 }
 
 export interface VerificationResult {
@@ -832,6 +840,8 @@ export async function verifyExtended(
   }
 
   let verifiedRefs: Hash[] = [];
+  // The batch authorities whose proofs were checked, for the lot's party list (state mode).
+  let lotAuthorities: IssuerRef[] = [];
   await run("batch.proof", async () => {
     const tracking = record.sample.tracking;
     const onChainRef = view.record.batchRef;
@@ -892,6 +902,7 @@ export async function verifyExtended(
         values: { onChainRef },
       };
     }
+    lotAuthorities = authorities;
     return {
       id: "batch.proof",
       outcome: lost ? "warn" : "pass",
@@ -941,6 +952,74 @@ export async function verifyExtended(
     history.sort((a, b) => a.recordedAt - b.recordedAt);
     return { id: "batch.history", outcome: "pass", values: { count: history.length } };
   });
+
+  // State mode, when the verifier can fetch a lot authority's list of parties: who recorded under
+  // the lot without being one of them. Emitted only then, so no other result changes.
+  if (trust.batchAcrossIssuers === true && deps.lotParties !== undefined) {
+    const lotParties = deps.lotParties.bind(deps);
+    await run("batch.parties", async () => {
+      if (history === undefined || verifiedRefs.length === 0)
+        return { id: "batch.parties", outcome: "skip" };
+      const hist = history;
+      let refused: string | undefined;
+      for (const authority of lotAuthorities) {
+        if (authority.chainId !== ctx.at.chainId || authority.registry !== ctx.at.registry)
+          continue;
+        for (const ref of verifiedRefs) {
+          const raw = await lotParties(authority, ref);
+          if (raw === undefined) continue;
+          const doc = validateDocument(LotPartiesSchema, raw);
+          if (
+            !doc.ok ||
+            !sameIssuer(doc.value.authority, authority) ||
+            doc.value.batchRef.toLowerCase() !== ref
+          ) {
+            refused = "the list the authority serves is not a list for this lot";
+            continue;
+          }
+          // Believed only if the authority recorded it, and has not revoked it.
+          const hash = computeRecordHash(doc.value);
+          const recorded = hist.find(
+            (e) =>
+              e.recordHash === hash &&
+              e.kind === KIND.Statement &&
+              e.status === "active" &&
+              e.issuerId === authority.issuerId,
+          );
+          if (recorded === undefined) {
+            refused = "the list the authority serves is not one it has recorded, or it was revoked";
+            continue;
+          }
+          const parties = new Set(
+            doc.value.parties
+              .filter((p) => p.chainId === ctx.at.chainId && p.registry === ctx.at.registry)
+              .map((p) => p.issuerId),
+          );
+          const outsiders = new Set<number>();
+          for (const e of hist) {
+            if (e.issuerId === undefined) continue;
+            e.party = e.issuerId === authority.issuerId || parties.has(e.issuerId);
+            if (!e.party) outsiders.add(e.issuerId);
+          }
+          return outsiders.size === 0
+            ? { id: "batch.parties", outcome: "pass", values: { parties: parties.size } }
+            : {
+                id: "batch.parties",
+                outcome: "warn",
+                detail: `issuer ${[...outsiders].sort((a, b) => a - b).join(", ")} recorded under this lot but ${outsiders.size === 1 ? "is" : "are"} not named by the lot authority as ${outsiders.size === 1 ? "a party" : "parties"}`,
+                values: { outsiders: [...outsiders].sort((a, b) => a - b) },
+              };
+        }
+      }
+      return refused === undefined
+        ? {
+            id: "batch.parties",
+            outcome: "skip",
+            detail: "the lot authority has published no list of parties",
+          }
+        : { id: "batch.parties", outcome: "fail", detail: refused };
+    });
+  }
 
   if (ctx.kind === "coa") {
     await run("results.consistency", async () => {

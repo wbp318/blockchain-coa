@@ -11,6 +11,7 @@ export * from "./errors.ts";
 export * from "./hash.ts";
 export * from "./id26.ts";
 export * from "./link.ts";
+export * from "./lot-parties.ts";
 export * from "./merkle.ts";
 export * from "./profiles.ts";
 export * from "./registry.ts";
