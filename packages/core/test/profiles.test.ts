@@ -41,10 +41,10 @@ function txDraft(): CoaRecord {
 const paths = (issues: { path: string }[]) => issues.map((i) => i.path);
 
 describe("shipped profiles", () => {
-  test("both conform to the profile schema, and every setting has a citation in us-tx-hemp", () => {
+  test("all conform to the profile schema, and every setting has a citation in us-tx-hemp", () => {
     for (const p of Object.values(PROFILES))
       expect(JurisdictionProfileSchema.safeParse(p).success).toBe(true);
-    expect(Object.keys(PROFILES).sort()).toEqual(["generic", "us-tx-hemp"]);
+    expect(Object.keys(PROFILES).sort()).toEqual(["cotton-classing", "generic", "us-tx-hemp"]);
     for (const setting of [
       "trackingSchemes",
       "requiredFields",
@@ -91,6 +91,92 @@ describe("generic", () => {
       reason: "Recalculated.",
     };
     expect(validateDraft(generic, d).errors).toEqual([]);
+  });
+});
+
+describe("cotton-classing", () => {
+  const cotton = getProfile("cotton-classing");
+
+  /** A classing certificate for a lot of cotton lint, in the profile's own words. */
+  function cottonDraft(): CoaRecord {
+    const d = clone(coaRecord()) as CoaRecord;
+    d.report.profile = "cotton-classing";
+    d.sample["matrix"] = "cotton-lint";
+    d.sample["tracking"] = { scheme: "lot", jurisdiction: "US-MS", id: "DEMOGIN01|LOT-2026-0042" };
+    d.results.panels = [
+      {
+        code: "hvi",
+        status: "tested",
+        analytes: [
+          { name: "Micronaire", key: "micronaire", qualifier: "eq", value: "4.2" },
+          { name: "Staple length", key: "length", qualifier: "eq", value: "1.17", unit: "in" },
+          { name: "Strength", key: "strength", qualifier: "eq", value: "31.5", unit: "g/tex" },
+          { name: "Uniformity", key: "uniformity", qualifier: "eq", value: "82.0", unit: "%" },
+        ],
+      },
+    ] as CoaRecord["results"]["panels"];
+    return d;
+  }
+
+  test("a classing certificate in its own words passes, for a lot or for one bale", () => {
+    expect(validateDraft(cotton, cottonDraft())).toEqual({ errors: [], warnings: [] });
+    const bale = cottonDraft();
+    bale.sample["tracking"] = { scheme: "pbi", jurisdiction: "US-MS", id: "23012 3456789" };
+    expect(validateDraft(cotton, bale)).toEqual({ errors: [], warnings: [] });
+  });
+
+  test("tracking is required, and only a lot or a bale: a PBI is twelve digits", () => {
+    const none = cottonDraft();
+    delete none.sample["tracking"];
+    expect(paths(validateDraft(cotton, none).errors)).toContain("sample.tracking");
+    const metrc = cottonDraft();
+    metrc.sample["tracking"] = { scheme: "metrc", jurisdiction: "US-MS", id: "1A4FF03" };
+    expect(paths(validateDraft(cotton, metrc).errors)).toContain("sample.tracking.scheme");
+    const short = cottonDraft();
+    short.sample["tracking"] = { scheme: "pbi", jurisdiction: "US-MS", id: "12345" };
+    expect(paths(validateDraft(cotton, short).errors)).toContain("sample.tracking.id");
+    expect(validateIntakeDraft(cotton, { sample: { tracking: undefined } }).errors).toHaveLength(1);
+    expect(cotton.citations["trackingSchemes"]).toMatch(/cotton\.org/);
+  });
+
+  test("the matrix is cotton lint or cottonseed, and the sample's receipt date is asked for", () => {
+    const flower = cottonDraft();
+    flower.sample["matrix"] = "flower";
+    const r = validateDraft(cotton, flower);
+    expect(paths(r.errors)).toEqual(["sample.matrix"]);
+    expect(allowedValues(cotton, "sample.matrix", undefined)).toEqual([
+      "cotton-lint",
+      "cottonseed",
+    ]);
+    const none = cottonDraft();
+    delete none.sample["receivedAt"];
+    expect(paths(validateDraft(cotton, none).errors)).toContain("sample.receivedAt");
+  });
+
+  test("an HVI analyte with an unknown key, no key, or an odd unit is a warning, never an error", () => {
+    const d = cottonDraft();
+    const analytes = d.results.panels[0]?.analytes as Record<string, unknown>[];
+    analytes[0] = { name: "Mic", key: "mic", qualifier: "eq", value: "4.2" }; // not a key
+    analytes[1] = { name: "Length", qualifier: "eq", value: "1.17", unit: "in" }; // no key
+    analytes[2] = { name: "Strength", key: "strength", qualifier: "eq", value: "31", unit: "lb" };
+    const r = validateDraft(cotton, d);
+    expect(r.errors).toEqual([]);
+    expect(paths(r.warnings)).toEqual([
+      "results.panels.0.analytes.0.key",
+      "results.panels.0.analytes.1.key",
+      "results.panels.0.analytes.2.unit",
+    ]);
+    expect(r.warnings[0]?.message).toContain("micronaire");
+    expect(r.warnings[0]?.citation).toMatch(/HVI/);
+    // A profile without keys says nothing of them: the same analytes under the generic profile.
+    const g = clone(d);
+    delete (g.report as Record<string, unknown>)["profile"];
+    expect(validateDraft(generic, g).warnings).toEqual([]);
+  });
+
+  test("it says it is a profile of practice, not of a rule", () => {
+    expect((cotton.notes ?? []).join(" ")).toMatch(/not of a rule/);
+    expect(cotton.jurisdiction).toBeUndefined();
   });
 });
 
