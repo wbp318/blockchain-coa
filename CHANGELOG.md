@@ -12,6 +12,10 @@ Until launch no lab uses the system, so the impact is stated for the record and 
 
 ## Unreleased
 
+## 0.10.5 (2026-12-17)
+
+A hardening release after a review of 0.10.4. No protocol or contract change. Validation impact: **Assess**: a database constraint and a lock around one route, and a failure that now degrades one check instead of the verdict.
+
 - **A lot has one list of parties in force, always.** Found on review of 0.10.4: two administrators changing the same lot's list at once could each replace the same list and leave two in force. `PUT /api/v1/lot-parties` now serializes changes to a lot, replaces the old list before it records the new one, and a partial unique index (migration 0016) makes the rule the database's own. And in core, a `lotParties` fetcher that throws (a network failure) is now a list not fetched (`batch.parties` is skipped, with the reason), no longer a lost verdict. No protocol change. Validation impact: **Assess**.
 
 ## 0.10.4 (2026-12-17)
