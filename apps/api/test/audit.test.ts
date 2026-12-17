@@ -182,6 +182,14 @@ describe("every state change writes an audit entry", () => {
       const agent = await keyClient(env, ["evidence:write"]);
       return () => agent.post("/api/v1/evidence", { kind: "raw-data", manifest: manifest() });
     },
+    "PUT /api/v1/lot-parties": async (env) => {
+      const admin = await signedIn(env, "admin-lots@lab.example", ["admin"]);
+      return () =>
+        admin.req("PUT", "/api/v1/lot-parties", {
+          batchRef: "ab".repeat(32),
+          parties: [{ chainId: 31337, registry: `0x${"11".repeat(20)}`, issuerId: 2 }],
+        });
+    },
     "POST /api/v1/api-keys": async (env) => {
       const admin = await signedIn(env, "admin-keys@lab.example", ["admin"]);
       return () => admin.post("/api/v1/api-keys", { name: "LIMS", scopes: ["read"] });

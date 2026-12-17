@@ -278,6 +278,78 @@ describe("the result page", () => {
     expect(plain).not.toContain("Other Lab");
   });
 
+  test("state mode with a list of the lot's parties: who is not named, and the state's own entry is no lab (14.1)", async () => {
+    const { progress, env } = await finalProgress("VALID");
+    const full = progress.full as NonNullable<Progress["full"]>;
+    const own = progress.bundle?.record.issuer.issuerId as number;
+    const at = (d: string) => Date.parse(d) / 1000;
+    const entry = (n: number, kind: number, issuerId: number, party?: boolean): HistoryEntry => ({
+      recordHash: String(n).padStart(2, "0").repeat(32),
+      kind,
+      purpose: 1,
+      recordedAt: at(`2026-11-0${n}T10:00:00Z`),
+      status: "active",
+      issuerId,
+      ...(party === undefined ? {} : { party }),
+    });
+    const history: HistoryEntry[] = [
+      entry(1, 1, 7, false), // a lab the state did not name
+      entry(2, 4, 3), // the state's own list, recorded under the lot
+      { ...entry(3, 2, own, true), recordHash: full.recordHash as string },
+    ];
+    const stateEnv = {
+      ...env,
+      config: {
+        ...env.config,
+        state: {
+          authority: { chainId: 8453, registry: `0x${"11".repeat(20)}`, issuerId: 3 },
+          name: "the Demo State Regulator",
+          labs: { [String(own)]: "Example Lab", "7": "Other Lab" },
+        },
+      },
+    };
+    const withParties = (outcome: "pass" | "warn" | "fail", values?: Record<string, unknown>) => ({
+      ...progress,
+      full: {
+        ...full,
+        history,
+        extended: [
+          ...full.extended,
+          { id: "batch.parties", outcome, ...(values ? { values } : {}) } as never,
+        ],
+      },
+    });
+    const read = (html: string) =>
+      text(html)
+        .replace(/<!-- -->/g, "")
+        .replace(/<[^>]+>/g, "");
+    const show = (lang: "en" | "es", p: ReturnType<typeof withParties>) =>
+      read(
+        renderToStaticMarkup(
+          <LangContext.Provider value={{ lang, t: STRINGS[lang], setLang: () => {} }}>
+            <Result progress={p} env={stateEnv} target="x" />
+          </LangContext.Provider>,
+        ),
+      );
+    const warned = show("en", withParties("warn", { outsiders: [7] }));
+    expect(warned).toContain(STRINGS.en.history.partiesOutsiders(["Other Lab"]));
+    expect(warned).toContain(
+      `Other Lab · Sample received · compliance · ${STRINGS.en.history.notParty}`,
+    );
+    // The state's list is in the timeline under the state's name, and is not counted as a lab.
+    expect(warned).toContain("the Demo State Regulator · List of the lot's parties recorded");
+    expect(warned).toContain("at 2 labs");
+    expect(show("en", withParties("pass"))).toContain(
+      STRINGS.en.history.partiesAll("the Demo State Regulator"),
+    );
+    expect(show("en", withParties("fail"))).toContain(STRINGS.en.history.partiesFailed);
+    expect(show("es", withParties("warn", { outsiders: [7] }))).toContain(
+      STRINGS.es.history.partiesOutsiders(["Other Lab"]),
+    );
+    // Without a check, nothing about parties is said.
+    expect(show("en", { ...progress, full: { ...full, history } })).not.toContain("Ask why");
+  });
+
   test("sealed into Ethereum: the line appears only when a seal proof checked out", async () => {
     const { progress, env } = await finalProgress("VALID");
     const full = progress.full as NonNullable<Progress["full"]>;

@@ -250,6 +250,7 @@ function depsFor(env: Env, chainId: number): VerifyDeps {
     chain,
     now: env.now,
     authorityMetadata: (authority) => authorityMetadata(env, chain, authority),
+    lotParties: (authority, batchRef) => lotParties(env, authority, batchRef),
     fetchDocument: async (url) => {
       const r = await env.fetchBytes(url);
       if (r.status !== 200) throw new Error(`HTTP ${r.status}`);
@@ -281,6 +282,22 @@ async function authorityMetadata(
     const v = validateDocument(IssuerMetadataSchema, parseJsonBytes(r.bytes));
     if (!v.ok) return undefined;
     return recordHash(v.value) === info.metadataHash ? (v.value as IssuerMetadata) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The state authority's list of a lot's parties (14.1), from this host: /public/v1/lots/<ref>/parties.
+ * Core uses it only if the authority has recorded it on-chain and not revoked it, so this host
+ * cannot add a party. Nothing when no state is configured, or the host has no list.
+ */
+async function lotParties(env: Env, authority: IssuerRef, batchRef: string): Promise<unknown> {
+  const s = env.config.state;
+  if (s === undefined || !sameIssuer(authority, s.authority)) return undefined;
+  try {
+    const r = await env.fetchBytes(`${env.base}/public/v1/lots/${batchRef}/parties`);
+    return r.status === 200 ? parseJsonBytes(r.bytes) : undefined;
   } catch {
     return undefined;
   }

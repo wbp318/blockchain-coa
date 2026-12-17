@@ -287,8 +287,18 @@ function History({
   const date = (unix: number) => day(new Date(unix * 1000).toISOString());
   // State mode (14.1): every lab's records for the batch, each with its lab.
   const state = env.config.state;
-  const labOf = (id: number) => state?.labs?.[String(id)] ?? t.history.lab(id);
-  const labs = [...new Set(history.flatMap((h) => (h.issuerId === undefined ? [] : [h.issuerId])))];
+  // The state's own entry in the history is its list of the lot's parties, not a lab's records.
+  const labOf = (id: number) =>
+    state?.labs?.[String(id)] ??
+    (state !== undefined && id === state.authority.issuerId ? state.name : t.history.lab(id));
+  const labs = [
+    ...new Set(
+      history.flatMap((h) => (h.issuerId === undefined || h.kind === 4 ? [] : [h.issuerId])),
+    ),
+  ];
+  // The lot authority's list of its parties (14.1): who recorded under the lot without being one.
+  const parties = result.extended.find((c) => c.id === "batch.parties");
+  const outsiders = ((parties?.values?.["outsiders"] as number[] | undefined) ?? []).map(labOf);
   const across = state !== undefined && labs.length > 0;
   return (
     <section>
@@ -296,6 +306,13 @@ function History({
       {proof?.outcome === "skip" && <p>{t.history.noTracking}</p>}
       {proof?.outcome === "fail" && <p className="warn">{t.history.proofFailed}</p>}
       {proof?.outcome === "warn" && <p className="warn">{t.history.lostKey}</p>}
+      {parties?.outcome === "fail" && <p className="warn">{t.history.partiesFailed}</p>}
+      {parties?.outcome === "warn" && (
+        <p className="warn">{t.history.partiesOutsiders(outsiders)}</p>
+      )}
+      {parties?.outcome === "pass" && state !== undefined && (
+        <p className="note">{t.history.partiesAll(state.name)}</p>
+      )}
       {history.length > 0 && (
         <>
           <p>
@@ -338,6 +355,7 @@ function History({
                     {purpose ? ` · ${purpose}` : ""}
                     {status ? ` · ${status}` : ""}
                     {h.recordHash === result.recordHash ? ` · ${t.history.thisOne}` : ""}
+                    {h.party === false ? ` · ${t.history.notParty}` : ""}
                     {h.status === "void" && (
                       <span className="note">
                         {" "}

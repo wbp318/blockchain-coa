@@ -178,7 +178,18 @@ const en = {
       "Warning: the lab did not supply a valid batch proof, so this batch's history could not be checked.",
     lostKey:
       "The lab has declared one of its batch reference keys lost. A lost key can split a batch's history in two, so this list may not be complete.",
-    kind: { 1: "Sample received", 2: "COA issued" } as Record<number, string>,
+    kind: {
+      1: "Sample received",
+      2: "COA issued",
+      4: "List of the lot's parties recorded",
+    } as Record<number, string>,
+    partiesAll: (name: string) =>
+      `Every issuer in this history is named by ${name} as a party of this lot.`,
+    partiesOutsiders: (names: string[]) =>
+      `Warning: ${names.join(", ")} recorded under this lot but ${names.length === 1 ? "is" : "are"} not named as ${names.length === 1 ? "a party" : "parties"} of it by the lot authority. Ask why.`,
+    partiesFailed:
+      "Warning: the list of this lot's parties that was served is not one the lot authority recorded, so it was not used.",
+    notParty: "not named as a party of this lot",
     purpose: {
       1: "compliance",
       2: "R&D",
@@ -514,7 +525,18 @@ const es: Strings = {
       "Advertencia: el laboratorio no entregó una prueba de lote válida, así que no se pudo verificar el historial de este lote.",
     lostKey:
       "El laboratorio declaró perdida una de sus claves de referencia de lotes. Una clave perdida puede dividir en dos el historial de un lote, así que esta lista podría no estar completa.",
-    kind: { 1: "Muestra recibida", 2: "COA emitido" },
+    kind: {
+      1: "Muestra recibida",
+      2: "COA emitido",
+      4: "Lista de las partes del lote registrada",
+    },
+    partiesAll: (name: string) =>
+      `Todos los emisores de este historial figuran en la lista de ${name} como partes de este lote.`,
+    partiesOutsiders: (names: string[]) =>
+      `Advertencia: ${names.join(", ")} ${names.length === 1 ? "registró" : "registraron"} en este lote pero ${names.length === 1 ? "no figura" : "no figuran"} como ${names.length === 1 ? "parte" : "partes"} del mismo en la lista de la autoridad del lote. Pregunte por qué.`,
+    partiesFailed:
+      "Advertencia: la lista de las partes de este lote que se recibió no es una que la autoridad del lote haya registrado, así que no se usó.",
+    notParty: "no figura como parte de este lote",
     purpose: {
       1: "cumplimiento",
       2: "I+D",

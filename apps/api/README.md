@@ -204,6 +204,20 @@ The proof goes in the bundle (`batch.proofs`, under the authority's issuer), and
 verifier accepts no other. Keeping the first proof means a later change of the state's key never
 moves a batch to a new reference.
 
+### A lot's parties
+
+An organization that is a lot authority says which issuers are the parties of a lot (spec 14.1).
+`PUT /api/v1/lot-parties` (an administrator, with a fresh second factor) takes `{ batchRef, parties }`,
+builds the list document (parties in a fixed order, none twice), keeps it in `lot_parties`, and
+queues its hash for the chain as a `Statement` under the lot's reference, in the same transaction
+(9.3). A different list for the same lot revokes the one it replaces (reason 255, other); the same
+list again changes nothing; a list that was replaced cannot be set again, because a revoked record
+cannot be recorded again (`409`). `GET /api/v1/lot-parties` lists them, with whether each is
+on-chain. The public endpoint `GET /public/v1/lots/{batchRef}/parties` serves the current list, but
+only once its Statement is on-chain; a verifier believes it only if the Statement is there and not
+revoked, so this host cannot add a party. Not built: the service does not issue the lot references
+themselves (the state's `BatchAuthority`, above, is still a separate service).
+
 ## Public endpoints
 
 Under `/public/v1` on the verification host (spec 9.2), found by the request's host: one organization
@@ -219,6 +233,7 @@ authentication (any credentials sent are ignored), `Access-Control-Allow-Origin:
 | `GET /coas/{coaId}/file` | The exact file bytes |
 | `GET /coas/by-record/{recordHash}`, `GET /coas/by-file/{sha256}` | The bundle for a record hash or a file hash (the newest issued COA with that file) |
 | `GET /coas/{coaId}/evidence/{leafHash}` | The evidence proof of one leaf the COA's record lists (a bale), as the verifier's `/bale` page reads it, `Cache-Control: private`. `404` if the COA does not list the leaf, `409` while the leaf's root is not on-chain. |
+| `GET /lots/{batchRef}/parties` | The lot authority's current list of a lot's parties (spec 14.1), once its Statement is on-chain. `404` if none. |
 | `GET /issuer`, and `/.well-known/coa-issuer.json` | The active issuer metadata document |
 | `GET /config` | Chain, registry, `issuerId`, and suggested RPC endpoints (`rpcHints`), as hints |
 | `GET /seals` | Every seal recorded on the seal chain, oldest first: the document, its hash, the transaction, when it was recorded (spec 8.5). `404` if the issuer does not seal. |

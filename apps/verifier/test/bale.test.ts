@@ -12,6 +12,7 @@ import {
   type Progress,
   readBaleProof,
   verifyBale,
+  verifyLink,
 } from "../src/verify.ts";
 
 const enc = new TextEncoder();
@@ -294,5 +295,75 @@ describe("a bale proof from the lab's host (a bale tag's QR)", () => {
       body: { ...(p as object), coaId: "0123456789ABCDEFGHJKMNPQRS" },
     }));
     expect(await fetchBaleProof(b.env, b.coaId, b.leaf)).toBe("unreadable");
+  });
+});
+
+describe("a lot's parties, fetched by the page (state mode, 14.1)", () => {
+  /** Two labs and a state under one lot; the state vouches for a list, and this host serves it. */
+  async function lotPage(vouched: number[], serve: "list" | "none" | "forged") {
+    const { twoLabs, vouch, STATE, LAB_B } = await import(
+      "../../../packages/core/test/state-world.ts"
+    );
+    const s = twoLabs();
+    const { doc } = vouch(
+      s.w,
+      s.batchRef,
+      vouched.map((issuerId) => ({ ...issuer, issuerId })),
+    );
+    const chain = s.w.deps().chain;
+    const coaId = s.w.coa.coaId;
+    const listUrl = `${BASE_URL}/public/v1/lots/${s.batchRef}/parties`;
+    const env: Env = {
+      config: {
+        rpc: { [String(issuer.chainId)]: ["https://rpc.invalid"] },
+        allowSingleRpc: true,
+        pin: issuer,
+        state: {
+          authority: STATE,
+          name: "the Demo State",
+          metadataUrl: "https://state.example/md.json",
+        },
+      },
+      base: BASE_URL,
+      fetchBytes: async (url) => {
+        const send = (v: unknown) => ({ status: 200, bytes: enc.encode(JSON.stringify(v)) });
+        if (url === `${BASE_URL}/.well-known/coa-issuer.json`) return send(s.w.metadata);
+        if (url === `${BASE_URL}/public/v1/coas/${coaId}`) return send(s.bundle);
+        if (url === "https://state.example/md.json") return send(s.stateMd);
+        if (url === listUrl && serve === "list") return send(doc);
+        if (url === listUrl && serve === "forged")
+          return send({ ...doc, parties: [...doc.parties, { ...doc.parties[0], issuerId: 99 }] });
+        return { status: 404, bytes: new Uint8Array() };
+      },
+      chain: () => chain,
+      now: () => s.w.now,
+    };
+    const steps: Progress[] = [];
+    await verifyLink(coaId, env, (p) => steps.push(p));
+    const full = steps.at(-1)?.full;
+    return { full, outsiders: LAB_B };
+  }
+  const outcome = (full: Progress["full"], id: string) =>
+    full?.extended.find((c) => c.id === id)?.outcome;
+
+  test("a list naming every lab: pass; one that leaves a lab off: a warning naming it, marked in the history", async () => {
+    const all = await lotPage([1, 2], "list");
+    expect(all.full?.verdict).toBe("VALID");
+    expect(outcome(all.full, "batch.parties")).toBe("pass");
+    const some = await lotPage([1], "list");
+    expect(outcome(some.full, "batch.parties")).toBe("warn");
+    expect(some.full?.history?.filter((h) => h.party === false).map((h) => h.issuerId)).toEqual([
+      some.outsiders,
+      some.outsiders,
+    ]);
+  });
+
+  test("no list on the host: no verdict change, and the check is skipped; a forged list fails", async () => {
+    const none = await lotPage([1, 2], "none");
+    expect(none.full?.verdict).toBe("VALID");
+    expect(outcome(none.full, "batch.parties")).toBe("skip");
+    const forged = await lotPage([1, 2], "forged");
+    expect(forged.full?.verdict).toBe("VALID");
+    expect(outcome(forged.full, "batch.parties")).toBe("fail");
   });
 });

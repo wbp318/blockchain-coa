@@ -144,6 +144,22 @@ export const authorityBatches = pgTable(
   (t) => [primaryKey({ columns: [t.orgId, t.scheme, t.jurisdiction, t.normalizedId] })],
 );
 
+/** A lot authority's list of a lot's parties, recorded as a Statement (spec 14.1; migration 0015). */
+export const lotParties = pgTable(
+  "lot_parties",
+  {
+    orgId: uuid("org_id").notNull(),
+    batchRef: text("batch_ref").notNull(),
+    recordHash: text("record_hash").notNull(),
+    document: jsonb("document").notNull(),
+    state: text("state").$type<"active" | "revoked">().notNull(),
+    createdBy: text("created_by").notNull(),
+    createdAt: ts("created_at").notNull(),
+    revokedAt: ts("revoked_at"),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.recordHash] })],
+);
+
 export const intakes = pgTable(
   "intakes",
   {
@@ -391,6 +407,7 @@ export const schema = {
   signers,
   vrfKeys,
   authorityBatches,
+  lotParties,
   batches,
   intakes,
   coas,

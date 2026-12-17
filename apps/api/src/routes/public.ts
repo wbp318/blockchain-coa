@@ -3,7 +3,15 @@
 // printed on the COA, so COA responses are Cache-Control: private and reachable only by whoever
 // holds the link, the record hash, or the file; and none of it is for search engines (T16).
 import { HASH_RE, normalizeId26 } from "@vcoa/core";
-import { coas, evidenceBatches, evidenceLeaves, organizations, type Tx } from "@vcoa/db";
+import {
+  chainRecords,
+  coas,
+  evidenceBatches,
+  evidenceLeaves,
+  lotParties,
+  organizations,
+  type Tx,
+} from "@vcoa/db";
 import { and, desc, eq, inArray, type SQL, sql } from "drizzle-orm";
 import type { Context } from "hono";
 import { cors } from "hono/cors";
@@ -171,6 +179,37 @@ export function publicRoutes(ctx: Ctx): void {
         200,
         PRIVATE,
       );
+    },
+  );
+
+  // A lot's parties (spec 14.1): the list the lot authority vouches for, once its Statement is
+  // on-chain and while it has not been replaced. A verifier believes the list only if the chain
+  // says so, so this host cannot add a party; 404 when the authority has set none.
+  registry.add(
+    app,
+    {
+      method: "get",
+      path: "/public/v1/lots/:batchRef/parties",
+      summary: "The list of a lot's parties this issuer, as lot authority, has recorded (14.1)",
+      access: "public",
+      mutating: false,
+      tags: ["public"],
+    },
+    async (c) => {
+      const org = await orgFor(c);
+      const batchRef = hashParam(c, "batchRef");
+      const doc = await db.withOrg(org.id, async (tx) => {
+        const [row] = await tx
+          .select({ document: lotParties.document })
+          .from(lotParties)
+          .innerJoin(chainRecords, eq(chainRecords.recordHash, lotParties.recordHash))
+          .where(and(eq(lotParties.batchRef, batchRef), eq(lotParties.state, "active")))
+          .orderBy(desc(lotParties.createdAt))
+          .limit(1);
+        return row?.document;
+      });
+      if (doc === undefined) throw new Problem(404, "Not found", "no list of parties for this lot");
+      return c.json(doc, 200, PRIVATE);
     },
   );
 
