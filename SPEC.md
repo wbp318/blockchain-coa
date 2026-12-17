@@ -1269,6 +1269,8 @@ requiredFields               record paths the console insists on
 restrictedValues             optional: record paths limited to some of the values the schema
                              allows, for reports of given purposes only if they are named
 requiredParty                optional: a party with one of these roles, with or without address
+analyteKeys                 optional: for a panel code, the analyte keys it is expected to use,
+                             each with a name and, if fixed, its units; others are a warning
 analysisDateRequired         whether each tested panel needs analyzedAt
 askForMethodDetail           whether to ask for method, LOD or LOQ, and uncertainty with analytes
 qrMode                       default from 6.8, and a fallback
@@ -1282,12 +1284,13 @@ notes                        where the profile's reading of the rules is not set
 
 A profile's checks (`validateDraft` in `core`) give errors for what it requires and warnings for what it asks for. A report whose `report.profile` names a different profile is an error. An intake is checked against the tracking settings only (`validateIntakeDraft`), since the others describe what a COA must say; the API refuses an intake that fails them.
 
-Version 1 ships two.
+Version 1 ships three.
 
 | Profile | Settings |
 |---|---|
 | `generic` | Tracking optional; minimal required fields; QR mode as-is; no expiry; `supersessionAuthorization: never`; result corrections offered |
 | `us-tx-hemp` | Tracking scheme `lot`, with the producer named by its Texas consumable-hemp licence or registration number; requires a `cultivator`, `processor`, or `manufacturer` party with address, sampler, lot number, received and analysis dates, expiry date, and delta-9 THC, total delta-9 THC, and total THC in `summary`; an overall result of pass or fail on a compliance, retest, or regulatory report, since a COA states whether the sample passed or failed (§300.101(10); a research or quality-control report may give none, to be confirmed in legal review); asks for methods with LOD and LOQ and measurement uncertainty when analytes are entered; QR mode reserved link, falling back to stamped; `supersessionAuthorization: never` with result corrections offered, since the rule sets no amendment procedure, though §300.301(e) makes altering test results a violation (to be confirmed in legal review); retention at least 3 years. From 25 TAC §300.101, §300.203, §300.301, and §300.402, re-read 19 November 2026. |
+| `cotton-classing` | A profile of practice, not of a rule (no regulator sets what a cotton classing certificate must say). Tracking required, as a `lot` or a `pbi` (a bale's twelve-digit Permanent Bale Identification number); the matrix is `cotton-lint` or `cottonseed`; the sample's receipt date is required; the `hvi` panel's analytes are expected to use the keys `micronaire`, `length`, `strength`, `uniformity`, `color`, `leaf`, `rd`, `plusB`, `trash`, with `length` in `in` or `mm`, `strength` in `g/tex`, and `uniformity` and `rd` in `%` (a warning otherwise); no expiry, authorization, or retention period |
 
 Each further state is a new profile, written from that state's rules with citations.
 

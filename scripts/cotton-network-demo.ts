@@ -52,6 +52,7 @@ import {
   generateId26,
   generateNonce,
   generateVrfKey,
+  getProfile,
   hashToBytes,
   type IntakeRecord,
   type IssuerMetadata,
@@ -67,6 +68,7 @@ import {
   timestampFromSeconds,
   utf8Encode,
   type VerificationResult,
+  validateDraft,
   verify,
 } from "@vcoa/core";
 import {
@@ -420,6 +422,7 @@ async function issueClassing(
       purpose: "other",
       result: "none",
       jurisdiction: "US-MS",
+      profile: "cotton-classing",
       approvedBy: [{ name: "A. Classer", title: "Classing Supervisor" }],
       ...(supersedes
         ? {
@@ -438,6 +441,8 @@ async function issueClassing(
       name: LOT_NAME,
       matrix: "cotton-lint",
       tracking,
+      // When the classing office received the sample: the date its own intake recorded.
+      receivedAt: classingReceipt.record.receivedAt,
       intake: { recordHash: intakeHash },
     },
     file: {
@@ -673,6 +678,16 @@ show("1. The classing certificate, from its verification link", first, "VALID", 
 say(
   `        (history: ${(first.history ?? []).map((h) => `issuer ${(h as { issuerId?: number }).issuerId}`).join(", ")})`,
 );
+
+// The certificate against the cotton profile (spec 9.9): tracking, matrix, HVI keys and units.
+const profileCheck = validateDraft(getProfile("cotton-classing"), a.record);
+const profileOk = profileCheck.errors.length === 0 && profileCheck.warnings.length === 0;
+if (!profileOk) failures++;
+say(
+  `  ${profileOk ? "ok  " : "FAIL"}  The certificate against the cotton-classing profile      ${profileCheck.errors.length} errors, ${profileCheck.warnings.length} warnings`,
+);
+for (const i of [...profileCheck.errors, ...profileCheck.warnings])
+  say(`        ${i.path}: ${i.message}`);
 
 const tampered = a.file.slice();
 const at = new TextDecoder().decode(a.file).indexOf("Micronaire: 4.2");

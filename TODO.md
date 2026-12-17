@@ -75,8 +75,9 @@ Found while building, each with where it is described. None lets anyone forge, a
 - [x] Bale records at the gin, warehouse and mill: each issues a report listing its bales under its own root, and a bale's journey is its proof at each party (`pnpm demo:cotton-network`, step 9).
 - [x] A bale's QR made by the console (`GET /api/v1/coas/{coaId}/evidence/{leaf}/qr.svg`, a link and a print sheet on the issued COA).
 - [x] A verifier page that follows a bale across the parties (`/journey`, a journey file naming each party's host, certificate and the bale's tag; `pnpm demo:cotton-network` step 10). Still open: something that assembles the file.
-- [x] Cotton vocabulary in the schema (matrices `cotton-lint` and `cottonseed`, panel `hvi`, tracking scheme `pbi`, party roles, evidence kind `bale-record`): spec, vectors, `@vcoa/core` and `pyverify` moved together. Still open: a jurisdiction profile for cotton (below), HVI analyte keys as a code list.
-- [ ] A cotton jurisdiction profile and relabelled console and verifier strings.
+- [x] Cotton vocabulary in the schema (matrices `cotton-lint` and `cottonseed`, panel `hvi`, tracking scheme `pbi`, party roles, evidence kind `bale-record`): spec, vectors, `@vcoa/core` and `pyverify` moved together. The HVI analyte keys are a profile recommendation, not a code list in the schema (below).
+- [x] A cotton jurisdiction profile (`cotton-classing`, a profile of practice, with the HVI analyte keys and units as a recommendation; spec 9.9).
+- [ ] Console and verifier strings relabelled for cotton ("certificate", "receipt", "classing office"): about a hundred strings in two languages, with a Spanish review; the wording should come from the co-op and the classing office.
 
 ## Phase 12: state mode and transparency
 

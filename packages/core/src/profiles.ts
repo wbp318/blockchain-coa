@@ -4,7 +4,7 @@ import { z } from "zod";
 import { normalizeTrackingId } from "./batch-ref.ts";
 import { ProtocolError } from "./errors.ts";
 import { JurisdictionSchema } from "./scalars.ts";
-import { PARTY_ROLES, PURPOSES, type Purpose, TRACKING_SCHEMES } from "./schemas.ts";
+import { PANEL_CODES, PARTY_ROLES, PURPOSES, type Purpose, TRACKING_SCHEMES } from "./schemas.ts";
 
 const QR_MODES = ["as-is", "reserved-link", "stamped"] as const;
 
@@ -39,6 +39,26 @@ export const JurisdictionProfileSchema = z.strictObject({
   requiredParty: z
     .strictObject({ roles: z.array(z.enum(PARTY_ROLES)).min(1), withAddress: z.boolean() })
     .optional(),
+  /**
+   * The analyte keys a panel is expected to use, so that two labs spell one measurement one way:
+   * `key`, a name for the reader, and the units it is given in, if they are fixed. A key outside
+   * the list, or a unit outside its own, is a warning, never an error: the schema leaves analyte
+   * keys free, and a profile never changes what verifies.
+   */
+  analyteKeys: z
+    .partialRecord(
+      z.enum(PANEL_CODES),
+      z
+        .array(
+          z.strictObject({
+            key: z.string().regex(/^[a-z][A-Za-z0-9]*$/),
+            name: z.string().min(1),
+            units: z.array(z.string().min(1)).min(1).optional(),
+          }),
+        )
+        .min(1),
+    )
+    .optional(),
   /** Each tested panel needs `analyzedAt`. */
   analysisDateRequired: z.boolean(),
   /** Warn when analytes are entered without a method, LOD or LOQ, or uncertainty. */
@@ -72,6 +92,50 @@ export const PROFILES: Readonly<Record<string, JurisdictionProfile>> = {
     resultCorrectionAllowed: true,
     minimumRetentionYears: 0,
     citations: {},
+  },
+  "cotton-classing": {
+    id: "cotton-classing",
+    name: "Cotton classing and bale records",
+    trackingSchemes: {
+      offered: ["lot", "pbi"],
+      default: "lot",
+      required: true,
+      idHint:
+        "For a lot: the gin's code or the producer's identifier, then |, then the lot number. For one bale: its twelve-digit Permanent Bale Identification (PBI) number",
+    },
+    requiredFields: ["sample.tracking", "sample.receivedAt"],
+    restrictedValues: [{ path: "sample.matrix", values: ["cotton-lint", "cottonseed"] }],
+    analyteKeys: {
+      hvi: [
+        { key: "micronaire", name: "Micronaire" },
+        { key: "length", name: "Staple length", units: ["in", "mm"] },
+        { key: "strength", name: "Strength", units: ["g/tex"] },
+        { key: "uniformity", name: "Length uniformity", units: ["%"] },
+        { key: "color", name: "Color grade" },
+        { key: "leaf", name: "Leaf grade" },
+        { key: "rd", name: "Reflectance (Rd)", units: ["%"] },
+        { key: "plusB", name: "Yellowness (+b)" },
+        { key: "trash", name: "Trash" },
+      ],
+    },
+    analysisDateRequired: false,
+    askForMethodDetail: false,
+    qrMode: { default: "as-is" },
+    expiryRequired: false,
+    supersessionAuthorization: "never",
+    resultCorrectionAllowed: true,
+    minimumRetentionYears: 0,
+    citations: {
+      trackingSchemes:
+        "National Cotton Council, Permanent Bale ID Tag Numbering System (https://www.cotton.org/tech/bale/pbi-tag.cfm): a PBI number is twelve digits, a five-digit gin code and a seven-digit gin bale number",
+      analyteKeys:
+        "USDA AMS Cotton and Tobacco Program, classification by HVI instruments: length, strength, length uniformity, micronaire, color and trash (https://www.ams.usda.gov/sites/default/files/media/NationalDatabase-Overview.pdf)",
+    },
+    notes: [
+      "A profile of practice, not of a rule. No regulator sets what a cotton classing certificate or a bale record must say, so nothing here is required by law; the settings ask for what lets the gin, the classing office, the warehouse and the mill read one another's records the same way. Unlike the Texas profile, its settings are not cited to a rule, and they are this prototype's reading, to be settled with the co-op and the classing office.",
+      "The analyte keys are a recommendation: a key outside the list is a warning. The list is the HVI measurements the classing literature names, with the keys this project chose; a classing office's own data may name more, which would be added here.",
+      "No retention period, expiry, or supersession authorization is set: none is known for cotton records.",
+    ],
   },
   "us-tx-hemp": {
     id: "us-tx-hemp",
@@ -310,6 +374,29 @@ export function validateDraft(profile: JurisdictionProfile, draft: unknown): Dra
       }
       if (a["uncertainty"] === undefined) {
         warn(`${at}.uncertainty`, "add the measurement uncertainty", "askForMethodDetail");
+      }
+    });
+  });
+
+  // The keys and units the profile expects for a panel (a recommendation, so a warning).
+  panels.forEach((panel, i) => {
+    const expected = profile.analyteKeys?.[panel["code"] as (typeof PANEL_CODES)[number]];
+    if (expected === undefined) return;
+    ((panel["analytes"] as Obj[] | undefined) ?? []).forEach((a, j) => {
+      const at = `results.panels.${i}.analytes.${j}`;
+      const spec = expected.find((k) => k.key === a["key"]);
+      if (spec === undefined) {
+        warn(
+          `${at}.key`,
+          a["key"] === undefined
+            ? `give the analyte a key: ${expected.map((k) => k.key).join(", ")}`
+            : `the key ${String(a["key"])} is not one of ${expected.map((k) => k.key).join(", ")}`,
+          "analyteKeys",
+        );
+        return;
+      }
+      if (spec.units !== undefined && !spec.units.includes(String(a["unit"]))) {
+        warn(`${at}.unit`, `${spec.name} is given in ${spec.units.join(" or ")}`, "analyteKeys");
       }
     });
   });

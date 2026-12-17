@@ -23,6 +23,7 @@ describe("organization settings", () => {
     });
     expect(before.profiles).toEqual([
       { id: "generic", name: "Generic" },
+      { id: "cotton-classing", name: "Cotton classing and bale records" },
       { id: "us-tx-hemp", name: "Texas consumable hemp" },
     ]);
 
