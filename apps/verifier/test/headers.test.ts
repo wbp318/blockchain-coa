@@ -32,6 +32,15 @@ describe("connect-src", () => {
     ).toBe("'self' https://rpc-one.example https://rpc-two.example https:");
   });
 
+  test("a brand's host is allowed, for its acknowledgments", () => {
+    expect(
+      connectSrc({
+        rpc,
+        brands: [{ issuer: authority, name: "B", baseUrl: "https://brand.example/x" }],
+      }),
+    ).toBe("'self' https://rpc-one.example https://rpc-two.example https://brand.example https:");
+  });
+
   test("a regulator's list of licensed labs: its host is allowed", () => {
     expect(
       connectSrc({

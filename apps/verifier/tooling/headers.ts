@@ -21,6 +21,8 @@ export function securityHeaders(
     connect.add(origin(stateMetadata));
   // A regulator's list of licensed labs (14.1) is read from the regulator's own host.
   if (config.regulator !== undefined) connect.add(origin(config.regulator.baseUrl));
+  // A brand's acknowledgments (14.2) are read from the brand's own host.
+  for (const b of config.brands ?? []) connect.add(origin(b.baseUrl));
   const everyHttps = [...connect].every((c) => c === "'self'" || c.startsWith("https:"));
   const csp = [
     "default-src 'none'",

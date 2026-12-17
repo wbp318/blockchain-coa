@@ -32,9 +32,24 @@ export interface VerifierConfig {
    * recorded it on-chain and has not revoked it, so the host that serves it cannot add a lab.
    */
   regulator?: RegulatorMode;
+  /**
+   * Brands whose acknowledgments of a COA this verifier reads (spec 14.2): a brand, as an issuer,
+   * says on-chain that a COA is for its lot and product, and the page shows it beside "Match it to
+   * your product". Each is believed only if the brand recorded it on-chain and has not revoked it.
+   */
+  brands?: BrandMode[];
   /** The lab's accent colour, set in its console: a stripe across the top of the page, never the
    * colours of a verdict. */
   branding?: { accentColor?: string };
+}
+
+export interface BrandMode {
+  /** The brand's issuer: it records its acknowledgments as Statements. */
+  issuer: IssuerRef;
+  /** Its name, as readers see it. */
+  name: string;
+  /** Where it serves them, https (http only on localhost): <baseUrl>/public/v1/acknowledgments/<recordHash>. */
+  baseUrl: string;
 }
 
 export interface RegulatorMode {

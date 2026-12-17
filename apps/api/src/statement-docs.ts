@@ -116,3 +116,29 @@ export async function putStatementDoc(
   );
   return { replaced };
 }
+
+/** Revoke the document in force for a subject, with nothing to replace it; false if none. */
+export async function revokeStatementDoc(
+  tx: Tx,
+  orgId: string,
+  d: { type: StatementDocType; subject: string },
+  at: Date,
+): Promise<string | undefined> {
+  const old = await activeDoc(tx, d.type, d.subject);
+  if (old === undefined) return undefined;
+  await tx
+    .update(statementDocs)
+    .set({ state: "revoked", revokedAt: at })
+    .where(eq(statementDocs.recordHash, old.recordHash));
+  await enqueueChainOp(
+    tx,
+    orgId,
+    {
+      op: "revoke",
+      recordHash: old.recordHash,
+      payload: { reasonCode: REPLACED, reasonHash: ZERO_HASH },
+    },
+    at,
+  );
+  return old.recordHash;
+}

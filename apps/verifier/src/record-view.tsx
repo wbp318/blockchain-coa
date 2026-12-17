@@ -4,13 +4,29 @@
 import type { CoaRecord } from "@vcoa/core";
 import { useT } from "./i18n.ts";
 
-export function Match({ record }: { record: CoaRecord }) {
+export function Match({
+  record,
+  acks = [],
+  ackFailed = false,
+}: {
+  record: CoaRecord;
+  /** Brands that say, on-chain, that this COA is for their lot and product (14.2). */
+  acks?: { name: string; lot: string; product: string }[];
+  /** An acknowledgment was served that is not one the brand recorded. */
+  ackFailed?: boolean;
+}) {
   const { t } = useT();
   const s = record.sample;
   return (
     <section className="match">
       <h2>{t.match.title}</h2>
       <p className="callout">{t.match.warning}</p>
+      {acks.map((a) => (
+        <p className="note" key={`${a.name}${a.lot}${a.product}`}>
+          {t.match.acknowledged(a.name, a.lot, a.product)}
+        </p>
+      ))}
+      {ackFailed && <p className="warn">{t.match.ackFailed}</p>}
       <dl>
         <dt>{t.match.product}</dt>
         <dd className="big">{s.name}</dd>

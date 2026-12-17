@@ -245,6 +245,43 @@ export function publicRoutes(ctx: Ctx): void {
     },
   );
 
+  // A brand's acknowledgment of a COA (spec 14.2): what the brand, as an issuer, says of it, once its
+  // Statement is on-chain and while it has not been withdrawn or replaced. A verifier that knows the
+  // brand believes it only if the chain says so; 404 when the brand has none.
+  registry.add(
+    app,
+    {
+      method: "get",
+      path: "/public/v1/acknowledgments/:recordHash",
+      summary: "The acknowledgment this issuer, as a brand, has recorded of a COA (14.2)",
+      access: "public",
+      mutating: false,
+      tags: ["public"],
+    },
+    async (c) => {
+      const org = await orgFor(c);
+      const recordHash = hashParam(c, "recordHash");
+      const doc = await db.withOrg(org.id, async (tx) => {
+        const [row] = await tx
+          .select({ document: statementDocs.document })
+          .from(statementDocs)
+          .innerJoin(chainRecords, eq(chainRecords.recordHash, statementDocs.recordHash))
+          .where(
+            and(
+              eq(statementDocs.type, "brand-ack"),
+              eq(statementDocs.subject, recordHash),
+              eq(statementDocs.state, "active"),
+            ),
+          )
+          .orderBy(desc(statementDocs.createdAt))
+          .limit(1);
+        return row?.document;
+      });
+      if (doc === undefined) throw new Problem(404, "Not found", "no acknowledgment of this COA");
+      return c.json(doc, 200, PRIVATE);
+    },
+  );
+
   // Transparency reports (spec 14.3): a finished month's report, the leaves it commits to, and the
   // proof that one COA is among them. Each only once the report's Statement is on-chain and while it
   // is the report in force; a verifier believes the report only if the chain says so.

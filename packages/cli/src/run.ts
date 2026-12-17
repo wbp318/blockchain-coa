@@ -123,6 +123,11 @@ Options:
                        report: count only records recorded from, and before, these UTC dates
   --names <file>       report: JSON, issuer id to the lab's name, as the regulator calls it
   --html               report: print the report as a page (one file, no script)
+  --brand <chain>:<registry>:<issuer>@<base URL>
+                       a brand whose acknowledgments of a COA to read (repeatable): fetched from
+                       the base URL, believed only if the brand recorded it on-chain and has not
+                       revoked it, and shown as the lot and product the brand says the COA is for
+                       (spec 14.2). Never the verdict.
   --sealer <chain>:<registry>:<issuer>
                        replay: a sealer to trust (repeatable); by default those the lab's
                        metadata names. A replay never reads the records chain: no --rpc.
@@ -155,6 +160,7 @@ function parse(argv: string[]) {
       sealer: { type: "string", multiple: true },
       "lot-authority": { type: "string", multiple: true },
       regulator: { type: "string", multiple: true },
+      brand: { type: "string", multiple: true },
       since: { type: "string" },
       until: { type: "string" },
       names: { type: "string" },
@@ -266,7 +272,7 @@ function lotAuthorityArg(s: string, dev: boolean, flag = "--lot-authority"): Lot
   const baseUrl = (m[4] as string).replace(/\/+$/, "");
   if (!baseUrl.startsWith("https://") && !dev)
     throw new UsageError(
-      `a ${flag === "--regulator" ? "regulator" : "lot authority"}'s base URL must be https (--dev allows http)`,
+      `a ${flag === "--regulator" ? "regulator" : flag === "--brand" ? "brand" : "lot authority"}'s base URL must be https (--dev allows http)`,
     );
   return {
     ref: {
@@ -316,6 +322,21 @@ function regulatorsOf(v: Options): LotAuthority[] {
   return (v.regulator ?? []).map((s) => lotAuthorityArg(s, v.dev === true, "--regulator"));
 }
 
+/** The brands named with --brand (spec 14.2): the verifier reads what each says of the COA. */
+function brandsOf(v: Options): LotAuthority[] {
+  return (v.brand ?? []).map((s) => lotAuthorityArg(s, v.dev === true, "--brand"));
+}
+
+/** What a brand serves of a COA, at <base URL>/public/v1/acknowledgments/<recordHash>. */
+function brandAck(brands: LotAuthority[], io: CliIO): NonNullable<VerifyDeps["brandAck"]> {
+  return async (brand, recordHash) => {
+    const b = brands.find((x) => sameIssuer(x.ref, brand));
+    if (b === undefined) return undefined;
+    const r = await io.fetch(`${b.baseUrl}/public/v1/acknowledgments/${recordHash}`);
+    return r.status === 200 ? safeJson(r.bytes) : undefined;
+  };
+}
+
 /** The list of licensed labs a regulator serves, at <base URL>/public/v1/licensed-labs. */
 function licensedLabs(regs: LotAuthority[], io: CliIO): NonNullable<VerifyDeps["licensedLabs"]> {
   return async (regulator) => {
@@ -352,9 +373,11 @@ function deps(
   chain: ChainAccess,
   lots: LotAuthority[] = [],
   regulators: LotAuthority[] = [],
+  brands: LotAuthority[] = [],
 ): VerifyDeps {
   return {
     chain,
+    ...(brands.length > 0 ? { brandAck: brandAck(brands, io) } : {}),
     ...(regulators.length > 0 ? { licensedLabs: licensedLabs(regulators, io) } : {}),
     ...(lots.length > 0
       ? { authorityMetadata: authorityMetadata(lots, chain, io), lotParties: lotParties(lots, io) }
@@ -452,15 +475,17 @@ async function verifyCommand(target: string, v: Options, io: CliIO): Promise<num
   }
   const lot = lotTrust(v);
   const regulators = regulatorsOf(v);
+  const brands = brandsOf(v);
   const trust: TrustConfig = {
     issuer,
     resolvedFromDomain,
     allowDevelopmentHosts: v.dev === true,
     ...lot.trust,
     ...(regulators.length > 0 ? { regulators: regulators.map((r) => r.ref) } : {}),
+    ...(brands.length > 0 ? { brands: brands.map((b) => b.ref) } : {}),
   };
   const chain = makeChain(v, io, issuer.chainId);
-  const d = deps(io, chain, lot.lots, regulators);
+  const d = deps(io, chain, lot.lots, regulators, brands);
   const file = v.file !== undefined ? await io.readFile(v.file) : undefined;
 
   if (kind === "link" || kind === "coaId") {

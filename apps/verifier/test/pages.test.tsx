@@ -508,6 +508,62 @@ describe("the result page", () => {
       expect(out).not.toContain(STRINGS.en.who.transparencyTitle);
     }
   });
+
+  test("a brand's acknowledgment of this COA appears beside Match it to your product (14.2)", async () => {
+    const { progress, env } = await finalProgress("VALID");
+    const full = progress.full as NonNullable<Progress["full"]>;
+    const brandEnv = {
+      ...env,
+      config: {
+        ...env.config,
+        brands: [
+          {
+            issuer: { chainId: 8453, registry: `0x${"11".repeat(20)}`, issuerId: 7 },
+            name: "Green Valley Gummies",
+            baseUrl: "https://brand.example",
+          },
+        ],
+      },
+    };
+    const withCheck = (outcome: "pass" | "fail" | "skip", values?: Record<string, unknown>) => ({
+      ...progress,
+      full: {
+        ...full,
+        extended: [
+          ...full.extended.filter((c) => c.id !== "brand.ack"),
+          { id: "brand.ack", outcome, ...(values ? { values } : {}) } as never,
+        ],
+      },
+    });
+    const show = (
+      lang: "en" | "es",
+      p: typeof progress,
+      e: typeof brandEnv | typeof env = brandEnv,
+    ) =>
+      text(
+        renderToStaticMarkup(
+          <LangContext.Provider value={{ lang, t: STRINGS[lang], setLang: () => {} }}>
+            <Result progress={p} env={e} target="x" />
+          </LangContext.Provider>,
+        ),
+      )
+        .replace(/<!-- -->/g, "")
+        .replace(/<[^>]+>/g, "");
+    const acks = { acks: [{ brand: 7, lot: "LOT-42", product: "Hemp Gummies 25mg" }] };
+    expect(show("en", withCheck("pass", acks))).toContain(
+      STRINGS.en.match.acknowledged("Green Valley Gummies", "LOT-42", "Hemp Gummies 25mg"),
+    );
+    expect(show("es", withCheck("pass", acks))).toContain(
+      STRINGS.es.match.acknowledged("Green Valley Gummies", "LOT-42", "Hemp Gummies 25mg"),
+    );
+    // A brand the page was not configured with is named by its issuer id, never a name the host chose.
+    expect(show("en", withCheck("pass", acks), env)).toContain("this COA is for lot LOT-42");
+    expect(show("en", withCheck("fail"))).toContain(STRINGS.en.match.ackFailed);
+    // Nothing published, or no such check: nothing is said.
+    for (const p of [withCheck("skip"), progress]) {
+      expect(show("en", p)).not.toContain("says, on the blockchain");
+    }
+  });
 });
 
 describe("T3: a look-alike site", () => {

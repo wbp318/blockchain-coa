@@ -3,6 +3,7 @@ export const PROTOCOL_VERSION = 1;
 
 export * from "./audit-package.ts";
 export * from "./batch-ref.ts";
+export * from "./brand-ack.ts";
 export * from "./canonical-json.ts";
 export * from "./chain-access.ts";
 export * from "./codes.ts";

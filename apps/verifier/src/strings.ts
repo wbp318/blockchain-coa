@@ -114,6 +114,10 @@ const en = {
     tracking: "Tracking ID",
     sampleId: "Lab sample ID",
     matrix: "Type",
+    acknowledged: (brand: string, lot: string, product: string) =>
+      `${brand} says, on the blockchain, that this COA is for lot ${lot}, ${product}. Check that your product's label says the same.`,
+    ackFailed:
+      "Warning: the acknowledgment a brand served for this COA is not one it recorded, so it was not used.",
   },
   results: {
     title: "Results",
@@ -512,6 +516,10 @@ const es: Strings = {
     tracking: "ID de rastreo",
     sampleId: "ID de muestra del laboratorio",
     matrix: "Tipo",
+    acknowledged: (brand: string, lot: string, product: string) =>
+      `${brand} dice, en la blockchain, que este COA es del lote ${lot}, ${product}. Compruebe que la etiqueta de su producto diga lo mismo.`,
+    ackFailed:
+      "Advertencia: la confirmación que una marca entregó para este COA no es una que haya registrado, así que no se usó.",
   },
   results: {
     title: "Resultados",
