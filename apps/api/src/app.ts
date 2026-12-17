@@ -41,6 +41,7 @@ import { lotPartiesRoutes } from "./routes/lot-parties.ts";
 import { organizationRoutes } from "./routes/organization.ts";
 import { isPublicPath, publicRoutes } from "./routes/public.ts";
 import { settingsRoutes } from "./routes/settings.ts";
+import { transparencyRoutes } from "./routes/transparency.ts";
 
 export interface AppConfig {
   /** Secure cookies (HTTPS). Off only for local development and tests. */
@@ -310,6 +311,7 @@ export function createApp(deps: AppDeps): { app: Hono<Env>; routes: RouteInfo[];
   intakeRoutes(ctx);
   lotPartiesRoutes(ctx);
   licensedLabsRoutes(ctx);
+  transparencyRoutes(ctx);
   coaRoutes(ctx);
   evidenceRoutes(ctx);
   auditPackageRoutes(ctx);

@@ -76,6 +76,7 @@ export const ACTIONS: Record<string, string> = {
   "intake.revoke": "withdrew an intake",
   "lot-parties.set": "set the list of a lot's parties",
   "licensed-labs.set": "set the list of licensed labs",
+  "transparency.make": "made a transparency report",
   "coa.reserve": "reserved a COA link",
   "coa.create": "started a COA",
   "coa.edit": "edited a COA",

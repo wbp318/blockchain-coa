@@ -28,6 +28,9 @@ const SAMPLES: Record<string, (t: Strings) => unknown[][]> = {
   "who.licensed": () => [["{regulator}"]],
   "who.notLicensed": () => [["{regulator}"]],
   "who.licensedFailed": () => [["{regulator}"]],
+  "who.transparency": () => [["{month}"]],
+  "who.notCounted": () => [["{month}"]],
+  "who.countedAs": () => [["{month}"]],
   "journey.summary": () => [
     [2, 4],
     [1, 1],

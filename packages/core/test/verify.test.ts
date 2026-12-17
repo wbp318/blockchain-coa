@@ -6,10 +6,15 @@ import {
   type CoaRecord,
   KIND,
   MerkleTree,
+  outcomeFlags,
   type RegistrySnapshot,
   recordHash,
   sha256Hex,
   signBatchRef,
+  type TransparencyLeaf,
+  transparencyProof,
+  transparencyReport,
+  transparencyReportHash,
   utf8Encode,
   type VerificationResult,
   verify,
@@ -825,6 +830,115 @@ describe("state mode: the regulator's list of licensed labs (14.1)", () => {
     license(s.w, [labA]);
     const r = await verify(s.w.linkInput(s.bundle), s.w.trust({ regulators: [STATE] }), s.w.deps());
     expect(check(r)).toBeUndefined();
+  });
+});
+
+describe("the transparency report counted this COA (14.3)", () => {
+  const PERIOD = "2026-11";
+  const AFTER = Date.UTC(2026, 11, 5) / 1000;
+  const other = (n: number): TransparencyLeaf => ({
+    recordHash: String(n).repeat(64).slice(0, 64),
+    flags: { result: "pass", purpose: "compliance", matrix: "flower", reissue: false, panels: [] },
+  });
+  /** A world whose lab recorded a report for November, and serves what `serve` says. */
+  function setup(opts: { counted?: boolean; record?: boolean; leaves?: TransparencyLeaf[] } = {}) {
+    const w = new World();
+    w.now = AFTER;
+    const mine: TransparencyLeaf = { recordHash: w.coaHash, flags: outcomeFlags(w.coa) };
+    const leaves = opts.leaves ?? [other(1), ...(opts.counted === false ? [] : [mine]), other(2)];
+    const report = transparencyReport(issuer, PERIOD, leaves);
+    if (opts.record !== false)
+      w.record(transparencyReportHash(report), KIND.Statement, { at: ISSUED + 200 });
+    return { w, report, leaves, mine };
+  }
+  const run = async (
+    s: ReturnType<typeof setup>,
+    serve: (s: ReturnType<typeof setup>) => { report?: unknown; proof?: unknown } | undefined = (
+      x,
+    ) => ({
+      report: x.report,
+      proof: transparencyProof(PERIOD, x.leaves, x.w.coaHash),
+    }),
+  ) =>
+    verify(s.w.linkInput(), s.w.trust(), {
+      ...s.w.deps(),
+      transparency: async () => serve(s),
+    });
+  const check = (r: VerificationResult) => r.extended.find((c) => c.id === "transparency.counted");
+
+  test("a COA the report counts, as what it is, passes", async () => {
+    const r = await run(setup());
+    expect(r.verdict).toBe("VALID");
+    expect(check(r)).toMatchObject({ outcome: "pass", values: { period: PERIOD } });
+  });
+
+  test("a COA the report leaves out is a warning, and the verdict stands", async () => {
+    const s = setup({ counted: false });
+    const r = await run(s);
+    expect(r.verdict).toBe("VALID");
+    expect(check(r)).toMatchObject({ outcome: "warn" });
+    expect(check(r)?.detail).toContain("not counted");
+  });
+
+  test("counted as something else is a warning", async () => {
+    const s = setup();
+    const flipped = s.leaves.map((l) =>
+      l.recordHash === s.w.coaHash
+        ? {
+            ...l,
+            flags: {
+              ...l.flags,
+              result: l.flags.result === "pass" ? ("fail" as const) : ("pass" as const),
+            },
+          }
+        : l,
+    );
+    const report = transparencyReport(issuer, PERIOD, flipped);
+    s.w.record(transparencyReportHash(report), KIND.Statement, { at: ISSUED + 300 });
+    const r = await run(s, () => ({
+      report,
+      proof: transparencyProof(PERIOD, flipped, s.w.coaHash),
+    }));
+    expect(check(r)).toMatchObject({ outcome: "warn" });
+    expect(check(r)?.detail).toContain("something other");
+  });
+
+  test("a report the issuer did not record, a proof to another root or for another COA: fail", async () => {
+    expect(check(await run(setup({ record: false })))?.outcome).toBe("fail");
+    const s = setup();
+    const elsewhere = transparencyProof(
+      PERIOD,
+      [other(1), other(2), { ...(s.leaves[1] as TransparencyLeaf), recordHash: s.w.coaHash }],
+      s.w.coaHash,
+    );
+    const r = await run(s, (x) => ({
+      report: x.report,
+      proof: { ...elsewhere, root: "ab".repeat(32) },
+    }));
+    expect(check(r)?.outcome).toBe("fail");
+    const forOther = transparencyProof(PERIOD, s.leaves, other(1).recordHash);
+    expect(check(await run(s, (x) => ({ report: x.report, proof: forOther })))?.outcome).toBe(
+      "fail",
+    );
+    expect(check(await run(s, () => ({ report: { not: "a report" } })))?.outcome).toBe("fail");
+  });
+
+  test("nothing published, a month not over, a fetcher that fails, or no fetcher: no verdict change, no failure", async () => {
+    expect(check(await run(setup(), () => undefined))).toMatchObject({ outcome: "skip" });
+    const early = setup();
+    early.w.now = Date.UTC(2026, 10, 20) / 1000;
+    expect(check(await run(early))).toMatchObject({ outcome: "skip" });
+    const down = setup();
+    const r = await verify(down.w.linkInput(), down.w.trust(), {
+      ...down.w.deps(),
+      transparency: async () => {
+        throw new Error("network down");
+      },
+    });
+    expect(r.verdict).toBe("VALID");
+    expect(check(r)?.outcome).toBe("skip");
+    const bare = setup();
+    expect(check(await verify(bare.w.linkInput(), bare.w.trust(), bare.w.deps()))).toBeUndefined();
   });
 });
 

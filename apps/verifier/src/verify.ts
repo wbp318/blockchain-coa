@@ -258,6 +258,7 @@ function depsFor(env: Env, chainId: number): VerifyDeps {
     authorityMetadata: (authority) => authorityMetadata(env, chain, authority),
     lotParties: (authority, batchRef) => lotParties(env, authority, batchRef),
     licensedLabs: (regulator) => licensedLabs(env, regulator),
+    transparency: (_issuer, period, hash) => transparency(env, period, hash),
     fetchDocument: async (url) => {
       const r = await env.fetchBytes(url);
       if (r.status !== 200) throw new Error(`HTTP ${r.status}`);
@@ -321,6 +322,27 @@ async function licensedLabs(env: Env, regulator: IssuerRef): Promise<unknown> {
   if (r === undefined || !sameIssuer(regulator, r.issuer)) return undefined;
   const res = await env.fetchBytes(`${r.baseUrl.replace(/\/+$/, "")}/public/v1/licensed-labs`);
   return res.status === 200 ? parseJsonBytes(res.bytes) : undefined;
+}
+
+/**
+ * The lab's transparency report for the COA's month (14.3) and this COA's proof that it was counted,
+ * from this host: /public/v1/transparency/<period> and .../proof/<recordHash>. Core uses the report
+ * only if the lab recorded it on-chain and not revoked it, so this host cannot make one up. Nothing
+ * when the host publishes none; a host that cannot be reached is a report not fetched (core skips).
+ */
+async function transparency(
+  env: Env,
+  period: string,
+  recordHash: string,
+): Promise<{ report?: unknown; proof?: unknown } | undefined> {
+  const base = `${env.base}/public/v1/transparency/${period}`;
+  const report = await env.fetchBytes(base);
+  if (report.status !== 200) return undefined;
+  const proof = await env.fetchBytes(`${base}/proof/${recordHash}`);
+  return {
+    report: parseJsonBytes(report.bytes),
+    ...(proof.status === 200 ? { proof: parseJsonBytes(proof.bytes) } : {}),
+  };
 }
 
 function asBundle(bytes: Uint8Array): CoaBundle | undefined {

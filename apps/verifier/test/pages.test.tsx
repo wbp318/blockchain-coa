@@ -462,6 +462,52 @@ describe("the result page", () => {
     }
     expect(show("en", withCheck("pass"), env)).not.toContain("licensed labs kept by");
   });
+
+  test("the lab's transparency report: counted, not counted, counted as something else, or not usable (14.3)", async () => {
+    const { progress, env } = await finalProgress("VALID");
+    const full = progress.full as NonNullable<Progress["full"]>;
+    const withCheck = (
+      outcome: "pass" | "warn" | "fail" | "skip",
+      values?: Record<string, unknown>,
+    ) => ({
+      ...progress,
+      full: {
+        ...full,
+        extended: [
+          ...full.extended.filter((c) => c.id !== "transparency.counted"),
+          { id: "transparency.counted", outcome, ...(values ? { values } : {}) } as never,
+        ],
+      },
+    });
+    const show = (lang: "en" | "es", p: typeof progress) =>
+      text(
+        renderToStaticMarkup(
+          <LangContext.Provider value={{ lang, t: STRINGS[lang], setLang: () => {} }}>
+            <Result progress={p} env={env} target="x" />
+          </LangContext.Provider>,
+        ),
+      )
+        .replace(/<!-- -->/g, "")
+        .replace(/<[^>]+>/g, "")
+        .replace(/&#x27;/g, "'");
+    const period = { period: "2026-11" };
+    expect(show("en", withCheck("pass", period))).toContain(STRINGS.en.who.transparency("2026-11"));
+    expect(show("en", withCheck("warn", { ...period, counted: false }))).toContain(
+      STRINGS.en.who.notCounted("2026-11"),
+    );
+    expect(show("en", withCheck("warn", { ...period, counted: true }))).toContain(
+      STRINGS.en.who.countedAs("2026-11"),
+    );
+    expect(show("en", withCheck("fail", period))).toContain(STRINGS.en.who.transparencyFailed);
+    expect(show("es", withCheck("warn", { ...period, counted: false }))).toContain(
+      STRINGS.es.who.notCounted("2026-11"),
+    );
+    // Skipped (nothing published, or the month is not over) or no such check: nothing is said.
+    for (const p of [withCheck("skip"), progress]) {
+      const out = show("en", p);
+      expect(out).not.toContain(STRINGS.en.who.transparencyTitle);
+    }
+  });
 });
 
 describe("T3: a look-alike site", () => {

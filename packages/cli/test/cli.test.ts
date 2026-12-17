@@ -1,6 +1,16 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { type IssuerMetadata, KIND, licensedLabs, recordHash, utf8Encode } from "@vcoa/core";
+import {
+  type IssuerMetadata,
+  KIND,
+  licensedLabs,
+  outcomeFlags,
+  recordHash,
+  type TransparencyLeaf,
+  transparencyReport,
+  transparencyReportHash,
+  utf8Encode,
+} from "@vcoa/core";
 import { zipSync } from "fflate";
 import { describe, expect, test } from "vitest";
 import { auditPackage } from "../../core/test/audit-world.ts";
@@ -521,6 +531,65 @@ describe("coa-verify report: the regulator's view (spec 14.1)", () => {
     );
     expect(await run(e, "--since", "yesterday")).toBe(USAGE_EXIT);
     expect(await run(e, "--since", "2026-11-01", "--until", "2027-01-01", "--json")).toBe(0);
+  });
+});
+
+describe("coa-verify transparency: a month's report against the chain (spec 14.3)", () => {
+  const PERIOD = "2026-11";
+  const base = BASE_URL;
+  function setup(over: { drop?: boolean; record?: boolean; extra?: boolean } = {}) {
+    const w = new World();
+    const mine: TransparencyLeaf = { recordHash: w.coaHash, flags: outcomeFlags(w.coa) };
+    const leaves = over.drop ? [] : [mine];
+    if (over.extra) leaves.push({ ...mine, recordHash: "ee".repeat(32) });
+    // A lab that leaves a COA out reports on no COAs at all here; so give it a different one to
+    // commit to, as a lab hiding one would: another record's leaf.
+    const committed = over.drop ? [{ ...mine, recordHash: "dd".repeat(32) }] : leaves;
+    const report = transparencyReport(w.coa.issuer, PERIOD, committed);
+    if (over.record !== false)
+      w.record(transparencyReportHash(report), KIND.Statement, { at: ISSUED + 500 });
+    const e = env(w, {
+      urls: {
+        [`${base}/public/v1/transparency/${PERIOD}`]: report,
+        [`${base}/public/v1/transparency/${PERIOD}/leaves`]: {
+          type: "transparency-leaves",
+          v: 1,
+          period: PERIOD,
+          leaves: committed,
+        },
+      },
+    });
+    return { e };
+  }
+  const run = (e: ReturnType<typeof env>, ...more: string[]) =>
+    runCli(["transparency", base, PERIOD, ...PIN, ...more], e.io);
+
+  test("an honest report counts every COA the chain shows, and says so", async () => {
+    const { e } = setup();
+    expect(await run(e)).toBe(0);
+    expect(e.out.join("\n")).toContain("counts all 1 COAs");
+    const j = setup();
+    expect(await run(j.e, "--json")).toBe(0);
+    expect(JSON.parse(j.e.out.join("\n"))).toEqual({ period: PERIOD, coas: 1, problems: [] });
+  });
+
+  test("a COA the lab left out, a COA that is not on the chain, a report it did not record", async () => {
+    const dropped = setup({ drop: true });
+    expect(await run(dropped.e)).toBe(EXIT.INVALID);
+    expect(dropped.e.out.join("\n")).toContain("is on the chain for 2026-11 and not in the report");
+    const extra = setup({ extra: true });
+    expect(await run(extra.e)).toBe(EXIT.INVALID);
+    expect(extra.e.out.join("\n")).toContain("is not a COA the chain shows");
+    const unrecorded = setup({ record: false });
+    expect(await run(unrecorded.e)).toBe(EXIT.INVALID);
+    expect(unrecorded.e.out.join("\n")).toContain("not one the lab recorded");
+  });
+
+  test("a month with no report, and the arguments", async () => {
+    const { e } = setup();
+    expect(await runCli(["transparency", base, "2026-10", ...PIN], e.io)).toBe(EXIT.NOT_FOUND);
+    expect(await runCli(["transparency", base, "october", ...PIN], e.io)).toBe(USAGE_EXIT);
+    expect(await runCli(["transparency", base, ...PIN], e.io)).toBe(USAGE_EXIT);
   });
 });
 

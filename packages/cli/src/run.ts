@@ -3,10 +3,13 @@ import { parseArgs } from "node:util";
 import { MultiEndpointReader } from "@vcoa/chain";
 import {
   type AuditPackageReport,
+  auditTransparency,
   batchAuthorityPolicy,
   believeLicensedLabs,
   type ChainAccess,
+  type ChainCoa,
   checkIssuerBinding,
+  decodeRegistryLog,
   EFFECTIVE,
   EVENT_TOPICS,
   type IssuerMetadata,
@@ -19,6 +22,7 @@ import {
   type PublishedSeal,
   parseJsonBytes,
   parseLink,
+  periodBounds,
   recordHash,
   replayedRegistriesAccess,
   replaySeals,
@@ -26,7 +30,11 @@ import {
   SealDocumentSchema,
   sameIssuer,
   sealRoot,
+  statementIsActive,
+  TransparencyLeafSchema,
+  TransparencyReportSchema,
   type TrustConfig,
+  transparencyReportHash,
   type Verdict,
   type VerificationResult,
   type VerifyDeps,
@@ -85,6 +93,7 @@ const USAGE = `Usage:
   coa-verify seal <domain | base URL> --rpc <url> --seal-rpc <url> [--from <block>] [--to <block>]
   coa-verify audit <package.zip | folder> [--files <raw data folder>] [options]
   coa-verify replay <domain | base URL | seals folder> [bundle.json ...] --seal-rpc <url> [options]
+  coa-verify transparency <domain | base URL> <YYYY-MM> --rpc <url> [options]
   coa-verify report --regulator <chain>:<registry>:<issuer>@<base URL> --rpc <url> [--since <date>] [--until <date>] [--names <file>] [--html | --json]
 
 Options:
@@ -185,6 +194,7 @@ export async function runCli(argv: string[], io: CliIO): Promise<number> {
     if (first === "audit") return await auditCommand(rest, values, io);
     if (first === "replay") return await replayCommand(rest, values, io);
     if (first === "report") return await reportCommand(values, io);
+    if (first === "transparency") return await transparencyCommand(rest, values, io);
     return await verifyCommand(first as string, values, io);
   } catch (e) {
     if (e instanceof UsageError) {
@@ -996,6 +1006,89 @@ async function reportCommand(v: Options, io: CliIO): Promise<number> {
           : formatReport(report, ctx),
     );
     return 0;
+  } catch (e) {
+    return fail(`could not read the chain: ${(e as Error).message}`, EXIT.ERROR);
+  }
+}
+
+/**
+ * A lab's transparency report for a month, checked against the chain (spec 14.3): the report is
+ * believed only if the lab recorded it and has not revoked it; its leaves must rebuild its
+ * committed root; they must be exactly the COA records the chain shows the lab recorded that month
+ * (read from the registry's logs, not from the lab); and its figures must be the leaves' (and the
+ * chain's, for purposes and reissues). Anything else is named.
+ */
+async function transparencyCommand(rest: string[], v: Options, io: CliIO): Promise<number> {
+  const target = rest[0];
+  const period = rest[1];
+  if (target === undefined || period === undefined)
+    throw new UsageError("coa-verify transparency <domain | base URL> <YYYY-MM>");
+  const bounds = periodBounds(period);
+  if (bounds === undefined) throw new UsageError("the month is YYYY-MM");
+  const baseUrl = (/^https?:\/\//i.test(target) ? target : `https://${target}`).replace(/\/+$/, "");
+  const fail = (message: string, code: number) => {
+    io.out(v.json ? JSON.stringify({ error: message }) : message);
+    return code;
+  };
+  let issuer = pinnedIssuer(v);
+  if (issuer === undefined) {
+    try {
+      issuer = await resolveFromDomain(baseUrl, io);
+    } catch (e) {
+      if (e instanceof ResolveError) return fail(e.message, EXIT.ERROR);
+      throw e;
+    }
+  }
+  const got = async (path: string) => {
+    const r = await io.fetch(`${baseUrl}/public/v1/transparency/${period}${path}`);
+    return r.status === 200 ? safeJson(r.bytes) : undefined;
+  };
+  let served: { report: unknown; leaves: unknown };
+  try {
+    served = { report: await got(""), leaves: await got("/leaves") };
+  } catch (e) {
+    return fail(`could not fetch the report: ${(e as Error).message}`, EXIT.ERROR);
+  }
+  if (served.report === undefined || served.leaves === undefined)
+    return fail(`${baseUrl} publishes no transparency report for ${period}`, EXIT.NOT_FOUND);
+  const report = validateDocument(TransparencyReportSchema, served.report);
+  const body = served.leaves as { leaves?: unknown };
+  const leaves = TransparencyLeafSchema.array().safeParse(body.leaves);
+  if (!report.ok || !leaves.success)
+    return fail("what the lab served is not a transparency report and its leaves", EXIT.INVALID);
+  if (report.value.period !== period || !sameIssuer(report.value.issuer, issuer))
+    return fail("the report served is not this issuer's report for the month", EXIT.INVALID);
+
+  try {
+    const chain = makeChain(v, io, issuer.chainId);
+    const snap = await chain.snapshot(issuer.chainId, issuer.registry);
+    if (snap.logs === undefined) return fail("this chain access cannot read logs", EXIT.ERROR);
+    if (!(await statementIsActive(snap, issuer.issuerId, transparencyReportHash(report.value))))
+      return fail("the report served is not one the lab recorded, or it was revoked", EXIT.INVALID);
+    // The COAs the chain shows for the month, from the registry's own logs.
+    const chainCoas: ChainCoa[] = [];
+    for (const log of await snap.logs(issuer.issuerId, 0, snap.blockNumber)) {
+      const e = decodeRegistryLog(log);
+      if (
+        e.name === "Recorded" &&
+        e.issuerId === issuer.issuerId &&
+        e.kind === KIND.Coa &&
+        e.blockTimestamp >= bounds.from &&
+        e.blockTimestamp < bounds.to
+      )
+        chainCoas.push({ recordHash: e.recordHash, purpose: e.purpose, supersedes: e.supersedes });
+    }
+    const problems = auditTransparency(report.value, leaves.data, chainCoas);
+    if (v.json) io.out(JSON.stringify({ period, coas: chainCoas.length, problems }, null, 2));
+    else if (problems.length === 0)
+      io.out(
+        `${period}: the report counts all ${chainCoas.length} COAs the chain shows the lab recorded, and its figures are its leaves'.`,
+      );
+    else
+      io.out(
+        `${period}: the report is not what it commits to:\n${problems.map((p) => `  - ${p}`).join("\n")}`,
+      );
+    return problems.length === 0 ? 0 : EXIT.INVALID;
   } catch (e) {
     return fail(`could not read the chain: ${(e as Error).message}`, EXIT.ERROR);
   }

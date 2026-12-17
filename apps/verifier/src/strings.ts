@@ -88,6 +88,7 @@ const en = {
     sealed: "Sealed into Ethereum",
     sealedNote:
       "Everything this lab records is sealed into Ethereum's main blockchain each day, so this record can be proven even if the first blockchain is ever lost or changed.",
+    transparencyTitle: "Transparency report",
     licensed: (name: string) => `Named in the list of licensed labs kept by ${name}`,
     notLicensed: (name: string) =>
       `Warning: this lab is not named in the list of licensed labs kept by ${name}. Ask why.`,
@@ -95,6 +96,14 @@ const en = {
       `Warning: the list of licensed labs that was served is not one ${name} recorded, so it was not used.`,
     licensedNote:
       "The regulator's list says who is licensed now, not who was when this COA was issued, and not whether this COA is right.",
+    transparency: (period: string) =>
+      `Counted in the lab's transparency report for ${period}, as this record says`,
+    notCounted: (period: string) =>
+      `Warning: the lab's transparency report for ${period} does not count this COA. Ask why.`,
+    countedAs: (period: string) =>
+      `Warning: the lab's transparency report for ${period} counts this COA as something other than what this record says. Ask why.`,
+    transparencyFailed:
+      "Warning: the transparency report or proof the lab served is not one it recorded, so it was not used.",
   },
   match: {
     title: "Match it to your product",
@@ -477,6 +486,7 @@ const es: Strings = {
     sealed: "Sellado en Ethereum",
     sealedNote:
       "Todo lo que este laboratorio registra se sella cada día en la blockchain principal de Ethereum, así que este registro se puede probar aunque la primera blockchain se pierda o cambie.",
+    transparencyTitle: "Informe de transparencia",
     licensed: (name: string) => `Figura en la lista de laboratorios autorizados de ${name}`,
     notLicensed: (name: string) =>
       `Advertencia: este laboratorio no figura en la lista de laboratorios autorizados de ${name}. Pregunte por qué.`,
@@ -484,6 +494,14 @@ const es: Strings = {
       `Advertencia: la lista de laboratorios autorizados que se recibió no es una que ${name} haya registrado, así que no se usó.`,
     licensedNote:
       "La lista del regulador dice quién está autorizado ahora, no quién lo estaba cuando se emitió este COA, ni si este COA es correcto.",
+    transparency: (period: string) =>
+      `Contado en el informe de transparencia del laboratorio de ${period}, tal como dice este registro`,
+    notCounted: (period: string) =>
+      `Advertencia: el informe de transparencia del laboratorio de ${period} no cuenta este COA. Pregunte por qué.`,
+    countedAs: (period: string) =>
+      `Advertencia: el informe de transparencia del laboratorio de ${period} cuenta este COA como algo distinto de lo que dice este registro. Pregunte por qué.`,
+    transparencyFailed:
+      "Advertencia: el informe de transparencia o la prueba que entregó el laboratorio no es uno que haya registrado, así que no se usó.",
   },
   match: {
     title: "Compárelo con su producto",
