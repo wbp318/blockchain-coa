@@ -3,6 +3,7 @@ import { parseArgs } from "node:util";
 import { MultiEndpointReader } from "@vcoa/chain";
 import {
   type AuditPackageReport,
+  batchAuthorityPolicy,
   type ChainAccess,
   checkIssuerBinding,
   EFFECTIVE,
@@ -94,6 +95,11 @@ Options:
   --seal-rpc <url>     seal-chain RPC endpoint (repeatable); --seal-chain <id> (default 1)
   --from, --to <block> seal: check only the seals that cover these records-chain blocks
   --files <folder>     audit: re-hash the lab's raw data in this folder against the evidence
+  --lot-authority <chain>:<registry>:<issuer>@<base URL>
+                       a batch authority to trust for a lot (repeatable): the lot reference is
+                       checked against its key, and the lot's history is read across every issuer
+                       that recorded under it (spec 14.1). Its metadata is fetched from the base
+                       URL and must be the document on record on-chain.
   --sealer <chain>:<registry>:<issuer>
                        replay: a sealer to trust (repeatable); by default those the lab's
                        metadata names. A replay never reads the records chain: no --rpc.
@@ -124,6 +130,7 @@ function parse(argv: string[]) {
       file: { type: "string" },
       files: { type: "string" },
       sealer: { type: "string", multiple: true },
+      "lot-authority": { type: "string", multiple: true },
       json: { type: "boolean" },
       "single-rpc": { type: "boolean" },
       dev: { type: "boolean" },
@@ -216,9 +223,73 @@ function makeChain(v: Options, io: CliIO, recordsChainId: number): ChainAccess {
   return new MultiEndpointReader({ endpoints: clients, allowSingleEndpoint: single });
 }
 
-function deps(io: CliIO, chain: ChainAccess): VerifyDeps {
+/** A lot authority named on the command line: `<chain id>:<registry>:<issuer id>@<base URL>`. */
+interface LotAuthority {
+  ref: IssuerRef;
+  baseUrl: string;
+}
+
+function lotAuthorityArg(s: string, dev: boolean): LotAuthority {
+  const m = /^([0-9]+):(0x[0-9a-fA-F]{40}):([0-9]+)@(https?:\/\/.+)$/.exec(s);
+  if (m === null)
+    throw new UsageError(
+      `--lot-authority is <chain id>:<registry>:<issuer id>@<base URL>, not ${s}`,
+    );
+  const baseUrl = (m[4] as string).replace(/\/+$/, "");
+  if (!baseUrl.startsWith("https://") && !dev)
+    throw new UsageError("a lot authority's base URL must be https (--dev allows http)");
+  return {
+    ref: {
+      chainId: Number(m[1]),
+      registry: (m[2] as string).toLowerCase(),
+      issuerId: Number(m[3]),
+    },
+    baseUrl,
+  };
+}
+
+/**
+ * State mode (spec 14.1) from --lot-authority: accept exactly these batch authorities, and read a
+ * lot's history across every issuer that recorded under its reference. Without the flag a lot is
+ * read as the record's own issuer's, as before.
+ */
+function lotTrust(v: Options): { lots: LotAuthority[]; trust: Partial<TrustConfig> } {
+  const lots = (v["lot-authority"] ?? []).map((s) => lotAuthorityArg(s, v.dev === true));
+  if (lots.length === 0) return { lots, trust: {} };
+  return {
+    lots,
+    trust: {
+      policy: batchAuthorityPolicy(lots.map((l) => l.ref)),
+      batchAcrossIssuers: true,
+    },
+  };
+}
+
+/**
+ * A lot authority's metadata: fetched from its own host, and used only if it is the document on
+ * record on-chain for that authority (its metadataHash), so a host cannot substitute its own key.
+ */
+function authorityMetadata(
+  lots: LotAuthority[],
+  chain: ChainAccess,
+  io: CliIO,
+): NonNullable<VerifyDeps["authorityMetadata"]> {
+  return async (a) => {
+    const lot = lots.find((l) => sameIssuer(l.ref, a));
+    if (lot === undefined) return undefined;
+    const info = await (await chain.snapshot(a.chainId, a.registry)).getIssuer(a.issuerId);
+    if (info === undefined) return undefined;
+    const r = await io.fetch(`${lot.baseUrl}/.well-known/coa-issuer.json`);
+    if (r.status !== 200) return undefined;
+    const v = validateDocument(IssuerMetadataSchema, safeJson(r.bytes));
+    return v.ok && recordHash(v.value) === info.metadataHash ? v.value : undefined;
+  };
+}
+
+function deps(io: CliIO, chain: ChainAccess, lots: LotAuthority[] = []): VerifyDeps {
   return {
     chain,
+    ...(lots.length > 0 ? { authorityMetadata: authorityMetadata(lots, chain, io) } : {}),
     now: io.now ?? (() => Math.floor(Date.now() / 1000)),
     fetchDocument: async (url) => {
       const r = await io.fetch(url);
@@ -310,9 +381,15 @@ async function verifyCommand(target: string, v: Options, io: CliIO): Promise<num
       throw e;
     }
   }
-  const trust: TrustConfig = { issuer, resolvedFromDomain, allowDevelopmentHosts: v.dev === true };
+  const lot = lotTrust(v);
+  const trust: TrustConfig = {
+    issuer,
+    resolvedFromDomain,
+    allowDevelopmentHosts: v.dev === true,
+    ...lot.trust,
+  };
   const chain = makeChain(v, io, issuer.chainId);
-  const d = deps(io, chain);
+  const d = deps(io, chain, lot.lots);
   const file = v.file !== undefined ? await io.readFile(v.file) : undefined;
 
   if (kind === "link" || kind === "coaId") {

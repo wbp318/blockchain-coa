@@ -7,6 +7,7 @@ import { auditPackage } from "../../core/test/audit-world.ts";
 import { revocationNotice } from "../../core/test/fixtures.ts";
 import { Moved, NEW, OLD } from "../../core/test/moved.ts";
 import { sealChain, sealedLab } from "../../core/test/replay-world.ts";
+import { LAB_B, twoLabs } from "../../core/test/state-world.ts";
 import { BASE_URL, ISSUED, S1, World } from "../../core/test/world.ts";
 import { type CliIO, EXIT, type FetchResponse, runCli, USAGE_EXIT } from "../src/index.ts";
 import { joinPath } from "../src/node-io.ts";
@@ -244,6 +245,79 @@ async function servedWorld() {
   e.io.fetch = realFetch;
   return { w, e, base, server, setDoc: (d: IssuerMetadata) => (md = d) };
 }
+
+describe("--lot-authority: a lot read across issuers (spec 14.1)", () => {
+  const AUTHORITY = `8453:0x${"11".repeat(20)}:3@https://state.example`;
+  const AUTHORITY_DOC = "https://state.example/.well-known/coa-issuer.json";
+  const lot = (extra: Record<string, unknown> = {}) => {
+    const { w, bundle, stateMd } = twoLabs();
+    const e = env(w, {
+      files: { "bundle.json": json(bundle) },
+      urls: { [AUTHORITY_DOC]: stateMd, ...extra },
+    });
+    return { e, stateMd };
+  };
+  const result = (e: ReturnType<typeof env>) => JSON.parse(e.out.join("\n"));
+  const check = (
+    r: { core: { id: string; outcome: string }[]; extended: typeof r.core },
+    id: string,
+  ) => [...r.core, ...r.extended].find((c) => c.id === id)?.outcome;
+
+  test("with the authority, the reference is checked and the history spans both labs", async () => {
+    const { e } = lot();
+    const code = await runCli(
+      ["bundle.json", ...PIN, "--lot-authority", AUTHORITY, "--json"],
+      e.io,
+    );
+    const r = result(e);
+    expect(code).toBe(EXIT.VALID);
+    expect(check(r, "batch.proof")).toBe("pass");
+    expect(r.history.map((h: { issuerId?: number }) => h.issuerId)).toEqual([1, 1, LAB_B, LAB_B]);
+  });
+
+  test("without it, the reference cannot be checked and there is no cross-lab history", async () => {
+    const { e } = lot();
+    await runCli(["bundle.json", ...PIN, "--json"], e.io);
+    const r = result(e);
+    expect(check(r, "batch.proof")).toBe("fail");
+    expect(r.history).toBeUndefined();
+  });
+
+  test("an authority's host that serves a different document is not believed", async () => {
+    const { e, stateMd } = lot();
+    const forged = { ...stateMd, name: "Not The State" };
+    const io: CliIO = {
+      ...e.io,
+      fetch: async (url) =>
+        url === AUTHORITY_DOC
+          ? { status: 200, bytes: json(forged) }
+          : { status: 404, bytes: new Uint8Array() },
+    };
+    await runCli(["bundle.json", ...PIN, "--lot-authority", AUTHORITY, "--json"], io);
+    const r = result(e);
+    expect(check(r, "batch.proof")).toBe("fail");
+    expect(r.history).toBeUndefined();
+  });
+
+  test("an authority's host that does not answer fails the check, not the program", async () => {
+    const { e } = lot();
+    const io: CliIO = { ...e.io, fetch: async () => ({ status: 503, bytes: new Uint8Array() }) };
+    await runCli(["bundle.json", ...PIN, "--lot-authority", AUTHORITY, "--json"], io);
+    expect(check(result(e), "batch.proof")).toBe("fail");
+  });
+
+  test("the flag is checked: its shape, and https unless --dev", async () => {
+    const { e } = lot();
+    const run = (a: string, ...more: string[]) =>
+      runCli(["bundle.json", ...PIN, "--lot-authority", a, ...more], e.io);
+    expect(await run("not-an-authority")).toBe(USAGE_EXIT);
+    expect(await run(`8453:0x${"11".repeat(20)}:3`)).toBe(USAGE_EXIT); // no host
+    expect(await run(`8453:0x${"11".repeat(20)}:3@http://state.example`)).toBe(USAGE_EXIT);
+    expect(await run(`8453:0x${"11".repeat(20)}:3@http://state.example`, "--dev")).not.toBe(
+      USAGE_EXIT,
+    );
+  });
+});
 
 describe("coa-verify issuer, against a local static server", () => {
   test("binding passes and the issuer's details are printed", async () => {
