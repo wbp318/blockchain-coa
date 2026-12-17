@@ -1,4 +1,6 @@
 // coa-verify (spec 9.5): the same core checks from a terminal.
+
+import { createServer } from "node:http";
 import { parseArgs } from "node:util";
 import { MultiEndpointReader } from "@vcoa/chain";
 import {
@@ -16,6 +18,7 @@ import {
   IssuerMetadataSchema,
   type IssuerRef,
   KIND,
+  type NetworkReport,
   networkReport,
   normalizeId26,
   PROTOCOL_VERSION,
@@ -47,10 +50,11 @@ import {
 } from "@vcoa/core";
 import { unzipSync } from "fflate";
 import { createPublicClient, http, type PublicClient } from "viem";
+import { type ConsoleHandler, createConsoleHandler, hashPassword } from "./console.ts";
 import { formatAudit, formatIssuer, formatReplay, formatResult } from "./format.ts";
 import { joinPath, hashFile as nodeHashFile, listFiles as nodeListFiles } from "./node-io.ts";
 import { type LeafFiles, rehash } from "./rehash.ts";
-import { formatReport, reportHtml } from "./report.ts";
+import { formatReport, type ReportContext, reportHtml } from "./report.ts";
 
 export const EXIT: Readonly<Record<Verdict, number>> = {
   VALID: 0,
@@ -81,6 +85,10 @@ export interface CliIO {
   /** A file's size and SHA-256, or undefined if it is not there. Default: the file system. */
   hashFile?(path: string): Promise<{ size: number; sha256: string } | undefined>;
   now?(): number;
+  /** Environment variables; default none. The console reads its password hash from here. */
+  env?: Record<string, string | undefined>;
+  /** Listen for the console; default: Node's HTTP server. */
+  serve?(handler: ConsoleHandler, host: string, port: number): Promise<void>;
 }
 
 export function versionText(): string {
@@ -94,6 +102,8 @@ const USAGE = `Usage:
   coa-verify audit <package.zip | folder> [--files <raw data folder>] [options]
   coa-verify replay <domain | base URL | seals folder> [bundle.json ...] --seal-rpc <url> [options]
   coa-verify transparency <domain | base URL> <YYYY-MM> --rpc <url> [options]
+  coa-verify console --regulator <chain>:<registry>:<issuer>@<base URL> --rpc <url> [--listen <host>:<port>] [--refresh <seconds>] [--behind-tls]
+  coa-verify console --make-hash
   coa-verify report --regulator <chain>:<registry>:<issuer>@<base URL> --rpc <url> [--since <date>] [--until <date>] [--names <file>] [--html | --json]
 
 Options:
@@ -122,6 +132,12 @@ Options:
   --since, --until <YYYY-MM-DD>
                        report: count only records recorded from, and before, these UTC dates
   --names <file>       report: JSON, issuer id to the lab's name, as the regulator calls it
+  --listen <host>:<port>
+                       console: where to listen (default 127.0.0.1:8790). Anything but a loopback
+                       address needs --behind-tls, since the password is in every request.
+  --refresh <seconds>  console: how old the report may be before it is read again (default 600)
+  --behind-tls         console: a TLS proxy is in front, which sets x-forwarded-proto: https
+  --make-hash          console: print the hash of the password in COA_CONSOLE_PASSWORD
   --html               report: print the report as a page (one file, no script)
   --brand <chain>:<registry>:<issuer>@<base URL>
                        a brand whose acknowledgments of a COA to read (repeatable): fetched from
@@ -165,6 +181,10 @@ function parse(argv: string[]) {
       until: { type: "string" },
       names: { type: "string" },
       html: { type: "boolean" },
+      listen: { type: "string" },
+      refresh: { type: "string" },
+      "behind-tls": { type: "boolean" },
+      "make-hash": { type: "boolean" },
       json: { type: "boolean" },
       "single-rpc": { type: "boolean" },
       dev: { type: "boolean" },
@@ -200,6 +220,7 @@ export async function runCli(argv: string[], io: CliIO): Promise<number> {
     if (first === "audit") return await auditCommand(rest, values, io);
     if (first === "replay") return await replayCommand(rest, values, io);
     if (first === "report") return await reportCommand(values, io);
+    if (first === "console") return await consoleCommand(values, io);
     if (first === "transparency") return await transparencyCommand(rest, values, io);
     return await verifyCommand(first as string, values, io);
   } catch (e) {
@@ -960,16 +981,18 @@ function dateArg(v: string | undefined, name: string): number | undefined {
  * listed lab's registry emitted is read and summarised. It needs the chain and the regulator's
  * list, and nothing from any lab.
  */
-async function reportCommand(v: Options, io: CliIO): Promise<number> {
+/** What `report` and `console` read: the report and its context, or why not. */
+type ReadReport =
+  | { ok: true; report: NetworkReport; ctx: ReportContext }
+  | { ok: false; message: string; code: number };
+
+async function readNetworkReport(v: Options, io: CliIO): Promise<ReadReport> {
   const regs = regulatorsOf(v);
   if (regs.length !== 1) throw new UsageError("report needs exactly one --regulator");
   const reg = regs[0] as LotAuthority;
   const since = dateArg(v.since, "since");
   const until = dateArg(v.until, "until");
-  const fail = (message: string, code: number) => {
-    io.out(v.json ? JSON.stringify({ error: message }) : message);
-    return code;
-  };
+  const bad = (message: string, code: number): ReadReport => ({ ok: false, message, code });
   let names: Record<string, string> = {};
   if (v.names !== undefined) {
     try {
@@ -987,18 +1010,18 @@ async function reportCommand(v: Options, io: CliIO): Promise<number> {
   try {
     served = await io.fetch(url);
   } catch (e) {
-    return fail(`could not fetch ${url}: ${(e as Error).message}`, EXIT.ERROR);
+    return bad(`could not fetch ${url}: ${(e as Error).message}`, EXIT.ERROR);
   }
   if (served.status !== 200)
-    return fail(
+    return bad(
       `the regulator publishes no list of licensed labs (${url}: HTTP ${served.status})`,
       EXIT.ERROR,
     );
   try {
     const snap = await chain.snapshot(reg.ref.chainId, reg.ref.registry);
-    if (snap.logs === undefined) return fail("this chain access cannot read logs", EXIT.ERROR);
+    if (snap.logs === undefined) return bad("this chain access cannot read logs", EXIT.ERROR);
     const believed = await believeLicensedLabs(snap, reg.ref, safeJson(served.bytes));
-    if (!believed.ok) return fail(believed.reason, EXIT.INVALID);
+    if (!believed.ok) return bad(believed.reason, EXIT.INVALID);
     const ids = [
       ...new Set(
         believed.labs
@@ -1021,21 +1044,94 @@ async function reportCommand(v: Options, io: CliIO): Promise<number> {
       ...(until === undefined ? {} : { to: until }),
       now: generatedAt,
     });
-    const ctx = {
-      regulator: names[String(reg.ref.issuerId)] ?? `issuer ${reg.ref.issuerId}`,
-      generatedAt,
+    return {
+      ok: true,
+      report,
+      ctx: {
+        regulator: names[String(reg.ref.issuerId)] ?? `issuer ${reg.ref.issuerId}`,
+        generatedAt,
+      },
     };
-    io.out(
-      v.json
-        ? JSON.stringify(report, null, 2)
-        : v.html
-          ? reportHtml(report, ctx)
-          : formatReport(report, ctx),
-    );
-    return 0;
   } catch (e) {
-    return fail(`could not read the chain: ${(e as Error).message}`, EXIT.ERROR);
+    return bad(`could not read the chain: ${(e as Error).message}`, EXIT.ERROR);
   }
+}
+
+async function reportCommand(v: Options, io: CliIO): Promise<number> {
+  const got = await readNetworkReport(v, io);
+  if (!got.ok) {
+    io.out(v.json ? JSON.stringify({ error: got.message }) : got.message);
+    return got.code;
+  }
+  io.out(
+    v.json
+      ? JSON.stringify(got.report, null, 2)
+      : v.html
+        ? reportHtml(got.report, got.ctx)
+        : formatReport(got.report, got.ctx),
+  );
+  return 0;
+}
+
+/**
+ * The regulator's live console (spec 14.1, item 3): the report kept fresh and served behind a
+ * password, over the loopback address unless it is told a TLS proxy is in front of it. The password
+ * comes from the environment as a hash (`COA_CONSOLE_PASSWORD_HASH`, made with
+ * `coa-verify console --make-hash`, which reads the password from `COA_CONSOLE_PASSWORD`), never a
+ * flag, so it is not left in a shell's history or a process list.
+ */
+async function consoleCommand(v: Options, io: CliIO): Promise<number> {
+  const env = io.env ?? {};
+  if (v["make-hash"] === true) {
+    const password = env["COA_CONSOLE_PASSWORD"];
+    if (!password) throw new UsageError("set COA_CONSOLE_PASSWORD to the password to hash");
+    io.out(await hashPassword(password));
+    return 0;
+  }
+  const passwordHash = env["COA_CONSOLE_PASSWORD_HASH"];
+  if (!passwordHash)
+    throw new UsageError("set COA_CONSOLE_PASSWORD_HASH (coa-verify console --make-hash)");
+  const [host, portText] = (v.listen ?? "127.0.0.1:8790").split(":");
+  const port = Number(portText);
+  if (!host || !Number.isInteger(port) || port < 1 || port > 65535)
+    throw new UsageError("--listen is <host>:<port>, such as 127.0.0.1:8790");
+  const loopback = host === "127.0.0.1" || host === "::1" || host === "localhost";
+  if (!loopback && v["behind-tls"] !== true)
+    throw new UsageError(
+      "the console takes a password in every request: listen on a loopback address, or give --behind-tls if a TLS proxy is in front of it",
+    );
+  const refresh = Number(v.refresh ?? 600);
+  if (!Number.isInteger(refresh) || refresh < 30)
+    throw new UsageError("--refresh is seconds, at least 30");
+  const handler = createConsoleHandler({
+    passwordHash,
+    refreshSeconds: refresh,
+    requireTls: v["behind-tls"] === true,
+    ...(io.now ? { now: io.now } : {}),
+    async read() {
+      const got = await readNetworkReport(v, io);
+      if (!got.ok) throw new Error(got.message);
+      return { report: got.report, ctx: got.ctx };
+    },
+  });
+  // The first read is made now, so a wrong flag or an unreachable chain fails here, not in a browser.
+  const first = await readNetworkReport(v, io);
+  if (!first.ok) {
+    io.err(first.message);
+    return first.code;
+  }
+  await (io.serve ?? serveHttp)(handler, host, port);
+  io.out(`console listening on ${host}:${port}`);
+  return 0;
+}
+
+/** Listen with Node's HTTP server; returns once it is listening. */
+function serveHttp(handler: ConsoleHandler, host: string, port: number): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const server = createServer((req, res) => void handler(req, res));
+    server.once("error", reject);
+    server.listen(port, host, () => resolve());
+  });
 }
 
 /**

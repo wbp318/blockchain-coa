@@ -602,6 +602,84 @@ describe("--brand: a brand's acknowledgment of the COA (spec 14.2)", () => {
   });
 });
 
+describe("coa-verify console: the live regulator console (spec 14.1)", () => {
+  const REGULATOR = `8453:0x${"11".repeat(20)}:3@https://state.example`;
+  const LIST = "https://state.example/public/v1/licensed-labs";
+  const PASSWORD = "correct horse battery";
+  const setup = (served = true) => {
+    const { w, bundle } = twoLabs();
+    const { doc } = license(w, [
+      { ...STATE, issuerId: 1 },
+      { ...STATE, issuerId: LAB_B },
+    ]);
+    return env(w, { files: { "bundle.json": json(bundle) }, urls: served ? { [LIST]: doc } : {} });
+  };
+  const run = async (
+    e: ReturnType<typeof env>,
+    args: string[],
+    vars: Record<string, string> = {},
+  ) => {
+    let listened: { host: string; port: number; handler: unknown } | undefined;
+    e.io.env = vars;
+    e.io.serve = async (handler, host, port) => {
+      listened = { host, port, handler };
+    };
+    const code = await runCli(
+      [
+        "console",
+        "--regulator",
+        REGULATOR,
+        ...PIN.slice(0, 0),
+        "--rpc",
+        "http://a",
+        "--rpc",
+        "http://b",
+        ...args,
+      ],
+      e.io,
+    );
+    return { code, listened };
+  };
+
+  test("makes a hash of the password from the environment, and never from a flag", async () => {
+    const e = setup();
+    e.io.env = { COA_CONSOLE_PASSWORD: PASSWORD };
+    expect(await runCli(["console", "--make-hash"], e.io)).toBe(0);
+    expect(e.out[0]).toMatch(/^scrypt\$/);
+    expect(e.out[0]).not.toContain(PASSWORD);
+    const none = setup();
+    none.io.env = {};
+    expect(await runCli(["console", "--make-hash"], none.io)).toBe(USAGE_EXIT);
+  });
+
+  test("starts on the loopback address by default, after reading the chain once", async () => {
+    const e = setup();
+    const hash = await (await import("../src/console.ts")).hashPassword(PASSWORD);
+    const { code, listened } = await run(e, [], { COA_CONSOLE_PASSWORD_HASH: hash });
+    expect(code).toBe(0);
+    expect(listened).toMatchObject({ host: "127.0.0.1", port: 8790 });
+    expect(e.out.join("\n")).toContain("console listening on 127.0.0.1:8790");
+  });
+
+  test("refuses what would put a password on a network in the clear", async () => {
+    const hash = await (await import("../src/console.ts")).hashPassword(PASSWORD);
+    const vars = { COA_CONSOLE_PASSWORD_HASH: hash };
+    expect((await run(setup(), ["--listen", "0.0.0.0:8790"], vars)).code).toBe(USAGE_EXIT);
+    expect((await run(setup(), ["--listen", "0.0.0.0:8790", "--behind-tls"], vars)).code).toBe(0);
+    expect((await run(setup(), ["--listen", "nonsense"], vars)).code).toBe(USAGE_EXIT);
+    expect((await run(setup(), ["--refresh", "5"], vars)).code).toBe(USAGE_EXIT);
+    expect((await run(setup(), [], {})).code).toBe(USAGE_EXIT); // no password hash
+  });
+
+  test("a chain or a list that cannot be read stops it at the start, not in a browser", async () => {
+    const hash = await (await import("../src/console.ts")).hashPassword(PASSWORD);
+    const e = setup(false);
+    const { code, listened } = await run(e, [], { COA_CONSOLE_PASSWORD_HASH: hash });
+    expect(code).toBe(EXIT.ERROR);
+    expect(listened).toBeUndefined();
+  });
+});
+
 describe("coa-verify transparency: a month's report against the chain (spec 14.3)", () => {
   const PERIOD = "2026-11";
   const base = BASE_URL;

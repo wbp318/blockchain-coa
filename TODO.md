@@ -83,7 +83,7 @@ Found while building, each with where it is described. None lets anyone forge, a
 
 - [x] **P12.1** The regulator's licensed-lab list as a `Statement`, and a verifier trust policy that reads it.
 - [x] **P12.2** The shared batch-reference authority as a service.
-- [x] **P12.3** The regulator's read-only console, as `coa-verify report` (text, JSON, or a page with no script). A live console with a login is not built.
+- [x] **P12.3** The regulator's read-only console, as `coa-verify report` (text, JSON, or a page with no script) and, from 0.12.6, `coa-verify console`: the same report live, behind a password.
 - [x] **P12.4** Transparency reports.
 - [x] **P12.5** Brand acknowledgments.
 - [x] **Flaky gas snapshot** (found on 0.12.4's CI, fixed in 0.12.5). `packages/contracts/test/gas.ts` took `validFrom` from the chain's wall-clock time, so `invalidateSigner`'s calldata gas moved by 12 when a byte of it was zero. The block time is now fixed (`setNextBlockTimestamp`), and the snapshot holds 34334.
@@ -100,7 +100,7 @@ Recorded so it is not mistaken for done:
 - **The regulator's list and a lab's licence are the regulator's word.** The chain shows who recorded it and when; it cannot show that the regulator licensed the lab by law.
 - **The authority is one more trusted party.** A state's verifier trusts its key; the service limits and logs who asks, and cannot prove it signed honestly beyond the proof's own check.
 - **The verifier's main bundle is 108.5 KB gzipped, against a budget of 110 KB.** The next feature that adds to it needs a cut elsewhere first.
-- **Releases 0.10.0 to 0.10.5 carry no `validation-pack`;** 0.12.0 onward do (CLAUDE.md asks for it).
+- **The `validation-pack`** (CLAUDE.md asks releases to carry it) is attached to 0.10.0 to 0.10.5 and 0.12.0 onward, taken from each release commit's CI run. 0.9.0 and 0.9.1 do not carry it, and their runs may no longer hold the artifact.
 
 ## Watch
 
