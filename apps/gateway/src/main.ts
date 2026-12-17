@@ -3,13 +3,15 @@
 //   CONSOLE_HOST                  the console's host, e.g. console.verifiedcoa.example
 //   VERIFIER_RPC                  JSON: chain id to two or more RPC URLs, from independent
 //                                 providers, that readers' verifiers use (spec 6.7)
+//   BATCH_AUTHORITY_URL, _TOKEN, _ISSUER, _KEYS
+//                                 optional: take batch references from the state's service
 //   VERIFIER_EXPLORERS            JSON, optional: chain id to a block explorer's transaction prefix
 //   CONSOLE_DIST, VERIFIER_DIST   the builds (default: the two apps' dist folders)
 // A verification host is any organization's verifyBaseUrl host; its /verifier.json pins that
 // organization's issuer, so a reader's verifier never asks the lab which issuer to trust.
 import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
-import { createApp } from "@vcoa/api";
+import { batchAuthorityFromEnv, createApp } from "@vcoa/api";
 import {
   openDatabase,
   organizations,
@@ -47,10 +49,13 @@ const db = await openDatabase({
   ...(env["PGLITE_DIR"] ? { dataDir: env["PGLITE_DIR"] } : {}),
 });
 const storage = storageFromEnv(env);
+const sharedAuthority = batchAuthorityFromEnv(env);
 const { app: api } = createApp({
   db,
   storage,
   secrets: secretStoreFromEnv(env, storage),
+  // A lab in state mode takes its batch references from the state's service (14.1; P12.2).
+  ...(sharedAuthority ? { batchAuthority: sharedAuthority } : {}),
   config: {
     secureCookies: env["INSECURE_COOKIES"] !== "1",
     trustProxy: env["TRUST_PROXY"] === "1",

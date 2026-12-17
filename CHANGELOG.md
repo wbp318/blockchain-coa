@@ -12,6 +12,12 @@ Until launch no lab uses the system, so the impact is stated for the record and 
 
 ## Unreleased
 
+## 0.12.1 (2026-12-17)
+
+The state's side of state mode, as a service. Additive: no protocol or contract change. Validation impact: **Assess**: a new process and a new client path; nothing that changes what verifies.
+
+- **P12.2: the shared batch-reference authority as a service (spec 14.1).** The state's side of state mode is now a process of its own (`pnpm --filter @vcoa/api authority`), with no database: `POST /v1/proofs` returns the proof for a tracking key under the authority's one active VRF key. Keys come from a file (or `AUTHORITY_KEYS`), checked when read; a lab asks with its own credential (a minted token, only its hash kept), is refused (`403`) while it is not on the regulator's list of licensed labs (`AUTHORITY_LICENSED_FILE`, read again each minute, failing closed), is limited per minute, and each request is logged without the token, the secret key or the tracking id. The lab's side is `httpBatchAuthority` (`BATCH_AUTHORITY_*` in the API's and gateway's environment): it verifies every proof under the key the authority's metadata names, and an intake or COA that cannot get one is a `502`, nothing recorded. Operator commands `key:create`, `key:show`, `lab:add`. No protocol or contract change. Validation impact: **Assess**.
+
 ## 0.12.0 (2026-12-17)
 
 The first of Phase 12 (state mode and transparency): the regulator's list of licensed labs. Additive: no protocol or contract change. Validation impact: **Assess**: a new table and routes and a new extended check; nothing that changes what verifies.

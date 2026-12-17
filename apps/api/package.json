@@ -30,7 +30,8 @@
     "vrf-key:restore": "node --conditions=source src/cli.ts vrf-key:restore",
     "vrf-key:rotate": "node --conditions=source src/cli.ts vrf-key:rotate",
     "vrf-key:lost": "node --conditions=source src/cli.ts vrf-key:lost",
-    "start": "node --conditions=source src/main.ts"
+    "start": "node --conditions=source src/main.ts",
+    "authority": "node --conditions=source src/batch-authority-main.ts"
   },
   "dependencies": {
     "@cantoo/pdf-lib": "2.11.1",

@@ -7,6 +7,7 @@ import {
   storageFromEnv,
 } from "@vcoa/db";
 import { createApp } from "./app.ts";
+import { batchAuthorityFromEnv } from "./batch-authority-client.ts";
 
 // Proprietary: refuses to start without the Owner's authorization (see LICENSE, NOTICE.md).
 requireOwnerAuthorization();
@@ -19,10 +20,13 @@ const db = await openDatabase({
 const storage = storageFromEnv(env);
 // The sealed store with SECRETS_MASTER_KEY (production); plain files otherwise (development).
 const secrets = secretStoreFromEnv(env, storage);
+const sharedAuthority = batchAuthorityFromEnv(env);
 const { app } = createApp({
   db,
   storage,
   secrets,
+  // A lab in state mode takes its batch references from the state's service (14.1).
+  ...(sharedAuthority ? { batchAuthority: sharedAuthority } : {}),
   config: {
     secureCookies: env["INSECURE_COOKIES"] !== "1",
     trustProxy: env["TRUST_PROXY"] === "1",
