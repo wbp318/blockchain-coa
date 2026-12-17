@@ -619,7 +619,8 @@ The list below is as of 2026-12-16; PLAN.md is the full record.
 - **Done:** phase 9, evidence of raw data, the lab agent, and audit packages (2026-11-17): the end-to-end scenario passes, and a COA verifies by replay with the records chain never read.
 - **In progress:** phase 10, hardening. Done: a test for every threat with a defence (P10.1), the independent Python verifier (P10.2), the security checklist with dependency and secret scanning in CI (P10.3), the validation pack (P10.6), and the re-read of every cited rule (P10.10). Done up to the owner's part: P10.4 (the contract's independent review), P10.5 (the Spanish review), P10.7 (the forced-inclusion rehearsal on the test networks), and P10.8 (the legal review of the client terms). The owner's: ASTM D8558-25 (P10.9). CI is green again on Windows and Linux.
 - **Also built, outside the numbered phases:** a cotton traceability prototype (`pnpm demo:cotton`, `pnpm demo:cotton-network`, and the verifier's `/bale` page): every party its own issuer, joined by a lot authority, down to one bale. Released in v0.10.0 and v0.10.1; see [docs/cotton-traceability.md](docs/cotton-traceability.md).
-- **Then:** phase 11 (launch on mainnet) and phase 12 (state mode and transparency reports in full).
+- **Done:** phase 12, state mode and transparency (2026-12-17, releases 0.12.0 to 0.12.4): the regulator's list of licensed labs and the check that reads it, the batch-reference authority as a service, the regulator's report from the chain (`coa-verify report`), monthly transparency reports with a commitment nothing can be left out of, and brand acknowledgments. Each is a `Statement` the issuer records and serves, and each is believed only if the chain says so. Not built: a live regulator console with a login, and the operator's key custody for the authority.
+- **Then:** phase 11 (launch on mainnet).
 
 See [PLAN.md](PLAN.md) for every task.
 

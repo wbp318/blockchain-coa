@@ -86,6 +86,7 @@ Found while building, each with where it is described. None lets anyone forge, a
 - [x] **P12.3** The regulator's read-only console, as `coa-verify report` (text, JSON, or a page with no script). A live console with a login is not built.
 - [x] **P12.4** Transparency reports.
 - [x] **P12.5** Brand acknowledgments.
+- [ ] **Flaky gas snapshot.** `packages/contracts/test/gas.ts` passes `validFrom`, read from the chain's wall-clock time, to `invalidateSigner`, so its calldata gas changes by 12 when a byte of the timestamp is zero (seen once on Linux CI, 34346 against 34334; no contract code had changed). Pin the block time in that test.
 
 ## Watch
 
