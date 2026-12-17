@@ -35,6 +35,7 @@
 // bale's journey is its proof at each party; a bale the warehouse never listed shows as a gap.
 //
 // Exits non-zero if any verdict is not the expected one. Everything is local and fictional.
+
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
@@ -76,6 +77,12 @@ import {
   type PublicClient,
   parseEther,
 } from "viem";
+import {
+  type JourneyRow,
+  type Env as PageEnv,
+  readJourney,
+  verifyJourney,
+} from "../apps/verifier/src/verify.ts";
 import { deployRegistry } from "../packages/contracts/scripts/deploy-lib.ts";
 
 const root = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
@@ -199,6 +206,8 @@ interface Org {
   doc?: IssuerMetadata;
   bundles: Map<string, unknown>;
   byRecord: Map<string, unknown>;
+  /** Bale proofs the host serves, by `<COAID>/<leaf>` (the verifier's bale page reads them). */
+  proofs: Map<string, unknown>;
 }
 
 // One lot authority (issuer 1) and four parties (issuers 2 to 5), registered in this order on a
@@ -212,6 +221,7 @@ const spec = [
 ];
 // The lot authority's lists of a lot's parties, by the lot's reference (step 8).
 const partyLists = new Map<string, unknown>();
+const evidenceUrl = /^\/public\/v1\/coas\/([^/]+)\/evidence\/([0-9a-f]{64})$/;
 const orgs: Record<string, Org> = {};
 for (const [i, s] of spec.entries()) {
   const org: Org = {
@@ -224,6 +234,7 @@ for (const [i, s] of spec.entries()) {
     server: createServer(),
     bundles: new Map(),
     byRecord: new Map(),
+    proofs: new Map(),
   };
   for (const k of [org.admin, org.signer]) {
     await pub.waitForTransactionReceipt({
@@ -242,6 +253,13 @@ for (const [i, s] of spec.entries()) {
     if (url === "/.well-known/coa-issuer.json") body = org.doc;
     else if (url.startsWith("/public/v1/lots/") && url.endsWith("/parties"))
       body = partyLists.get(url.slice(16, -8));
+    else if (evidenceUrl.test(url))
+      body = org.proofs.get(
+        (evidenceUrl.exec(url) as RegExpExecArray)
+          .slice(1, 3)
+          .join("/")
+          .replace(/^[^/]+/, (m) => m.toUpperCase()),
+      );
     else if (url.startsWith("/public/v1/coas/by-record/")) body = org.byRecord.get(url.slice(26));
     else if (url.startsWith("/public/v1/coas/"))
       body = org.bundles.get(url.slice(16).toUpperCase());
@@ -630,6 +648,15 @@ const a = await issueClassing(
   })),
 );
 await publish(a);
+// The classing office's host serves each bale's proof, as the lab API does (the bale pages read it).
+for (let i = 0; i < BALES; i++) {
+  classer.proofs.set(`${a.record.coaId}/${leafHashes[i]}`, {
+    type: "bale-proof",
+    v: 1,
+    coaId: a.record.coaId,
+    proof: baleProof(i),
+  });
+}
 say(`  recorded by issuer ${classer.issuerId}: classing    ${classer.name} (HVI certificate)`);
 const warehouseReceipt = await custody(warehouse, "warehouse");
 const millReceipt = await custody(mill, "mill");
@@ -899,6 +926,21 @@ async function stageReport(
   };
   const certificate: Issued = { record, hash: recordHash(record), file, link };
   await publish(certificate, org);
+  for (const k of bales.keys()) {
+    org.proofs.set(`${coaId}/${hashes[k]}`, {
+      type: "bale-proof",
+      v: 1,
+      coaId,
+      proof: {
+        leaf: own[k] as EvidenceLeaf,
+        leafHash: hashes[k] as string,
+        root,
+        index: k,
+        size: bales.length,
+        path: stageTree.proof(k).map(bytesToHash),
+      },
+    });
+  }
   say(`  ${org.name}: ${number}, ${bales.length} bales, one root (${root.slice(0, 12)}...)`);
   return {
     org,
@@ -978,6 +1020,48 @@ for (const [i, expected] of [
   if (!ok) failures++;
   say(`  ${ok ? "ok  " : "FAIL"}  9. Bale ${baleTag(i)}:`);
   for (const [k, s] of journey.entries()) say(`        ${s.org.name.padEnd(36)} ${got[k]}`);
+}
+
+// 10. The verifier's own "follow a bale" code, on a journey file: each party's certificate is read
+// from its own host and its issuer from its own domain, and the bale is found in each by its tag.
+// A party whose certificate does not list the bale is a gap, said by the certificate itself.
+say("");
+say("The verifier's journey page, on a journey file (each party resolved from its own domain):");
+const journeyFile = (i: number) => ({
+  type: "bale-journey",
+  v: 1,
+  steps: journey.map((s) => ({
+    base: s.org.base,
+    coaId: s.certificate.record.coaId,
+    tag: baleTag(i),
+  })),
+});
+const pageEnv: PageEnv = {
+  config: { rpc: { [String(chainId)]: [RPC] }, allowSingleRpc: true, allowDevelopmentHosts: true },
+  base: classer.base,
+  fetchBytes: async (url) => {
+    const r = await fetch(url);
+    return { status: r.status, bytes: new Uint8Array(await r.arrayBuffer()) };
+  },
+  chain: () => chainReader,
+  now: () => Math.floor(Date.now() / 1000),
+};
+for (const [i, expected] of [
+  [6, ["covered", "coveredReplaced", "covered", "covered"]],
+  [MISSING, ["covered", "coveredReplaced", "notListed", "notListed"]],
+] as const) {
+  writeFileSync(
+    join(outDir, `${baleTag(i)}.journey.json`),
+    `${JSON.stringify(journeyFile(i), null, 2)}\n`,
+  );
+  const parsed = readJourney(utf8Encode(JSON.stringify(journeyFile(i))));
+  let rows: JourneyRow[] = [];
+  if (typeof parsed !== "string") await verifyJourney(parsed, pageEnv, (r) => (rows = r));
+  const got = rows.map((r) => r.state);
+  const ok = got.join("|") === expected.join("|");
+  if (!ok) failures++;
+  say(`  ${ok ? "ok  " : "FAIL"}  10. Bale ${baleTag(i)}:`);
+  for (const r of rows) say(`        ${(r.party ?? r.step.base).padEnd(36)} ${r.state}`);
 }
 
 for (const o of Object.values(orgs)) o.server.close();

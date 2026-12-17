@@ -3,7 +3,7 @@ import type { HistoryEntry } from "@vcoa/core";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
 import { type Lang, LangContext, pickLang, STRINGS } from "../src/i18n.ts";
-import { Bale, Missing, Verify } from "../src/pages.tsx";
+import { Bale, Journey, Missing, Verify } from "../src/pages.tsx";
 import { Result, Status } from "../src/Result.tsx";
 import { idFromInput, parseRoute } from "../src/router.ts";
 import { type Progress, verifyFile, verifyLink } from "../src/verify.ts";
@@ -30,6 +30,8 @@ describe("routes", () => {
     expect(parseRoute("/About")).toEqual({ name: "about" });
     expect(parseRoute("/bale")).toEqual({ name: "bale" });
     expect(parseRoute("/Bale/")).toEqual({ name: "bale" });
+    expect(parseRoute("/journey")).toEqual({ name: "journey" });
+    expect(parseRoute("/Journey/")).toEqual({ name: "journey" });
     // A bale tag's QR: the COA's id and the bale's fingerprint.
     const leaf = "ab".repeat(32);
     expect(parseRoute(`/bale/${ID}/${leaf.toUpperCase()}`)).toEqual({
@@ -460,6 +462,35 @@ describe("the bale page", () => {
       expect(Object.keys(p).sort()).toEqual(["missing", "unreachable", "unreadable", "waiting"]);
       for (const words of Object.values(p)) expect(words.length).toBeGreaterThan(0);
       expect(STRINGS[lang].bale.fileHintLinked.length).toBeGreaterThan(0);
+    }
+  });
+
+  test("(en, es) the journey page asks for a file, and says that the file chooses the parties", async () => {
+    const { env } = await finalProgress("VALID");
+    for (const lang of ["en", "es"] as const) {
+      const t = STRINGS[lang];
+      const html = renderToStaticMarkup(
+        <LangContext.Provider value={{ lang, t, setLang: () => {} }}>
+          <Journey env={env} />
+        </LangContext.Provider>,
+      );
+      expect(text(html)).toContain(t.journey.title);
+      expect(text(html)).toContain(t.journey.drop);
+      expect(text(html)).toContain(t.journey.caution);
+      expect(html).toContain('<p role="status" class="visually-hidden"></p>');
+      expect(html).not.toContain("<table");
+      expect(Object.keys(t.journey.states).sort()).toEqual(
+        [
+          "certificate",
+          "covered",
+          "coveredReplaced",
+          "notCovered",
+          "notListed",
+          "unreachable",
+          "unreadable",
+          "waiting",
+        ].sort(),
+      );
     }
   });
 

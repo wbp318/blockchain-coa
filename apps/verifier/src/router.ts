@@ -1,5 +1,5 @@
 // Routes (spec 9.4): / (drop a file or type an id), /v/{coaId} and /V/{COAID} (the QR landing),
-// /bale (check one bale), /bale/{coaId}/{leaf} (a bale tag's QR), /about, /independent. No router library: the app has six routes.
+// /bale (check one bale), /bale/{coaId}/{leaf} (a bale tag's QR), /journey (follow a bale across the parties), /about, /independent. No router library: the app has six routes.
 import { normalizeId26, parseLink } from "@vcoa/core";
 import { useEffect, useState } from "react";
 
@@ -7,6 +7,7 @@ export type Route =
   | { name: "home" }
   | { name: "verify"; id: string }
   | { name: "bale"; link?: { coaId: string; leaf: string } }
+  | { name: "journey" }
   | { name: "about" }
   | { name: "independent" }
   | { name: "missing" };
@@ -15,6 +16,7 @@ export function parseRoute(pathname: string): Route {
   const p = pathname.replace(/\/+$/, "") || "/";
   if (p === "/") return { name: "home" };
   if (p.toLowerCase() === "/bale") return { name: "bale" };
+  if (p.toLowerCase() === "/journey") return { name: "journey" };
   // A bale tag's QR: the COA's id and the bale's fingerprint; the proof comes from this host.
   const b = /^\/bale\/([^/]+)\/([0-9a-fA-F]{64})$/i.exec(p);
   if (b) {

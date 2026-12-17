@@ -25,6 +25,12 @@ const SAMPLES: Record<string, (t: Strings) => unknown[][]> = {
   "history.lab": () => [[7]],
   "history.stateNote": () => [["{name}"]],
   "history.partiesAll": () => [["{name}"]],
+  "journey.summary": () => [
+    [2, 4],
+    [1, 1],
+  ],
+  "journey.gaps": () => [[["{party}"]], [["{party 1}", "{party 2}"]]],
+  "journey.tagsDiffer": () => [[["{tag 1}", "{tag 2}"]]],
   "history.partiesOutsiders": () => [[["{lab}"]], [["{lab 1}", "{lab 2}"]]],
   "history.voidNote": () => [["{date}"]],
   "document.page": () => [[1, 3]],

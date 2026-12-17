@@ -9,9 +9,12 @@ import {
   baleVerdict,
   type Env,
   fetchBaleProof,
+  type JourneyRow,
   type Progress,
   readBaleProof,
+  readJourney,
   verifyBale,
+  verifyJourney,
   verifyLink,
 } from "../src/verify.ts";
 
@@ -365,5 +368,120 @@ describe("a lot's parties, fetched by the page (state mode, 14.1)", () => {
     const forged = await lotPage([1, 2], "forged");
     expect(forged.full?.verdict).toBe("VALID");
     expect(outcome(forged.full, "batch.parties")).toBe("fail");
+  });
+});
+
+describe("one bale across the parties (a journey file)", () => {
+  const GIN = "https://gin.example";
+  const WAREHOUSE = "https://warehouse.example";
+  const MILL = "https://mill.example";
+  const HOSTS = [BASE_URL, GIN, WAREHOUSE, MILL];
+
+  /**
+   * The page's own host is the world's. The other hosts serve the same certificate and metadata,
+   * which name the world's host, not theirs: so a step on another host is read without the page's
+   * pinned issuer, from the host's own domain, and its certificate cannot be relied on. Each host's
+   * answer for the bale's proof can be replaced, to see how each answer is read.
+   */
+  function journey(over: Record<string, (proof: unknown) => { status: number; body?: unknown }>) {
+    const w = world();
+    const i = 2;
+    const leaf = w.hashes[i] as string;
+    const proof = w.proofFile(i);
+    const asked: string[] = [];
+    const world$ = w.env.fetchBytes;
+    const env: Env = {
+      ...w.env,
+      fetchBytes: async (url) => {
+        const m = /^(https?:\/\/[a-z.]+)(\/.*)$/.exec(url);
+        const host = m?.[1];
+        const path = m?.[2] ?? "";
+        if (host === undefined || !HOSTS.includes(host)) return world$(url);
+        asked.push(url);
+        if (path.includes("/evidence/")) {
+          const answer = over[host]?.(proof) ?? { status: 200, body: proof };
+          return { status: answer.status, bytes: enc.encode(JSON.stringify(answer.body ?? {})) };
+        }
+        return world$(`${BASE_URL}${path}`);
+      },
+    };
+    const step = (base: string, tag = "BALE-2") => ({ base, coaId: w.rec.coaId, tag });
+    return { env, step, asked, leaf };
+  }
+  const run = async (env: Env, steps: unknown[]) => {
+    const file = readJourney(enc.encode(JSON.stringify({ type: "bale-journey", v: 1, steps })));
+    if (typeof file === "string") throw new Error("unreadable");
+    let rows: JourneyRow[] = [];
+    await verifyJourney(file, env, (r) => {
+      rows = r;
+    });
+    return rows;
+  };
+
+  test("the page's own host is checked as one bale is; another host is read from its own domain", async () => {
+    const j = journey({});
+    const rows = await run(j.env, [j.step(BASE_URL), j.step(GIN)]);
+    expect(rows[0]).toMatchObject({ state: "covered", tag: "BALE-2", party: expect.any(String) });
+    // Its certificate names another host: it cannot be relied on, whatever its server says.
+    expect(rows[1]?.state).toBe("certificate");
+    expect(j.asked.some((u) => u.startsWith(`${GIN}/public/v1/coas/`))).toBe(true);
+    expect(j.asked.some((u) => u === `${GIN}/.well-known/coa-issuer.json`)).toBe(true);
+  });
+
+  test("a genuine certificate that does not list the bale is a gap, said by the certificate", async () => {
+    const j = journey({});
+    const rows = await run(j.env, [j.step(BASE_URL), j.step(BASE_URL, "BALE-99")]);
+    expect(rows.map((r) => r.state)).toEqual(["covered", "notListed"]);
+    expect(rows[1]?.party).toBeDefined(); // who it is, from the certificate that does not list it
+    // It did not need the party's server to say so: only the bale that is listed was asked for.
+    expect(j.asked.filter((u) => u.includes("/evidence/"))).toHaveLength(1);
+  });
+
+  test("a step can name the bale by its leaf, and a server's 404 for it is a gap too", async () => {
+    const j = journey({ [BASE_URL]: () => ({ status: 404 }) });
+    const rows = await run(j.env, [
+      { base: BASE_URL, coaId: j.step(BASE_URL).coaId, leaf: j.leaf },
+    ]);
+    expect(rows.map((r) => r.state)).toEqual(["notListed"]);
+  });
+
+  test("a server that is down, one that is waiting for the chain, and one that answers with rubbish", async () => {
+    for (const [answer, state] of [
+      [{ status: 503 }, "unreachable"],
+      [{ status: 409 }, "waiting"],
+      [{ status: 200, body: { not: "a proof" } }, "unreadable"],
+    ] as const) {
+      const j = journey({ [BASE_URL]: () => answer });
+      const rows = await run(j.env, [j.step(BASE_URL)]);
+      expect(
+        rows.map((r) => r.state),
+        JSON.stringify(answer),
+      ).toEqual([state]);
+    }
+  });
+
+  test("a proof for another bale than the one asked for is not believed", async () => {
+    const other = world().proofFile(3);
+    const j = journey({ [BASE_URL]: () => ({ status: 200, body: other }) });
+    expect((await run(j.env, [j.step(BASE_URL)])).map((r) => r.state)).toEqual(["unreadable"]);
+  });
+
+  test("a file that is not a journey, or names a host that is not https, or a bale it does not identify, is refused", () => {
+    const read = (v: unknown) => readJourney(enc.encode(JSON.stringify(v)));
+    const ok = { base: GIN, coaId: "3N8KQ2T7VWXYZ0123456789ABC", tag: "BALE-7" };
+    const journeyOf = (...steps: unknown[]) => ({ type: "bale-journey", v: 1, steps });
+    expect(typeof read(journeyOf(ok))).toBe("object");
+    expect(typeof read(journeyOf({ ...ok, tag: undefined, leaf: "AB".repeat(32) }))).toBe("object");
+    expect(read({ type: "bale-proof", v: 1, steps: [ok] })).toBe("unreadable");
+    expect(read(journeyOf())).toBe("unreadable");
+    expect(read(journeyOf({ ...ok, base: "http://gin.example" }))).toBe("unreadable");
+    expect(read(journeyOf({ ...ok, tag: undefined }))).toBe("unreadable"); // neither a tag nor a leaf
+    expect(read(journeyOf({ ...ok, tag: "" }))).toBe("unreadable");
+    expect(read(journeyOf({ ...ok, leaf: "ab" }))).toBe("unreadable");
+    expect(read(journeyOf({ ...ok, coaId: "nope" }))).toBe("unreadable");
+    expect(readJourney(enc.encode("not json"))).toBe("unreadable");
+    // Localhost may use http (for trying it out), and a trailing slash does not matter.
+    const local = read(journeyOf({ ...ok, base: "http://localhost:8800/" }));
+    expect(typeof local === "object" && local.steps[0]?.base).toBe("http://localhost:8800");
   });
 });
