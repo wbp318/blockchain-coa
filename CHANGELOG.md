@@ -12,6 +12,12 @@ Until launch no lab uses the system, so the impact is stated for the record and 
 
 ## Unreleased
 
+## 0.12.3 (2026-12-17)
+
+Transparency reports. Additive: no protocol or contract change. Validation impact: **Assess**: a new route and table use, a new public page line and a new extended check; nothing that changes what verifies.
+
+- **P12.4: transparency reports (spec 14.3).** Each month a lab can publish what it did, with a commitment that nothing was left out. `POST /api/v1/transparency/{period}` counts the COAs the chain shows the lab recorded in the (finished) month, builds a Merkle tree with one leaf per COA (its record hash and outcome flags: the overall result, purpose, matrix, whether it supersedes another, each panel's status, and for flower a band of its total THC), derives the report's figures from the leaves (COAs by purpose and result, retests, reissues, pass and fail per panel, potency bands), and records the report's hash with its root as a `Statement`. The lab serves the report, its leaves and each COA's proof. The public verifier's COA page shows whether the lab's report counts that COA, and as what (`transparency.counted`: pass, warn if it is left out or counted as something else, fail if the report or proof served is not the lab's recorded one; skip if none published or the month is not over), in English and Spanish. `coa-verify transparency <domain> <YYYY-MM>` is the auditor's check: the report is the lab's recorded one, its leaves rebuild the root, they are exactly the COAs the chain's logs show for the month, and the figures are the leaves' and, for purposes and reissues, the chain's. In the core: `transparencyReport`, `outcomeFlags`, `transparencyProof`, `auditTransparency`, `statementIsActive`. A report does not say a lab's results were right, and a lab that publishes none is not caught by it.
+
 ## 0.12.2 (2026-12-17)
 
 The regulator's view of the chain. Additive: no protocol or contract change. Validation impact: **None** for a lab: a read-only tool that reads the chain and no lab's system.

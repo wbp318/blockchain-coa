@@ -2,7 +2,7 @@
 // authentication, rate-limited, Access-Control-Allow-Origin: *. A bundle can carry names as
 // printed on the COA, so COA responses are Cache-Control: private and reachable only by whoever
 // holds the link, the record hash, or the file; and none of it is for search engines (T16).
-import { HASH_RE, normalizeId26 } from "@vcoa/core";
+import { HASH_RE, normalizeId26, periodBounds, transparencyProof } from "@vcoa/core";
 import {
   chainRecords,
   coas,
@@ -24,6 +24,7 @@ import { publishedIssuerMetadata } from "../issuer.ts";
 import { orgContext } from "../org.ts";
 import { RateLimiter } from "../rate-limit.ts";
 import { publishedSeal, publishedSeals, sealLogs } from "../seals.ts";
+import { servedReport } from "../transparency.ts";
 
 export const isPublicPath = (path: string): boolean =>
   path.startsWith("/public/") || path.startsWith("/.well-known/");
@@ -241,6 +242,68 @@ export function publicRoutes(ctx: Ctx): void {
       });
       if (doc === undefined) throw new Problem(404, "Not found", "no list of licensed labs");
       return c.json(doc, 200, PRIVATE);
+    },
+  );
+
+  // Transparency reports (spec 14.3): a finished month's report, the leaves it commits to, and the
+  // proof that one COA is among them. Each only once the report's Statement is on-chain and while it
+  // is the report in force; a verifier believes the report only if the chain says so.
+  const reportFor = async (c: Context) => {
+    const org = await orgFor(c);
+    const period = c.req.param("period") ?? "";
+    if (periodBounds(period) === undefined)
+      throw new Problem(400, "Bad request", "a period is YYYY-MM");
+    const served = await db.withOrg(org.id, (tx) => servedReport(tx, period));
+    if (served === undefined)
+      throw new Problem(404, "Not found", "no transparency report for this month");
+    return { period, ...served };
+  };
+  registry.add(
+    app,
+    {
+      method: "get",
+      path: "/public/v1/transparency/:period",
+      summary: "A month's transparency report this issuer has recorded (14.3)",
+      access: "public",
+      mutating: false,
+      tags: ["public"],
+    },
+    async (c) => c.json((await reportFor(c)).doc, 200, PRIVATE),
+  );
+  registry.add(
+    app,
+    {
+      method: "get",
+      path: "/public/v1/transparency/:period/leaves",
+      summary:
+        "The leaves a month's transparency report commits to: each COA's record hash and outcome flags (14.3)",
+      access: "public",
+      mutating: false,
+      tags: ["public"],
+    },
+    async (c) => {
+      const { period, leaves } = await reportFor(c);
+      return c.json({ type: "transparency-leaves", v: 1, period, leaves }, 200, PRIVATE);
+    },
+  );
+  registry.add(
+    app,
+    {
+      method: "get",
+      path: "/public/v1/transparency/:period/proof/:recordHash",
+      summary:
+        "The proof that a COA is counted in a month's transparency report; 404 if it is not (14.3)",
+      access: "public",
+      mutating: false,
+      tags: ["public"],
+    },
+    async (c) => {
+      const { period, leaves } = await reportFor(c);
+      const hash = hashParam(c, "recordHash");
+      const proof = transparencyProof(period, leaves, hash);
+      if (proof === undefined)
+        throw new Problem(404, "Not found", "this COA is not counted in the month's report");
+      return c.json(proof, 200, PRIVATE);
     },
   );
 

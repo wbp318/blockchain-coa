@@ -267,6 +267,20 @@ public endpoint `GET /public/v1/licensed-labs` serves the current list once its 
 on-chain; a verifier believes it only if the Statement is there and not revoked, so this host cannot
 add a lab. The shared mechanism is `src/statement-docs.ts`.
 
+### Transparency reports
+
+`POST /api/v1/transparency/{period}` (an administrator, with a fresh second factor) makes the report
+for a finished month (spec 14.3): it counts the COAs the chain shows this lab recorded in the month
+(by the block time in `chain_records`), commits to them with a Merkle root, keeps the report in
+`statement_docs`, and queues its hash for the chain as a `Statement`, replacing and revoking the report
+before it. It refuses (`409`) a month that is not over, a month in which a COA was approved and is not
+on the chain yet (the report could leave it out), and a month with no COA. `GET /api/v1/transparency`
+lists the reports. The public endpoints `GET /public/v1/transparency/{period}`, `.../leaves` and
+`.../proof/{recordHash}` serve the report, what it commits to, and one COA's proof, only once the
+Statement is on-chain; the leaves are rebuilt from the chain records each time, and a month whose COAs
+no longer match its report is not served (`503`) rather than served wrong. `coa-verify transparency`
+checks a report against the chain.
+
 ## Public endpoints
 
 Under `/public/v1` on the verification host (spec 9.2), found by the request's host: one organization
@@ -282,6 +296,7 @@ authentication (any credentials sent are ignored), `Access-Control-Allow-Origin:
 | `GET /coas/{coaId}/file` | The exact file bytes |
 | `GET /coas/by-record/{recordHash}`, `GET /coas/by-file/{sha256}` | The bundle for a record hash or a file hash (the newest issued COA with that file) |
 | `GET /coas/{coaId}/evidence/{leafHash}` | The evidence proof of one leaf the COA's record lists (a bale), as the verifier's `/bale` page reads it, `Cache-Control: private`. `404` if the COA does not list the leaf, `409` while the leaf's root is not on-chain. |
+| `GET /transparency/{period}`, `.../leaves`, `.../proof/{recordHash}` | A month's transparency report, what it commits to, and one COA's proof (spec 14.3), once its Statement is on-chain. `404` if none. |
 | `GET /licensed-labs` | The regulator's current list of licensed labs (spec 14.1), once its Statement is on-chain. `404` if none. |
 | `GET /lots/{batchRef}/parties` | The lot authority's current list of a lot's parties (spec 14.1), once its Statement is on-chain. `404` if none. |
 | `GET /issuer`, and `/.well-known/coa-issuer.json` | The active issuer metadata document |

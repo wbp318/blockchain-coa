@@ -4,6 +4,8 @@ import {
   alerts,
   appendAudit,
   auditLog,
+  chainRecords,
+  coas,
   entryHash,
   GENESIS,
   users,
@@ -189,6 +191,27 @@ describe("every state change writes an audit entry", () => {
           batchRef: "ab".repeat(32),
           parties: [{ chainId: 31337, registry: `0x${"11".repeat(20)}`, issuerId: 2 }],
         });
+    },
+    "POST /api/v1/transparency/:period": async (env) => {
+      const admin = await signedIn(env, "admin-transparency@lab.example", ["admin"]);
+      // A COA the chain recorded in a finished month.
+      const { coaId } = await coaFlow(env, "approved", "tr");
+      const [row] = await env.db.withOrg(env.orgId, (tx) =>
+        tx.select({ h: coas.recordHash }).from(coas).where(eq(coas.coaId, coaId)),
+      );
+      await env.db.withOrg(env.orgId, (tx) =>
+        tx.insert(chainRecords).values({
+          orgId: env.orgId,
+          recordHash: row?.h as string,
+          kind: 2,
+          txHash: `0x${"ab".repeat(32)}`,
+          blockNumber: 7,
+          blockHash: `0x${"cd".repeat(32)}`,
+          recordedAt: new Date("2026-10-15T12:00:00Z"),
+          updatedAt: new Date(),
+        }),
+      );
+      return () => admin.post("/api/v1/transparency/2026-10", {});
     },
     "PUT /api/v1/licensed-labs": async (env) => {
       const admin = await signedIn(env, "admin-regulator@lab.example", ["admin"]);

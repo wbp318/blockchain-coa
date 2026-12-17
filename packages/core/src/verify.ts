@@ -4,7 +4,7 @@
 // extended checks, which are reported beside the verdict and never change it. verify() runs
 // both. Chain access, the clock, and network fetches are injected (VerifyDeps).
 import { z } from "zod";
-import { parseJsonBytes } from "./canonical-json.ts";
+import { canonicalize, parseJsonBytes } from "./canonical-json.ts";
 import type { ChainAccess, RegistrySnapshot } from "./chain-access.ts";
 import { purposeCode, revocationReason } from "./codes.ts";
 import { checkResultsConsistency } from "./consistency.ts";
@@ -40,6 +40,15 @@ import {
   validateDocument,
 } from "./schemas.ts";
 import { checkSealProof } from "./seal.ts";
+import {
+  outcomeFlags,
+  periodBounds,
+  periodOf,
+  TransparencyProofSchema,
+  TransparencyReportSchema,
+  transparencyReportHash,
+  verifyTransparencyProof,
+} from "./transparency.ts";
 import {
   acceptedBatchProofs,
   defaultTrustPolicy,
@@ -133,6 +142,16 @@ export interface VerifyDeps {
    * or undefined if it publishes none. Believed only if the regulator has recorded it.
    */
   licensedLabs?(regulator: IssuerRef): Promise<unknown | undefined>;
+  /**
+   * The issuer's transparency report for a month (14.3) and this COA's proof that it was counted,
+   * as the documents the issuer published, or undefined for what it has not published. Believed only
+   * if the issuer has recorded the report. A COA verifies without it.
+   */
+  transparency?(
+    issuer: IssuerRef,
+    period: string,
+    recordHash: Hash,
+  ): Promise<{ report?: unknown; proof?: unknown } | undefined>;
 }
 
 export type VerifyInput =
@@ -227,18 +246,31 @@ export async function believeLicensedLabs(
   if (!doc.ok || !sameIssuer(doc.value.regulator, regulator)) {
     return { ok: false, reason: "the list the regulator serves is not its list of licensed labs" };
   }
-  const listed = await readRecord(snap, regulator.issuerId, computeRecordHash(doc.value));
-  if (
-    listed === undefined ||
-    listed.record.kind !== KIND.Statement ||
-    STATUS_NAMES[listed.effective] !== "active"
-  ) {
+  if (!(await statementIsActive(snap, regulator.issuerId, computeRecordHash(doc.value)))) {
     return {
       ok: false,
       reason: "the list the regulator serves is not one it has recorded, or it was revoked",
     };
   }
   return { ok: true, labs: doc.value.labs };
+}
+
+/**
+ * Whether an issuer has recorded a document's hash as a Statement and not revoked it (7.3): how a
+ * verifier comes to believe a document the issuer serves. Throws Unreadable if the chain cannot be
+ * read.
+ */
+export async function statementIsActive(
+  snap: RegistrySnapshot,
+  issuerId: number,
+  hash: Hash,
+): Promise<boolean> {
+  const listed = await readRecord(snap, issuerId, hash);
+  return (
+    listed !== undefined &&
+    listed.record.kind === KIND.Statement &&
+    STATUS_NAMES[listed.effective] === "active"
+  );
 }
 
 async function readRecord(
@@ -1118,6 +1150,91 @@ export async function verifyExtended(
               : "the regulator has published no list of licensed labs",
           }
         : { id: "issuer.licensed", outcome: "fail", detail: refused };
+    });
+  }
+
+  // When the verifier can fetch the issuer's transparency report for the COA's month: whether this
+  // COA was counted in it, and as what (14.3). Emitted only then, so no other result changes.
+  if (ctx.kind === "coa" && deps.transparency !== undefined) {
+    const transparency = deps.transparency.bind(deps);
+    await run("transparency.counted", async () => {
+      const period = periodOf(recordedAt);
+      const end = periodBounds(period)?.to ?? 0;
+      if (deps.now() < end)
+        return {
+          id: "transparency.counted",
+          outcome: "skip",
+          detail: "the month is not over, so its transparency report is not due",
+        };
+      let got: Awaited<ReturnType<typeof transparency>>;
+      try {
+        got = await transparency(ctx.at, period, ctx.recordHash);
+      } catch {
+        return {
+          id: "transparency.counted",
+          outcome: "skip",
+          detail: "the issuer's transparency report could not be fetched",
+        };
+      }
+      if (got?.report === undefined)
+        return {
+          id: "transparency.counted",
+          outcome: "skip",
+          detail: "the issuer has published no transparency report for this month",
+        };
+      const report = validateDocument(TransparencyReportSchema, got.report);
+      if (
+        !report.ok ||
+        report.value.period !== period ||
+        !sameIssuer(report.value.issuer, ctx.at)
+      ) {
+        return {
+          id: "transparency.counted",
+          outcome: "fail",
+          detail: "the report served is not this issuer's report for the month",
+        };
+      }
+      // Believed only if the issuer recorded it, and has not revoked it.
+      if (!(await statementIsActive(snap, issuerId, transparencyReportHash(report.value)))) {
+        return {
+          id: "transparency.counted",
+          outcome: "fail",
+          detail: "the report served is not one the issuer recorded, or it was revoked",
+        };
+      }
+      if (got.proof === undefined)
+        return {
+          id: "transparency.counted",
+          outcome: "warn",
+          detail: "this COA is not counted in the issuer's transparency report for its month",
+          values: { period, counted: false },
+        };
+      const proof = validateDocument(TransparencyProofSchema, got.proof);
+      if (
+        !proof.ok ||
+        proof.value.period !== period ||
+        proof.value.leaf.recordHash !== ctx.recordHash ||
+        proof.value.root !== report.value.commitment.root ||
+        proof.value.size !== report.value.commitment.leaves ||
+        !verifyTransparencyProof(proof.value)
+      ) {
+        return {
+          id: "transparency.counted",
+          outcome: "fail",
+          detail: "the proof served does not lead from this COA to the report's recorded root",
+          values: { period },
+        };
+      }
+      // Counted as what it is: its flags, from the record the holder has.
+      const mine = canonicalize(outcomeFlags(record as CoaRecord));
+      return mine === canonicalize(proof.value.leaf.flags)
+        ? { id: "transparency.counted", outcome: "pass", values: { period } }
+        : {
+            id: "transparency.counted",
+            outcome: "warn",
+            detail: "the report counts this COA as something other than what its record says",
+            values: { period, counted: true },
+          };
     });
   }
 

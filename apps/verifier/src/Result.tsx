@@ -196,6 +196,9 @@ function WhoWhen({
   // The regulator's list of licensed labs (14.1), when this verifier reads one.
   const regulator = env.config.regulator;
   const licensed = result.extended.find((c) => c.id === "issuer.licensed");
+  // Whether the lab's transparency report for the COA's month counts it (14.3).
+  const counted = result.extended.find((c) => c.id === "transparency.counted");
+  const month = (counted?.values?.["period"] as string | undefined) ?? "";
   return (
     <section>
       <h2>{t.who.title}</h2>
@@ -254,6 +257,23 @@ function WhoWhen({
                 <span className="warn">{t.who.licensedFailed(regulator.name)}</span>
               )}
               <span className="note"> {t.who.licensedNote}</span>
+            </dd>
+          </>
+        )}
+        {counted !== undefined && counted.outcome !== "skip" && (
+          <>
+            <dt>{t.who.transparencyTitle}</dt>
+            <dd>
+              {counted.outcome === "pass" && t.who.transparency(month)}
+              {counted.outcome === "warn" && counted.values?.["counted"] === false && (
+                <span className="warn">{t.who.notCounted(month)}</span>
+              )}
+              {counted.outcome === "warn" && counted.values?.["counted"] === true && (
+                <span className="warn">{t.who.countedAs(month)}</span>
+              )}
+              {counted.outcome === "fail" && (
+                <span className="warn">{t.who.transparencyFailed}</span>
+              )}
             </dd>
           </>
         )}

@@ -84,7 +84,7 @@ Found while building, each with where it is described. None lets anyone forge, a
 - [x] **P12.1** The regulator's licensed-lab list as a `Statement`, and a verifier trust policy that reads it.
 - [x] **P12.2** The shared batch-reference authority as a service.
 - [x] **P12.3** The regulator's read-only console, as `coa-verify report` (text, JSON, or a page with no script). A live console with a login is not built.
-- [ ] **P12.4** Transparency reports.
+- [x] **P12.4** Transparency reports.
 - [ ] **P12.5** Brand acknowledgments.
 
 ## Watch
