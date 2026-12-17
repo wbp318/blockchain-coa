@@ -15,7 +15,7 @@ import {
   verify,
 } from "../src/index.ts";
 import { evidenceLeaf, issuer, revocationNotice } from "./fixtures.ts";
-import { LAB_B, STATE, twoLabs } from "./state-world.ts";
+import { LAB_B, STATE, twoLabs, vouch } from "./state-world.ts";
 import { BASE_URL, ISSUED, RECEIVED, S1, S2, SK, World } from "./world.ts";
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
@@ -616,6 +616,91 @@ describe("state mode: one batch authority for every lab (14.1)", () => {
       [LAB_B, KIND.Intake],
       [LAB_B, KIND.Coa],
     ]);
+  });
+
+  describe("the lot's parties, vouched for by the state", () => {
+    const labA = { ...issuer, issuerId: 1 };
+    const labB = { ...issuer, issuerId: LAB_B };
+    const run = async (
+      serve: (s: ReturnType<typeof twoLabs>) => unknown,
+      vouched = [labA, labB],
+    ) => {
+      const s = twoLabs();
+      const { doc } = vouch(s.w, s.batchRef, vouched);
+      const trust = s.w.trust({ policy: batchAuthorityPolicy([STATE]), batchAcrossIssuers: true });
+      const deps = {
+        ...s.w.deps(),
+        authorityMetadata: s.deps.authorityMetadata,
+        lotParties: async () => serve({ ...s, doc } as never),
+      };
+      const r = await verify(s.w.linkInput(s.bundle), trust, deps);
+      return { r, doc };
+    };
+    const check = (r: VerificationResult) => r.extended.find((c) => c.id === "batch.parties");
+
+    test("every issuer in the history is a party: pass, and each entry says so", async () => {
+      const { r } = await run((s) => (s as unknown as { doc: unknown }).doc);
+      expect(r.verdict).toBe("VALID");
+      expect(check(r)?.outcome).toBe("pass");
+      expect(r.history?.filter((h) => h.issuerId !== undefined).every((h) => h.party)).toBe(true);
+      expect(
+        r.history?.some((h) => h.kind === KIND.Statement && h.issuerId === STATE.issuerId),
+      ).toBe(true);
+    });
+
+    test("an issuer that recorded under the lot but is not on the list is named, and marked", async () => {
+      const { r } = await run((s) => (s as unknown as { doc: unknown }).doc, [labA]);
+      expect(r.verdict).toBe("VALID");
+      expect(check(r)).toMatchObject({ outcome: "warn", values: { outsiders: [LAB_B] } });
+      expect(check(r)?.detail).toContain(`issuer ${LAB_B}`);
+      expect(r.history?.filter((h) => h.party === false).map((h) => h.issuerId)).toEqual([
+        LAB_B,
+        LAB_B,
+      ]);
+    });
+
+    test("no list published: skipped, and no entry is marked", async () => {
+      const { r } = await run(() => undefined);
+      expect(check(r)).toMatchObject({ outcome: "skip" });
+      expect(r.history?.some((h) => h.party !== undefined)).toBe(false);
+    });
+
+    test("a list the state did not record, or for another lot, is not believed", async () => {
+      const { doc } = await run(() => undefined);
+      const forged = { ...doc, parties: [...doc.parties, { ...issuer, issuerId: 99 }] };
+      expect(check((await run(() => forged)).r)?.outcome).toBe("fail");
+      const elsewhere = { ...doc, batchRef: "ab".repeat(32) };
+      expect(check((await run(() => elsewhere)).r)?.outcome).toBe("fail");
+      expect(check((await run(() => ({ not: "a list" }))).r)?.outcome).toBe("fail");
+    });
+
+    test("a list the state has revoked is not believed", async () => {
+      const s = twoLabs();
+      const { doc, hash } = vouch(s.w, s.batchRef, [labA, labB]);
+      s.w.push(
+        { name: "Revoked", recordHash: hash, reasonCode: 1, reasonHash: "cd".repeat(32), by: S1 },
+        ISSUED + 20_000,
+        STATE.issuerId,
+      );
+      const trust = s.w.trust({ policy: batchAuthorityPolicy([STATE]), batchAcrossIssuers: true });
+      const r = await verify(s.w.linkInput(s.bundle), trust, {
+        ...s.w.deps(),
+        authorityMetadata: s.deps.authorityMetadata,
+        lotParties: async () => doc,
+      });
+      expect(check(r)).toMatchObject({ outcome: "fail" });
+    });
+
+    test("a verifier that cannot fetch lists emits no such check, as before", async () => {
+      const s = twoLabs();
+      vouch(s.w, s.batchRef, [labA, labB]);
+      const trust = s.w.trust({ policy: batchAuthorityPolicy([STATE]), batchAcrossIssuers: true });
+      const r = await verify(s.w.linkInput(s.bundle), trust, {
+        ...s.w.deps(),
+        authorityMetadata: s.deps.authorityMetadata,
+      });
+      expect(check(r)).toBeUndefined();
+    });
   });
 
   test("without reading across issuers, only the lab's own records", async () => {

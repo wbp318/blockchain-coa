@@ -99,7 +99,8 @@ Options:
                        a batch authority to trust for a lot (repeatable): the lot reference is
                        checked against its key, and the lot's history is read across every issuer
                        that recorded under it (spec 14.1). Its metadata is fetched from the base
-                       URL and must be the document on record on-chain.
+                       URL and must be the document on record on-chain; so is its list of the
+                       lot's parties, if it publishes one, and issuers not on it are named.
   --sealer <chain>:<registry>:<issuer>
                        replay: a sealer to trust (repeatable); by default those the lab's
                        metadata names. A replay never reads the records chain: no --rpc.
@@ -266,6 +267,19 @@ function lotTrust(v: Options): { lots: LotAuthority[]; trust: Partial<TrustConfi
 }
 
 /**
+ * The list of a lot's parties the authority serves, at <base URL>/public/v1/lots/<batchRef>/parties
+ * (spec 14.1); core believes it only if the authority has recorded it.
+ */
+function lotParties(lots: LotAuthority[], io: CliIO): NonNullable<VerifyDeps["lotParties"]> {
+  return async (authority, batchRef) => {
+    const lot = lots.find((l) => sameIssuer(l.ref, authority));
+    if (lot === undefined) return undefined;
+    const r = await io.fetch(`${lot.baseUrl}/public/v1/lots/${batchRef}/parties`);
+    return r.status === 200 ? safeJson(r.bytes) : undefined;
+  };
+}
+
+/**
  * A lot authority's metadata: fetched from its own host, and used only if it is the document on
  * record on-chain for that authority (its metadataHash), so a host cannot substitute its own key.
  */
@@ -289,7 +303,9 @@ function authorityMetadata(
 function deps(io: CliIO, chain: ChainAccess, lots: LotAuthority[] = []): VerifyDeps {
   return {
     chain,
-    ...(lots.length > 0 ? { authorityMetadata: authorityMetadata(lots, chain, io) } : {}),
+    ...(lots.length > 0
+      ? { authorityMetadata: authorityMetadata(lots, chain, io), lotParties: lotParties(lots, io) }
+      : {}),
     now: io.now ?? (() => Math.floor(Date.now() / 1000)),
     fetchDocument: async (url) => {
       const r = await io.fetch(url);

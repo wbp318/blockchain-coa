@@ -7,7 +7,7 @@ import { auditPackage } from "../../core/test/audit-world.ts";
 import { revocationNotice } from "../../core/test/fixtures.ts";
 import { Moved, NEW, OLD } from "../../core/test/moved.ts";
 import { sealChain, sealedLab } from "../../core/test/replay-world.ts";
-import { LAB_B, twoLabs } from "../../core/test/state-world.ts";
+import { LAB_B, STATE, twoLabs, vouch } from "../../core/test/state-world.ts";
 import { BASE_URL, ISSUED, S1, World } from "../../core/test/world.ts";
 import { type CliIO, EXIT, type FetchResponse, runCli, USAGE_EXIT } from "../src/index.ts";
 import { joinPath } from "../src/node-io.ts";
@@ -249,11 +249,27 @@ async function servedWorld() {
 describe("--lot-authority: a lot read across issuers (spec 14.1)", () => {
   const AUTHORITY = `8453:0x${"11".repeat(20)}:3@https://state.example`;
   const AUTHORITY_DOC = "https://state.example/.well-known/coa-issuer.json";
-  const lot = (extra: Record<string, unknown> = {}) => {
-    const { w, bundle, stateMd } = twoLabs();
+  const lot = (
+    extra: Record<string, unknown> = {},
+    parties?: { chainId: number; registry: string; issuerId: number }[],
+  ) => {
+    const { w, bundle, stateMd, batchRef } = twoLabs();
+    // The state vouches for a list of parties, and serves it.
+    const { doc } = vouch(
+      w,
+      batchRef,
+      parties ?? [
+        { ...STATE, issuerId: 1 },
+        { ...STATE, issuerId: LAB_B },
+      ],
+    );
     const e = env(w, {
       files: { "bundle.json": json(bundle) },
-      urls: { [AUTHORITY_DOC]: stateMd, ...extra },
+      urls: {
+        [AUTHORITY_DOC]: stateMd,
+        [`https://state.example/public/v1/lots/${batchRef}/parties`]: doc,
+        ...extra,
+      },
     });
     return { e, stateMd };
   };
@@ -272,7 +288,29 @@ describe("--lot-authority: a lot read across issuers (spec 14.1)", () => {
     const r = result(e);
     expect(code).toBe(EXIT.VALID);
     expect(check(r, "batch.proof")).toBe("pass");
-    expect(r.history.map((h: { issuerId?: number }) => h.issuerId)).toEqual([1, 1, LAB_B, LAB_B]);
+    expect(r.history.map((h: { issuerId?: number }) => h.issuerId)).toEqual([
+      1,
+      1,
+      LAB_B,
+      LAB_B,
+      STATE.issuerId,
+    ]);
+  });
+
+  test("the list of parties the authority vouches for: all on it, or one not", async () => {
+    const all = lot();
+    await runCli(["bundle.json", ...PIN, "--lot-authority", AUTHORITY, "--json"], all.e.io);
+    expect(check(result(all.e), "batch.parties")).toBe("pass");
+    const out = lot({}, [{ ...STATE, issuerId: 1 }]);
+    const code = await runCli(
+      ["bundle.json", ...PIN, "--lot-authority", AUTHORITY, "--json"],
+      out.e.io,
+    );
+    expect(code).toBe(EXIT.VALID); // a warning, never the verdict
+    expect(check(result(out.e), "batch.parties")).toBe("warn");
+    const text = lot({}, [{ ...STATE, issuerId: 1 }]);
+    await runCli(["bundle.json", ...PIN, "--lot-authority", AUTHORITY], text.e.io);
+    expect(text.e.out.join("\n")).toContain(`issuer ${LAB_B} recorded under this lot`);
   });
 
   test("without it, the reference cannot be checked and there is no cross-lab history", async () => {
