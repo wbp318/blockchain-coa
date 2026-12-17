@@ -962,11 +962,19 @@ export async function verifyExtended(
         return { id: "batch.parties", outcome: "skip" };
       const hist = history;
       let refused: string | undefined;
+      let unreachable = false;
       for (const authority of lotAuthorities) {
         if (authority.chainId !== ctx.at.chainId || authority.registry !== ctx.at.registry)
           continue;
         for (const ref of verifiedRefs) {
-          const raw = await lotParties(authority, ref);
+          // A list is an extra: a fetcher that fails is a list not published, never a lost verdict.
+          let raw: unknown;
+          try {
+            raw = await lotParties(authority, ref);
+          } catch {
+            unreachable = true;
+            continue;
+          }
           if (raw === undefined) continue;
           const doc = validateDocument(LotPartiesSchema, raw);
           if (
@@ -1015,7 +1023,9 @@ export async function verifyExtended(
         ? {
             id: "batch.parties",
             outcome: "skip",
-            detail: "the lot authority has published no list of parties",
+            detail: unreachable
+              ? "the lot authority's list of parties could not be fetched"
+              : "the lot authority has published no list of parties",
           }
         : { id: "batch.parties", outcome: "fail", detail: refused };
     });

@@ -211,7 +211,7 @@ An organization that is a lot authority says which issuers are the parties of a 
 `PUT /api/v1/lot-parties` (an administrator, with a fresh second factor) takes `{ batchRef, parties }`,
 builds the list document (parties in a fixed order, none twice), keeps it in `lot_parties`, and
 queues its hash for the chain as a `Statement` under the lot's reference, in the same transaction
-(9.3). A different list for the same lot revokes the one it replaces (reason 255, other); the same
+(9.3). Changes to one lot are serialized, and a database index allows one list in force per lot. A different list for the same lot revokes the one it replaces (reason 255, other), first; the same
 list again changes nothing; a list that was replaced cannot be set again, because a revoked record
 cannot be recorded again (`409`). `GET /api/v1/lot-parties` lists them, with whether each is
 on-chain. The public endpoint `GET /public/v1/lots/{batchRef}/parties` serves the current list, but

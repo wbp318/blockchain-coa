@@ -13,7 +13,7 @@ import {
   ZERO_HASH,
 } from "@vcoa/core";
 import { chainRecords, enqueueChainOp, lotParties as lotPartiesTable } from "@vcoa/db";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Ctx } from "../app.ts";
 import { actorOf } from "../auth/principal.ts";
@@ -51,6 +51,10 @@ export function lotPartiesRoutes(ctx: Ctx): void {
       const result = await ctx.mutate(
         p.orgId,
         async (tx, audit) => {
+          // One change to a lot at a time: two that raced would each replace the same list.
+          await tx.execute(
+            sql`select pg_advisory_xact_lock(hashtextextended(${`lot-parties:${p.orgId}:${body.batchRef}`}, 0))`,
+          );
           const org = await orgContext(tx, p.orgId);
           const doc = lotParties(org.issuer, body.batchRef, body.parties);
           const hash = lotPartiesHash(doc);
@@ -87,6 +91,23 @@ export function lotPartiesRoutes(ctx: Ctx): void {
               "this exact list was set before and replaced; a revoked list cannot be recorded again, so change the list",
             );
           }
+          // The list it replaces first, so a lot never has two in force, even for a moment.
+          for (const old of active) {
+            await tx
+              .update(lotPartiesTable)
+              .set({ state: "revoked", revokedAt: at })
+              .where(eq(lotPartiesTable.recordHash, old.recordHash));
+            await enqueueChainOp(
+              tx,
+              p.orgId,
+              {
+                op: "revoke",
+                recordHash: old.recordHash,
+                payload: { reasonCode: REPLACED, reasonHash: ZERO_HASH },
+              },
+              at,
+            );
+          }
           await tx.insert(lotPartiesTable).values({
             orgId: p.orgId,
             batchRef: doc.batchRef,
@@ -112,22 +133,6 @@ export function lotPartiesRoutes(ctx: Ctx): void {
             },
             at,
           );
-          for (const old of active) {
-            await tx
-              .update(lotPartiesTable)
-              .set({ state: "revoked", revokedAt: at })
-              .where(eq(lotPartiesTable.recordHash, old.recordHash));
-            await enqueueChainOp(
-              tx,
-              p.orgId,
-              {
-                op: "revoke",
-                recordHash: old.recordHash,
-                payload: { reasonCode: REPLACED, reasonHash: ZERO_HASH },
-              },
-              at,
-            );
-          }
           await audit({
             action: "lot-parties.set",
             subject: `lot:${doc.batchRef}`,
