@@ -96,6 +96,19 @@ A mill that is handed one bale's file and its proof can check three things, and 
 
 This is the protocol's evidence mechanism (spec 6.4), used for bales; nothing in the protocol changed.
 
+### Every party, down to the bale
+
+The classing office is not the only party that can commit to bales. In `pnpm demo:cotton-network` (step 9) the gin, the warehouse and the mill each issue a report that lists the bales it handled: one evidence leaf per bale (the tag, and a hash of that party's own file for the bale), one Merkle root on-chain under its own issuer, and a certificate that lists the leaves, just as the classing office does. A bale's journey is its proof at each party, each checked against that party's own certificate.
+
+In the demo the warehouse never received bale 13, so the warehouse's and the mill's reports do not list it:
+
+| Bale | Gin | Classing | Warehouse | Mill |
+|---|---|---|---|---|
+| DEMOGIN01-0042-007 | recorded | recorded (certificate since replaced) | recorded | recorded |
+| DEMOGIN01-0042-013 | recorded | recorded (certificate since replaced) | not listed | not listed |
+
+"Not listed" is a gap to ask about, not proof the bale was never there: a party can leave a bale out, and the chain cannot show a bale that was never recorded. What the chain does show is that the warehouse committed, at a time it cannot change, to exactly the bales it did list.
+
 ### Checking one bale in the verifier
 
 The public verifier has a `/bale` page. The reader drops the bale's **proof file** (and the bale's own file, if they have it), and the page checks the certificate the proof names as any certificate is checked, with the bale's proof added. It says one of five things: the bale is covered; covered, but the certificate was replaced; not covered; the file is not the one recorded; or the certificate could not be relied on. The bale's file is read on the device and never uploaded.
@@ -117,7 +130,7 @@ It proves a record was made by an authorized key, existed by a recorded time, is
 - **One issuer in the first prototype.** `pnpm demo:cotton` has all four parties as signers under one issuer (the network operator). `pnpm demo:cotton-network` (above) gives each party an issuer of its own.
 - **Who may be in a lot's history.** The list of parties (above) is the lot authority's word, and the authority is a trusted party. A party's record outside the list is named, not hidden, and the verdict does not change. Nothing yet serves the list from the lab API or shows it in the public verifier; the demo and `coa-verify` do. `pyverify`, the second verifier, does not read state mode at all.
 - **A lot authority is a new trusted party.** It cannot forge a record, but it decides what a lot's reference is, and a lost key splits history (the issuer metadata can declare a key lost). Who runs it is a governance question for the co-op, not a technical one.
-- **Bales only at the classing step.** The classing office commits to every bale in a Merkle root. The gin, warehouse and mill records are still one per lot; a bale's movement between parties is not yet its own record.
+- **A bale's journey is checked party by party.** Each party's proof is checked against that party's own certificate, which the demo does. The public verifier's `/bale` page checks one certificate on one host; a page that follows a bale across the parties (their hosts, and who to trust at each) is not built.
 - **The lab's host serves the proof, and the QR is only a link.** Nothing prints the QR for a bale yet (the console makes the certificate's QR, not a bale's), and a mill must trust that the tag it scans is the bale it holds (below).
 - **A bale's proof does not tie the bale in hand to the tag.** It proves the classing office committed to that bale's data at that time. That the physical bale is the tagged one is a tag-and-seal problem outside the chain.
 - **No cotton vocabulary in the schema.** Cotton matrices, an HVI panel code, PIB tags and party roles would be a protocol change and need the spec, the vectors and both verifiers updated.
