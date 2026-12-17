@@ -4,6 +4,7 @@ import { MultiEndpointReader } from "@vcoa/chain";
 import {
   type AuditPackageReport,
   batchAuthorityPolicy,
+  believeLicensedLabs,
   type ChainAccess,
   checkIssuerBinding,
   EFFECTIVE,
@@ -12,6 +13,7 @@ import {
   IssuerMetadataSchema,
   type IssuerRef,
   KIND,
+  networkReport,
   normalizeId26,
   PROTOCOL_VERSION,
   type PublishedSeal,
@@ -40,6 +42,7 @@ import { createPublicClient, http, type PublicClient } from "viem";
 import { formatAudit, formatIssuer, formatReplay, formatResult } from "./format.ts";
 import { joinPath, hashFile as nodeHashFile, listFiles as nodeListFiles } from "./node-io.ts";
 import { type LeafFiles, rehash } from "./rehash.ts";
+import { formatReport, reportHtml } from "./report.ts";
 
 export const EXIT: Readonly<Record<Verdict, number>> = {
   VALID: 0,
@@ -82,6 +85,7 @@ const USAGE = `Usage:
   coa-verify seal <domain | base URL> --rpc <url> --seal-rpc <url> [--from <block>] [--to <block>]
   coa-verify audit <package.zip | folder> [--files <raw data folder>] [options]
   coa-verify replay <domain | base URL | seals folder> [bundle.json ...] --seal-rpc <url> [options]
+  coa-verify report --regulator <chain>:<registry>:<issuer>@<base URL> --rpc <url> [--since <date>] [--until <date>] [--names <file>] [--html | --json]
 
 Options:
   --rpc <url>          records-chain RPC endpoint; give two or more, run by different parties.
@@ -106,6 +110,10 @@ Options:
                        fetched from the base URL, believed only if the regulator recorded it
                        on-chain and has not revoked it, and says whether the record's issuer is
                        on it (spec 14.1). A warning, never the verdict.
+  --since, --until <YYYY-MM-DD>
+                       report: count only records recorded from, and before, these UTC dates
+  --names <file>       report: JSON, issuer id to the lab's name, as the regulator calls it
+  --html               report: print the report as a page (one file, no script)
   --sealer <chain>:<registry>:<issuer>
                        replay: a sealer to trust (repeatable); by default those the lab's
                        metadata names. A replay never reads the records chain: no --rpc.
@@ -138,6 +146,10 @@ function parse(argv: string[]) {
       sealer: { type: "string", multiple: true },
       "lot-authority": { type: "string", multiple: true },
       regulator: { type: "string", multiple: true },
+      since: { type: "string" },
+      until: { type: "string" },
+      names: { type: "string" },
+      html: { type: "boolean" },
       json: { type: "boolean" },
       "single-rpc": { type: "boolean" },
       dev: { type: "boolean" },
@@ -172,6 +184,7 @@ export async function runCli(argv: string[], io: CliIO): Promise<number> {
     if (first === "seal") return await sealCommand(rest, values, io);
     if (first === "audit") return await auditCommand(rest, values, io);
     if (first === "replay") return await replayCommand(rest, values, io);
+    if (first === "report") return await reportCommand(values, io);
     return await verifyCommand(first as string, values, io);
   } catch (e) {
     if (e instanceof UsageError) {
@@ -897,6 +910,95 @@ function blockArg(v: string | undefined, name: string): number | undefined {
   const n = Number(v);
   if (!Number.isSafeInteger(n) || n < 0) throw new UsageError(`--${name} must be a block number`);
   return n;
+}
+
+function dateArg(v: string | undefined, name: string): number | undefined {
+  if (v === undefined) return undefined;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || Number.isNaN(Date.parse(v)))
+    throw new UsageError(`--${name} must be a date, YYYY-MM-DD`);
+  return Math.floor(Date.parse(`${v}T00:00:00Z`) / 1000);
+}
+
+/**
+ * The regulator's view (spec 14.1, item 3): the regulator's list of licensed labs is fetched and
+ * believed only if the regulator recorded it on-chain and has not revoked it; then every log each
+ * listed lab's registry emitted is read and summarised. It needs the chain and the regulator's
+ * list, and nothing from any lab.
+ */
+async function reportCommand(v: Options, io: CliIO): Promise<number> {
+  const regs = regulatorsOf(v);
+  if (regs.length !== 1) throw new UsageError("report needs exactly one --regulator");
+  const reg = regs[0] as LotAuthority;
+  const since = dateArg(v.since, "since");
+  const until = dateArg(v.until, "until");
+  const fail = (message: string, code: number) => {
+    io.out(v.json ? JSON.stringify({ error: message }) : message);
+    return code;
+  };
+  let names: Record<string, string> = {};
+  if (v.names !== undefined) {
+    try {
+      names = JSON.parse(new TextDecoder().decode(await io.readFile(v.names))) as Record<
+        string,
+        string
+      >;
+    } catch {
+      throw new UsageError('--names is a JSON file: { "<issuer id>": "<name>" }');
+    }
+  }
+  const chain = makeChain(v, io, reg.ref.chainId);
+  const url = `${reg.baseUrl}/public/v1/licensed-labs`;
+  let served: FetchResponse;
+  try {
+    served = await io.fetch(url);
+  } catch (e) {
+    return fail(`could not fetch ${url}: ${(e as Error).message}`, EXIT.ERROR);
+  }
+  if (served.status !== 200)
+    return fail(
+      `the regulator publishes no list of licensed labs (${url}: HTTP ${served.status})`,
+      EXIT.ERROR,
+    );
+  try {
+    const snap = await chain.snapshot(reg.ref.chainId, reg.ref.registry);
+    if (snap.logs === undefined) return fail("this chain access cannot read logs", EXIT.ERROR);
+    const believed = await believeLicensedLabs(snap, reg.ref, safeJson(served.bytes));
+    if (!believed.ok) return fail(believed.reason, EXIT.INVALID);
+    const ids = [
+      ...new Set(
+        believed.labs
+          .filter((l) => l.chainId === reg.ref.chainId && l.registry === reg.ref.registry)
+          .map((l) => l.issuerId),
+      ),
+    ].sort((a, b) => a - b);
+    const labs = [];
+    for (const issuerId of ids) {
+      const name = names[String(issuerId)];
+      labs.push({
+        issuerId,
+        ...(name === undefined ? {} : { name }),
+        logs: await snap.logs(issuerId, 0, snap.blockNumber),
+      });
+    }
+    const report = networkReport(labs, {
+      ...(since === undefined ? {} : { from: since }),
+      ...(until === undefined ? {} : { to: until }),
+    });
+    const ctx = {
+      regulator: names[String(reg.ref.issuerId)] ?? `issuer ${reg.ref.issuerId}`,
+      generatedAt: (io.now ?? (() => Math.floor(Date.now() / 1000)))(),
+    };
+    io.out(
+      v.json
+        ? JSON.stringify(report, null, 2)
+        : v.html
+          ? reportHtml(report, ctx)
+          : formatReport(report, ctx),
+    );
+    return 0;
+  } catch (e) {
+    return fail(`could not read the chain: ${(e as Error).message}`, EXIT.ERROR);
+  }
 }
 
 async function sealCommand(rest: string[], v: Options, io: CliIO): Promise<number> {

@@ -12,6 +12,12 @@ Until launch no lab uses the system, so the impact is stated for the record and 
 
 ## Unreleased
 
+## 0.12.2 (2026-12-17)
+
+The regulator's view of the chain. Additive: no protocol or contract change. Validation impact: **None** for a lab: a read-only tool that reads the chain and no lab's system.
+
+- **P12.3: the regulator's read-only report (spec 14.1).** `coa-verify report --regulator <chain>:<registry>:<issuer>@<URL>` fetches the regulator's list of licensed labs, believes it only if the regulator recorded it and has not revoked it, reads every log each listed lab's registry emitted, and reports (text, `--json`, or `--html`, one page with no script): per lab, records by kind and by month, how long a sample takes to a report (median and 90th percentile), COAs by purpose and how many are retests, superseded or revoked, and the batches more than one lab recorded under, with who. It holds no result and says so, and a rate is a count of records, not a judgement. `--since` and `--until` bound the window; `--names` gives the regulator's names for its labs. In the core, `networkReport` (pure, over decoded registry events) and `believeLicensedLabs` (the check `issuer.licensed` uses, now shared). The replayed chain used in tests now reports the highest block of its logs as its block number. Requests for audit packages are not on the chain and are not in the report. Not built: a live console with a login; this is the report it would show.
+
 ## 0.12.1 (2026-12-17)
 
 The state's side of state mode, as a service. Additive: no protocol or contract change. Validation impact: **Assess**: a new process and a new client path; nothing that changes what verifies.

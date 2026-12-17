@@ -78,10 +78,15 @@ export class ReplayChain implements ChainAccess {
     const finalized = this.finalized;
     const get = (id: number) => states.get(id);
     const raw = this.raw.get(`${chainId}:${registry}`);
+    // The latest block any replayed log is in: what a reader of the real chain would report as the
+    // block it pinned, so a read of every log up to it sees them all.
+    let latest = 0;
+    for (const logs of raw?.values() ?? [])
+      for (const l of logs) latest = Math.max(latest, l.blockNumber);
     return {
       chainId,
       registry,
-      blockNumber: 0,
+      blockNumber: latest,
       getRecord: async (id, h) => get(id)?.getRecord(h),
       getSigner: async (id, s) =>
         get(id)?.signer(s) ?? { validFrom: 0, validUntil: 0, invalidFrom: 0 },

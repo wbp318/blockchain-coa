@@ -213,6 +213,34 @@ async function read<T>(what: string, fn: () => Promise<T>): Promise<T> {
 }
 
 /** Read a record and cross-check the contract's effective status against 7.3. */
+/**
+ * A regulator's list of licensed labs (14.1), believed only if it is the regulator's own list and
+ * the regulator has recorded it as a Statement and not revoked it: a host that serves the list
+ * cannot add a lab. Throws Unreadable if the chain cannot be read.
+ */
+export async function believeLicensedLabs(
+  snap: RegistrySnapshot,
+  regulator: IssuerRef,
+  raw: unknown,
+): Promise<{ ok: true; labs: IssuerRef[] } | { ok: false; reason: string }> {
+  const doc = validateDocument(LicensedLabsSchema, raw);
+  if (!doc.ok || !sameIssuer(doc.value.regulator, regulator)) {
+    return { ok: false, reason: "the list the regulator serves is not its list of licensed labs" };
+  }
+  const listed = await readRecord(snap, regulator.issuerId, computeRecordHash(doc.value));
+  if (
+    listed === undefined ||
+    listed.record.kind !== KIND.Statement ||
+    STATUS_NAMES[listed.effective] !== "active"
+  ) {
+    return {
+      ok: false,
+      reason: "the list the regulator serves is not one it has recorded, or it was revoked",
+    };
+  }
+  return { ok: true, labs: doc.value.labs };
+}
+
 async function readRecord(
   snap: RegistrySnapshot,
   issuerId: number,
@@ -1061,22 +1089,12 @@ export async function verifyExtended(
           continue;
         }
         if (raw === undefined) continue;
-        const doc = validateDocument(LicensedLabsSchema, raw);
-        if (!doc.ok || !sameIssuer(doc.value.regulator, regulator)) {
-          refused = "the list the regulator serves is not its list of licensed labs";
+        const believed = await believeLicensedLabs(snap, regulator, raw);
+        if (!believed.ok) {
+          refused = believed.reason;
           continue;
         }
-        // Believed only if the regulator recorded it, and has not revoked it.
-        const listed = await readRecord(snap, regulator.issuerId, computeRecordHash(doc.value));
-        if (
-          listed === undefined ||
-          listed.record.kind !== KIND.Statement ||
-          STATUS_NAMES[listed.effective] !== "active"
-        ) {
-          refused = "the list the regulator serves is not one it has recorded, or it was revoked";
-          continue;
-        }
-        const licensed = doc.value.labs.some(
+        const licensed = believed.labs.some(
           (l) =>
             l.chainId === ctx.at.chainId &&
             l.registry === ctx.at.registry &&
