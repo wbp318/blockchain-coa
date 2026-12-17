@@ -10,7 +10,9 @@ Every release, newest first: what changed, and its validation impact, which tell
 
 Until launch no lab uses the system, so the impact is stated for the record and for practice.
 
-## Unreleased
+## 0.10.3 (2026-12-17)
+
+The cotton prototype grows: a vocabulary in the schema (a protocol change, made before launch, additive), a lot's parties, bale records at every party, a bale proof the lab host serves, and `coa-verify --lot-authority`. No contract change. Validation impact: **Re-qualify**, because the schema every verifier reads changed (a lab that records nothing for cotton sees no difference).
 
 - **`coa-verify --lot-authority`.** The command line verifier takes a lot's batch authority, as `<chain id>:<registry>:<issuer id>@<base URL>` (repeatable): it accepts only those authorities for a lot's reference, reads the lot's history across every issuer that recorded under it (spec 14.1, state mode), and fetches each authority's metadata from its base URL, believing it only if it matches the on-chain `metadataHash`. Opt-in; without the flag nothing changes. The core verifier is unchanged. Validation impact: **Assess** (the verification path gains an option nobody has to use).
 - **Cotton vocabulary in the schema (a protocol change, before launch).** The code lists grew: matrices `cotton-lint` and `cottonseed`, panel code `hvi`, party roles `ginner`, `warehouse`, `merchant` and `mill`, tracking scheme `pbi` (a cotton bale's Permanent Bale Identification number: after normalization exactly twelve digits), and evidence kind `bale-record` (spec 6.2, 6.3, 6.4). Additive: no existing record, hash or batch reference changes, and every test vector but `batch-refs.json` (which gains PBI cases and invalid ones) is unchanged. `@vcoa/core`, `pyverify`, the JSON Schemas, the console and the verifier (English and Spanish) are updated together. The lists are closed, so a verifier built before this change refuses a record that uses a new value; the cotton demos use them. The contract is unchanged. Validation impact: **Re-qualify**, because the schema every verifier reads changed, though a lab that records nothing for cotton sees no difference.
