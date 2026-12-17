@@ -1143,7 +1143,7 @@ Turns approved records into on-chain records. It is the only component allowed t
 
 A static single-page application. Every check in 6.7 runs in the visitor's browser using the `core` library.
 
-**Routes.** `/` (drop a file, a proof bundle saved from a result page with or without its file, or type an id); `/v/{coaId}` and `/V/{COAID}` (QR landing); `/about` (what a result does and does not prove); `/independent` (how to verify without this site); `/bale` (check one bale of a lot: a bale proof file against the certificate that lists it, 6.4); `/bale/{coaId}/{leafHash}` (what a QR on a bale tag leads to: the proof is fetched from this host, `GET /coas/{coaId}/evidence/{leafHash}`, and checked at once).
+**Routes.** `/` (drop a file, a proof bundle saved from a result page with or without its file, or type an id); `/v/{coaId}` and `/V/{COAID}` (QR landing); `/about` (what a result does and does not prove); `/independent` (how to verify without this site); `/bale` (check one bale of a lot: a bale proof file against the certificate that lists it, 6.4); `/journey` (follow a bale across the parties: a file naming each party's host, certificate, and the bale's tag, each checked on that party's host and against the issuer its domain names); `/bale/{coaId}/{leafHash}` (what a QR on a bale tag leads to: the proof is fetched from this host, `GET /coas/{coaId}/evidence/{leafHash}`, and checked at once).
 
 **The result page, top to bottom.**
 

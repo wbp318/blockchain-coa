@@ -31,7 +31,7 @@ replaces it. A visitor may bring their own endpoints with `?rpc=<url>&rpc=<url>`
 
 ## Routes
 
-`/` (drop a file or a saved proof bundle, or type an id or link), `/v/{coaId}` and `/V/{COAID}` (the QR landing), `/bale` (check one bale), `/about`,
+`/` (drop a file or a saved proof bundle, or type an id or link), `/v/{coaId}` and `/V/{COAID}` (the QR landing), `/bale` (check one bale), `/journey` (follow a bale across the parties), `/about`,
 `/independent`. English and Spanish: `?lang=es`, else the browser's preference; nothing is stored.
 
 ## One bale
@@ -45,6 +45,33 @@ replaces it. A visitor may bring their own endpoints with `?rpc=<url>&rpc=<url>`
 The page fetches the certificate the file names and checks it as any certificate is, with the bale's proof added, then says one of five things (`baleVerdict` in [src/verify.ts](src/verify.ts)): the bale is covered (the certificate is genuine and current, it lists the bale, and the proof leads to a root on the chain); covered but the certificate was replaced; not covered; the bale's file is not the one its record commits to; or the certificate could not be relied on. The bale's file is hashed on the device and never uploaded; only the lab's own URLs are fetched. The page says what it cannot show: that the bale in hand is the tagged one, or that the values were measured correctly. A saved proof is checked by [test/bale.test.ts](test/bale.test.ts), against a certificate with an evidence root on a replayed chain.
 
 `/bale/{coaId}/{leafHash}` is the page a QR on a bale tag leads to: it fetches the proof from this host (`GET /public/v1/coas/{coaId}/evidence/{leafHash}`) and checks it at once, and the reader can still drop the bale's own file onto it. The host's answer must be for the certificate and the bale in the link; one that answers with another bale's proof is refused ("not this bale's proof"). If the lab has no proof for that bale, or its root is not on the blockchain yet, the page says so.
+
+## Following a bale across the parties
+
+`/journey` takes a **journey file**, one step per party that handled a bale:
+
+```json
+{ "type": "bale-journey", "v": 1, "steps": [
+  { "base": "https://gin.example", "coaId": "<the gin's certificate>", "tag": "<the bale's tag>" },
+  { "base": "https://warehouse.example", "coaId": "…", "tag": "…" }
+] }
+```
+
+A step names the party's verification host, its certificate, and the bale by its tag (the label the
+certificate gives its evidence) or by its leaf's fingerprint (`leaf`). For each step the page checks
+the certificate on that party's own host, with the issuer its domain names (a host other than this
+page's has no pinned issuer: the same domain trust as any link, 6.5), and then finds the bale in it
+and checks its proof as `/bale` does. It says, per party: covered; covered but the certificate was
+replaced; the certificate does not list the bale; not covered; or why not (the server could not be
+reached, the proof is not on the blockchain yet, the answer was not this bale's proof). A certificate
+that is genuine and does not list the bale is a gap, said by the party's own record on the
+blockchain; it is a gap to ask about, not proof the bale was never there. The steps must all be for
+the same bale, and the page warns if they are not.
+
+The file chooses the parties, so the page shows who each one is (its name and domain, from its
+certificate) and says so: the reader decides whether they are the parties that should be handling
+the bale. Hosts must be https (http only for localhost). `pnpm demo:cotton-network` writes two
+journey files and runs this code on them against four hosts of its own.
 
 ## The result
 

@@ -11,11 +11,15 @@ import {
   baleVerdict,
   type Env,
   fetchBaleProof,
+  type JourneyRow,
+  type JourneyState,
   type Progress,
   readBaleProof,
+  readJourney,
   verifyBale,
   verifyBundle,
   verifyFile,
+  verifyJourney,
   verifyLink,
 } from "./verify.ts";
 
@@ -168,6 +172,121 @@ const BALE_TONE: Record<BaleVerdict, [string, string]> = {
   FILE_MISMATCH: ["v-invalid", "✗"],
   CERTIFICATE: ["v-error", "!"],
 };
+
+const JOURNEY_TONE: Record<JourneyState, [string, string]> = {
+  covered: ["v-valid", "✓"],
+  coveredReplaced: ["v-valid_superseded", "!"],
+  notListed: ["v-superseded", "?"],
+  notCovered: ["v-invalid", "✗"],
+  certificate: ["v-error", "!"],
+  waiting: ["v-pending", "…"],
+  unreachable: ["v-error", "!"],
+  unreadable: ["v-error", "!"],
+};
+
+/**
+ * One bale across the parties (spec 6.4): a journey file names each party's host, certificate and
+ * the bale's leaf; each is checked as one bale is, and a party that has no proof for the bale shows
+ * as a gap to ask about. The file chooses the parties, so who each is is shown.
+ */
+export function Journey({ env }: { env: Env }) {
+  const { t } = useT();
+  const [over, setOver] = useState(false);
+  const [bad, setBad] = useState(false);
+  const [rows, setRows] = useState<JourneyRow[]>();
+  const [total, setTotal] = useState(0);
+  useTitle(t.journey.title);
+
+  const check = async (list: FileList | null | undefined) => {
+    const f = [...(list ?? [])].find(isBundle);
+    if (f === undefined) return;
+    const file = readJourney(new Uint8Array(await f.arrayBuffer()));
+    if (file === "unreadable") {
+      setBad(true);
+      setRows(undefined);
+      return;
+    }
+    setBad(false);
+    setRows([]);
+    setTotal(file.steps.length);
+    await verifyJourney(file, env, setRows);
+  };
+
+  const finished = rows !== undefined && rows.length === total && total > 0;
+  const nameOf = (r: JourneyRow) => r.party ?? new URL(r.step.base).host;
+  const covered = rows?.filter((r) => r.state === "covered" || r.state === "coveredReplaced") ?? [];
+  const gaps = rows?.filter((r) => r.state === "notListed") ?? [];
+  const tags = [...new Set(rows?.flatMap((r) => (r.tag === undefined ? [] : [r.tag])) ?? [])];
+  return (
+    <>
+      <h1>{t.journey.title}</h1>
+      <p>{t.journey.intro}</p>
+      <label
+        className={`drop${over ? " over" : ""}`}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setOver(true);
+        }}
+        onDragLeave={() => setOver(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setOver(false);
+          void check(e.dataTransfer.files);
+        }}
+      >
+        <span className="drop-title">{t.journey.drop}</span>
+        <span>{t.journey.choose}</span>
+        <input type="file" onChange={(e) => void check(e.target.files)} />
+      </label>
+      <p className="hint">{t.journey.caution}</p>
+      {bad && (
+        <p className="warn" role="alert">
+          {t.journey.bad}
+        </p>
+      )}
+      <p role="status" className="visually-hidden">
+        {finished ? t.journey.summary(covered.length, total) : rows ? t.journey.checking : ""}
+      </p>
+      {rows !== undefined && rows.length > 0 && (
+        <>
+          <h2>{finished ? t.journey.summary(covered.length, total) : t.journey.checking}</h2>
+          {tags.length > 1 && <p className="warn">{t.journey.tagsDiffer(tags)}</p>}
+          {finished && gaps.length > 0 && (
+            <p className="warn">{t.journey.gaps(gaps.map(nameOf))}</p>
+          )}
+          <table className="list">
+            <caption className="visually-hidden">{t.journey.title}</caption>
+            <thead>
+              <tr>
+                <th scope="col">{t.journey.party}</th>
+                <th scope="col">{t.journey.tag}</th>
+                <th scope="col">{t.journey.result}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r, i) => {
+                const tone = JOURNEY_TONE[r.state];
+                return (
+                  <tr key={`${r.step.base}${r.step.coaId}${i}`}>
+                    <th scope="row">
+                      {nameOf(r)}
+                      {r.domain ? <span className="note"> ({r.domain})</span> : null}
+                    </th>
+                    <td>{r.tag ?? "—"}</td>
+                    <td className={tone[0]}>
+                      <span aria-hidden="true">{tone[1]}</span> {t.journey.states[r.state]}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          <p className="note">{t.journey.limits}</p>
+        </>
+      )}
+    </>
+  );
+}
 
 /** One bale (spec 6.4): its proof file, and optionally its own file, against its certificate. */
 export function Bale({

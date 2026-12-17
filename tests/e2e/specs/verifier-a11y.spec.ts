@@ -51,6 +51,7 @@ for (const lang of ["en", "es"] as const) {
         ? [
             ["/", /^Verify a COA$/],
             ["/bale", /^Check one bale · Verify a COA$/],
+            ["/journey", /^Follow a bale · Verify a COA$/],
             ["/about", /^What a result means · Verify a COA$/],
             ["/independent", /^Check without this site · Verify a COA$/],
             ["/nowhere", /^Page not found · Verify a COA$/],
@@ -60,6 +61,7 @@ for (const lang of ["en", "es"] as const) {
         : [
             ["/", /^Verificar un COA$/],
             ["/bale", /^Verificar una paca · Verificar un COA$/],
+            ["/journey", /^Seguir una paca · Verificar un COA$/],
             ["/about", /^Qué significa un resultado · Verificar un COA$/],
             ["/independent", /^Verificar sin este sitio · Verificar un COA$/],
             ["/nowhere", /^Página no encontrada · Verificar un COA$/],
@@ -87,7 +89,7 @@ test.describe("at 320 CSS pixels (a 1280-pixel window at 400%)", () => {
     page,
   }) => {
     for (const lang of ["en", "es"]) {
-      for (const path of ["/", "/bale", "/about", "/independent"]) {
+      for (const path of ["/", "/bale", "/journey", "/about", "/independent"]) {
         await page.goto(`${path}?lang=${lang}`);
         await noSidewaysScroll(page);
       }

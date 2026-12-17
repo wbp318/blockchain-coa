@@ -556,3 +556,177 @@ export function baleVerdict(p: Progress): BaleVerdict | undefined {
   if (p.bale.fileMatches === false) return "FILE_MISMATCH";
   return full.verdict === "VALID_SUPERSEDED" ? "OK_SUPERSEDED" : "OK";
 }
+
+// ---------------------------------------------------------------------------
+// One bale across the parties (spec 6.4): a journey file names, for each party that handled the
+// bale, its host, its certificate, and the bale's tag. Each step is checked on that party's own
+// host, against the issuer its domain names: the certificate as any is, then the bale's proof in
+// it. A certificate that is genuine and does not list the bale is a gap, said by the chain's own
+// record. The file chooses the parties, so the page says who each one is and the reader judges
+// whether they are the parties that should be there.
+
+/** A journey file: one step per party. */
+export interface JourneyFile {
+  type: "bale-journey";
+  v: 1;
+  steps: JourneyStep[];
+}
+
+/**
+ * One party's certificate, on the party's own verification host, and the bale in it: by its tag (the
+ * label the certificate gives its evidence), or by its leaf's fingerprint, or both.
+ */
+export interface JourneyStep {
+  base: string;
+  coaId: string;
+  tag?: string;
+  leaf?: string;
+}
+
+/** What one step came to. */
+export type JourneyState =
+  | "covered"
+  | "coveredReplaced"
+  | "notListed"
+  | "notCovered"
+  | "certificate"
+  | "waiting"
+  | "unreachable"
+  | "unreadable";
+
+export interface JourneyRow {
+  step: JourneyStep;
+  state: JourneyState;
+  /** Who the party is, once its certificate was read: its name and domain, and the bale's tag. */
+  party?: string;
+  domain?: string;
+  tag?: string;
+}
+
+const HTTPS_BASE = /^https:\/\/[A-Za-z0-9.-]+(?::[0-9]{1,5})?(?:\/[A-Za-z0-9._~%-]+)*$/;
+const DEV_BASE = /^http:\/\/(?:localhost|127\.0\.0\.1)(?::[0-9]{1,5})?$/;
+
+/** A journey file, or why not: https hosts (http only for localhost), ids, and a tag or a leaf. */
+export function readJourney(bytes: Uint8Array): JourneyFile | "unreadable" {
+  let doc: unknown;
+  try {
+    doc = parseJsonBytes(bytes);
+  } catch {
+    return "unreadable";
+  }
+  const d = doc as { type?: unknown; v?: unknown; steps?: unknown } | null;
+  if (d?.type !== "bale-journey" || d.v !== 1 || !Array.isArray(d.steps)) return "unreadable";
+  if (d.steps.length === 0 || d.steps.length > 20) return "unreadable";
+  const steps: JourneyStep[] = [];
+  for (const s of d.steps as {
+    base?: unknown;
+    coaId?: unknown;
+    tag?: unknown;
+    leaf?: unknown;
+  }[]) {
+    if (typeof s?.base !== "string" || typeof s.coaId !== "string") return "unreadable";
+    const base = s.base.replace(/\/+$/, "");
+    const coaId = normalizeId26(s.coaId);
+    if (!(HTTPS_BASE.test(base) || DEV_BASE.test(base)) || coaId === undefined) return "unreadable";
+    const tag = s.tag;
+    const leaf = typeof s.leaf === "string" ? s.leaf.toLowerCase() : undefined;
+    if (tag !== undefined && (typeof tag !== "string" || tag.length === 0 || tag.length > 200))
+      return "unreadable";
+    if (s.leaf !== undefined && (leaf === undefined || !/^[0-9a-f]{64}$/.test(leaf)))
+      return "unreadable";
+    if (tag === undefined && leaf === undefined) return "unreadable";
+    steps.push({
+      base,
+      coaId,
+      ...(tag === undefined ? {} : { tag }),
+      ...(leaf === undefined ? {} : { leaf }),
+    });
+  }
+  return { type: "bale-journey", v: 1, steps };
+}
+
+/**
+ * A step's environment: its own host. A host other than this page's has no pinned issuer and no
+ * state: the issuer is the one its domain names, as for any link (6.5).
+ */
+function stepEnv(env: Env, base: string): Env {
+  if (base === env.base) return env;
+  const { pin: _pin, recordsRegistries: _regs, state: _state, ...config } = env.config;
+  return { ...env, base, config };
+}
+
+/** What a bale check comes to, as one step of a journey. */
+function stateOf(v: BaleVerdict | undefined): JourneyState {
+  if (v === "OK") return "covered";
+  if (v === "OK_SUPERSEDED") return "coveredReplaced";
+  if (v === "NOT_LISTED" || v === "FILE_MISMATCH") return "notCovered";
+  return "certificate";
+}
+
+/**
+ * Check each step in turn, reporting after each with the rows so far. The party's certificate is
+ * checked first. If it is genuine and its record does not list the bale, that is a gap to ask
+ * about, not proof the bale was never there; if it lists the bale, the bale's proof is fetched from
+ * the party's host and checked as one bale is.
+ */
+export async function verifyJourney(
+  file: JourneyFile,
+  env: Env,
+  report: (rows: JourneyRow[]) => void,
+): Promise<void> {
+  const rows: JourneyRow[] = [];
+  const done = (row: JourneyRow) => {
+    rows.push(row);
+    report([...rows]);
+  };
+  for (const step of file.steps) {
+    const e = stepEnv(env, step.base);
+    let cert: Progress = { stage: "resolving" };
+    await verifyLink(step.coaId, e, (p) => {
+      cert = p;
+    });
+    const md = cert.bundle?.issuerMetadata;
+    const who = {
+      ...((md?.name ?? cert.bundle?.record.lab.name) === undefined
+        ? {}
+        : { party: (md?.name ?? cert.bundle?.record.lab.name) as string }),
+      ...(md?.domain === undefined ? {} : { domain: md.domain }),
+    };
+    const verdict = cert.full?.verdict;
+    if (cert.bundle === undefined || (verdict !== "VALID" && verdict !== "VALID_SUPERSEDED")) {
+      done({
+        step,
+        state: cert.failure === "unreachable" ? "unreachable" : "certificate",
+        ...who,
+      });
+      continue;
+    }
+    // The bale's leaf in this certificate: the one the step names, or the one labelled with its tag.
+    const listed = (cert.bundle.record as { evidence?: { leaf: string; label?: string }[] })
+      .evidence;
+    const leaf = step.leaf ?? listed?.find((x) => x.label === step.tag)?.leaf;
+    if (leaf === undefined || !(listed ?? []).some((x) => x.leaf === leaf)) {
+      done({
+        step,
+        state: "notListed",
+        ...who,
+        ...(step.tag === undefined ? {} : { tag: step.tag }),
+      });
+      continue;
+    }
+    const got = await fetchBaleProof(e, step.coaId, leaf);
+    if (typeof got === "string") {
+      done({ step, state: got === "missing" ? "notListed" : got, ...who });
+      continue;
+    }
+    let last: Progress = { stage: "resolving" };
+    await verifyBale(got, undefined, e, (p) => {
+      last = p;
+    });
+    const tag = last.bale?.tag;
+    // The bale the proof is for must be the one asked for.
+    const state =
+      step.tag !== undefined && tag !== step.tag ? "unreadable" : stateOf(baleVerdict(last));
+    done({ step, state, ...who, ...(tag === undefined ? {} : { tag }) });
+  }
+}

@@ -14,6 +14,7 @@ const en = {
     label: "Main",
     home: "Verify",
     bale: "Check a bale",
+    journey: "Follow a bale",
     about: "What this proves",
     independent: "Check without this site",
   },
@@ -350,6 +351,39 @@ const en = {
     limits:
       "This shows that the certificate's issuer recorded this bale, unchanged, when the certificate was issued. It does not show that the bale in your hands is the bale with this tag, or that the values were measured correctly.",
   },
+  /** One bale across the parties that handled it. */
+  journey: {
+    title: "Follow a bale",
+    intro:
+      "A bale passes through a gin, a classing office, a warehouse and a mill, and each can record it. Drop a journey file here to check the bale at each party: its certificate, and that the certificate lists this bale. Each party is checked on its own server and its own record on the blockchain, on this device.",
+    drop: "Drop a bale journey file here",
+    choose: "or choose a file",
+    caution:
+      "The file chooses which parties are checked. Look at who each one is, and whether they are the parties that should be handling this bale.",
+    bad: "That is not a bale journey file.",
+    checking: "Checking each party…",
+    summary: (covered: number, total: number) =>
+      `This bale is covered by ${covered} of ${total} ${total === 1 ? "party" : "parties"}`,
+    gaps: (names: string[]) =>
+      `${names.join(", ")} ${names.length === 1 ? "does" : "do"} not list this bale on ${names.length === 1 ? "its" : "their"} certificate. That is a gap to ask about, not proof the bale was never there.`,
+    tagsDiffer: (tags: string[]) =>
+      `Warning: these steps are for different bales (${tags.join(", ")}).`,
+    party: "Party",
+    tag: "Bale tag",
+    result: "Result",
+    states: {
+      covered: "Covered by the party's certificate",
+      coveredReplaced: "Covered, but the party has replaced the certificate",
+      notListed: "The party's certificate does not list this bale",
+      notCovered: "Not covered: the certificate does not list this bale",
+      certificate: "The certificate could not be relied on",
+      waiting: "Not on the blockchain yet",
+      unreachable: "The party's server could not be reached",
+      unreadable: "The party's server did not answer with this bale's proof",
+    },
+    limits:
+      "Each result shows that the party recorded the bale, unchanged, when it issued its certificate. It does not show that the bale in your hands is the bale with this tag, or that a party recorded every bale it handled.",
+  },
   notFound: { title: "Page not found", body: "There is no page here.", home: "Check a COA" },
 };
 
@@ -363,6 +397,7 @@ const es: Strings = {
     label: "Principal",
     home: "Verificar",
     bale: "Verificar una paca",
+    journey: "Seguir una paca",
     about: "Qué demuestra",
     independent: "Verificar sin este sitio",
   },
@@ -694,6 +729,38 @@ const es: Strings = {
     noFile: "ninguno",
     limits:
       "Esto demuestra que el emisor del certificado registró esta paca, sin cambios, cuando emitió el certificado. No demuestra que la paca que usted tiene sea la que lleva esta etiqueta, ni que los valores se hayan medido correctamente.",
+  },
+  journey: {
+    title: "Seguir una paca",
+    intro:
+      "Una paca pasa por una desmotadora, una oficina de clasificación, un almacén y una hilandería, y cada una puede registrarla. Suelte aquí un archivo de recorrido para comprobar la paca en cada parte: su certificado, y que el certificado incluya esta paca. Cada parte se verifica en su propio servidor y en su propio registro en la cadena de bloques, en este dispositivo.",
+    drop: "Suelte aquí un archivo de recorrido de paca",
+    choose: "o elija un archivo",
+    caution:
+      "El archivo elige qué partes se verifican. Fíjese en quién es cada una, y si son las partes que deberían manejar esta paca.",
+    bad: "Ese no es un archivo de recorrido de paca.",
+    checking: "Verificando cada parte…",
+    summary: (covered: number, total: number) =>
+      `Esta paca está cubierta por ${covered} de ${total} ${total === 1 ? "parte" : "partes"}`,
+    gaps: (names: string[]) =>
+      `${names.join(", ")} no ${names.length === 1 ? "incluye" : "incluyen"} esta paca en ${names.length === 1 ? "su" : "su"} certificado. Es una brecha por la que preguntar, no una prueba de que la paca nunca estuvo allí.`,
+    tagsDiffer: (tags: string[]) =>
+      `Advertencia: estos pasos son de pacas distintas (${tags.join(", ")}).`,
+    party: "Parte",
+    tag: "Etiqueta de la paca",
+    result: "Resultado",
+    states: {
+      covered: "Cubierta por el certificado de la parte",
+      coveredReplaced: "Cubierta, pero la parte reemplazó el certificado",
+      notListed: "El certificado de la parte no incluye esta paca",
+      notCovered: "No cubierta: el certificado no incluye esta paca",
+      certificate: "No se puede confiar en el certificado",
+      waiting: "Aún no está en la cadena de bloques",
+      unreachable: "No se pudo contactar al servidor de la parte",
+      unreadable: "El servidor de la parte no respondió con la prueba de esta paca",
+    },
+    limits:
+      "Cada resultado muestra que la parte registró la paca, sin cambios, cuando emitió su certificado. No muestra que la paca que usted tiene sea la de esta etiqueta, ni que una parte haya registrado todas las pacas que manejó.",
   },
   notFound: {
     title: "Página no encontrada",
