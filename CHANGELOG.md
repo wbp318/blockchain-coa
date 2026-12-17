@@ -12,6 +12,12 @@ Until launch no lab uses the system, so the impact is stated for the record and 
 
 ## Unreleased
 
+## 0.12.6 (2026-12-17)
+
+The regulator's live console. Additive: no protocol or contract change. Validation impact: **None** for a lab: a tool of the regulator's own that reads the chain.
+
+- **The regulator's live console (`coa-verify console`).** The report of `coa-verify report`, kept fresh and served behind a password, as a process of the regulator's own with no key, no database and no lab's results. Login is HTTP Basic against a salted scrypt hash (`COA_CONSOLE_PASSWORD_HASH`, made with `coa-verify console --make-hash` from `COA_CONSOLE_PASSWORD`, never a flag); five wrong passwords in fifteen minutes lock an address out (429), and the browser's first empty request is not counted; every comparison is constant-time. The password is in every request, so it listens on loopback unless `--behind-tls` says a TLS proxy is in front, and then it refuses any request not marked `x-forwarded-proto: https` and sets HSTS. The report is read again when older than `--refresh` seconds (default 600), one request at a time; a refresh that fails shows the last good report under a banner that says so and why, and with none yet the console says it has none (503). A wrong flag or an unreachable chain fails at start-up. Read-only: GET and HEAD, `/`, `/report.json`, and an unauthenticated `/healthz`. No protocol or contract change. Validation impact: **None** for a lab (a tool of the regulator's).
+
 ## 0.12.5 (2026-12-17)
 
 Follow-ups to Phase 12. Additive: no protocol or contract change. Validation impact: **Assess**.
