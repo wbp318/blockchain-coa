@@ -3,7 +3,7 @@
 // printed on the COA, so COA responses are Cache-Control: private and reachable only by whoever
 // holds the link, the record hash, or the file; and none of it is for search engines (T16).
 import { HASH_RE, normalizeId26 } from "@vcoa/core";
-import { coas, organizations, type Tx } from "@vcoa/db";
+import { coas, evidenceBatches, evidenceLeaves, organizations, type Tx } from "@vcoa/db";
 import { and, desc, eq, inArray, type SQL, sql } from "drizzle-orm";
 import type { Context } from "hono";
 import { cors } from "hono/cors";
@@ -128,6 +128,50 @@ export function publicRoutes(ctx: Ctx): void {
     "The bundle for a file's SHA-256, for someone who holds the file",
     "/public/v1/coas/by-file/:sha256",
     (c) => eq(coas.fileSha256, hashParam(c, "sha256")),
+  );
+
+  // A bale's proof (spec 6.4), for the reader of a bale tag whose QR leads to the verifier's /bale
+  // page: the evidence proof of a leaf the served COA lists, once its batch's root is on-chain, in
+  // the file the page reads. Reachable only by whoever holds both the COA's id and the leaf's
+  // fingerprint, and only for a leaf the COA's record lists.
+  registry.add(
+    app,
+    {
+      method: "get",
+      path: "/public/v1/coas/:coaId/evidence/:leafHash",
+      summary:
+        "The evidence proof of one leaf (a bale) that a COA lists, as the verifier's bale page reads it; 409 while the leaf's root is not on-chain",
+      access: "public",
+      mutating: false,
+      tags: ["public"],
+    },
+    async (c) => {
+      const org = await orgFor(c);
+      const leafHash = hashParam(c, "leafHash");
+      const found = await db.withOrg(org.id, async (tx) => {
+        const coa = await servedCoa(tx, coaIdWhere(c));
+        const listed = (coa.record as { evidence?: { leaf: string }[] } | null)?.evidence ?? [];
+        if (!listed.some((e) => e.leaf === leafHash)) return undefined;
+        const [row] = await tx
+          .select({ proof: evidenceLeaves.proof, batchState: evidenceBatches.state })
+          .from(evidenceLeaves)
+          .leftJoin(evidenceBatches, eq(evidenceBatches.id, evidenceLeaves.batchId))
+          .where(and(eq(evidenceLeaves.orgId, org.id), eq(evidenceLeaves.leafHash, leafHash)));
+        return row === undefined ? undefined : { coaId: coa.coaId, ...row };
+      });
+      if (found === undefined) throw new Problem(404, "Not found", "no such evidence on this COA");
+      if (
+        found.proof === null ||
+        (found.batchState !== "recorded" && found.batchState !== "finalized")
+      ) {
+        throw new Problem(409, "Not recorded yet", "the leaf's batch root is not on-chain yet");
+      }
+      return c.json(
+        { type: "bale-proof", v: 1, coaId: found.coaId, proof: found.proof },
+        200,
+        PRIVATE,
+      );
+    },
   );
 
   registry.add(

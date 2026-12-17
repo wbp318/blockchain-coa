@@ -1,12 +1,12 @@
 // Routes (spec 9.4): / (drop a file or type an id), /v/{coaId} and /V/{COAID} (the QR landing),
-// /bale (check one bale), /about, /independent. No router library: the app has six routes.
+// /bale (check one bale), /bale/{coaId}/{leaf} (a bale tag's QR), /about, /independent. No router library: the app has six routes.
 import { normalizeId26, parseLink } from "@vcoa/core";
 import { useEffect, useState } from "react";
 
 export type Route =
   | { name: "home" }
   | { name: "verify"; id: string }
-  | { name: "bale" }
+  | { name: "bale"; link?: { coaId: string; leaf: string } }
   | { name: "about" }
   | { name: "independent" }
   | { name: "missing" };
@@ -15,6 +15,14 @@ export function parseRoute(pathname: string): Route {
   const p = pathname.replace(/\/+$/, "") || "/";
   if (p === "/") return { name: "home" };
   if (p.toLowerCase() === "/bale") return { name: "bale" };
+  // A bale tag's QR: the COA's id and the bale's fingerprint; the proof comes from this host.
+  const b = /^\/bale\/([^/]+)\/([0-9a-fA-F]{64})$/i.exec(p);
+  if (b) {
+    const coaId = normalizeId26(decodeURIComponent(b[1] as string));
+    return coaId === undefined
+      ? { name: "missing" }
+      : { name: "bale", link: { coaId, leaf: (b[2] as string).toLowerCase() } };
+  }
   if (p.toLowerCase() === "/about") return { name: "about" };
   if (p.toLowerCase() === "/independent") return { name: "independent" };
   // The QR form is uppercase (6.8); both lead here, with the id normalized as in 6.1.

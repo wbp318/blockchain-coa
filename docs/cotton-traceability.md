@@ -94,6 +94,8 @@ This is the protocol's evidence mechanism (spec 6.4), used for bales; nothing in
 
 The public verifier has a `/bale` page. The reader drops the bale's **proof file** (and the bale's own file, if they have it), and the page checks the certificate the proof names as any certificate is checked, with the bale's proof added. It says one of five things: the bale is covered; covered, but the certificate was replaced; not covered; the file is not the one recorded; or the certificate could not be relied on. The bale's file is read on the device and never uploaded.
 
+A bale tag can carry a QR that leads straight there: `<verification host>/bale/<coaId>/<leaf fingerprint>`. The page fetches the proof from the lab's own host (`GET /public/v1/coas/<coaId>/evidence/<leaf>`, served only for a leaf the certificate lists, and only once its root is on the blockchain) and checks it at once; the reader can add the bale's own file afterwards. The lab's host cannot pass off another bale's proof: the page refuses an answer that is not for the certificate and bale in the link.
+
 The proof file is `{ "type": "bale-proof", "v": 1, "coaId", "proof" }`, where `proof` is the evidence proof of spec 6.4. `pnpm demo:cotton-network` writes one, and the bale's own file, to `demo-output/` to try it with. See [apps/verifier/README.md](../apps/verifier/README.md).
 
 ## What it uses, and what it does not change
@@ -111,7 +113,7 @@ It proves a record was made by an authorized key, existed by a recorded time, is
 - **A lot authority is a new trusted party.** It cannot forge a record, but it decides what a lot's reference is, and a lost key splits history (the issuer metadata can declare a key lost). Who runs it is a governance question for the co-op, not a technical one.
 - **The CLI does not choose the parties.** `coa-verify --lot-authority` reads a lot across issuers, but like the core verifier it lists every issuer that recorded under the reference; deciding which of them are parties of the lot is still the reader's (see above).
 - **Bales only at the classing step.** The classing office commits to every bale in a Merkle root. The gin, warehouse and mill records are still one per lot; a bale's movement between parties is not yet its own record.
-- **No way yet to hand a mill a proof.** The `/bale` page takes a proof file; a lab endpoint that serves one, or a QR on the bale tag that leads to it, is not built.
+- **The lab's host serves the proof, and the QR is only a link.** Nothing prints the QR for a bale yet (the console makes the certificate's QR, not a bale's), and a mill must trust that the tag it scans is the bale it holds (below).
 - **A bale's proof does not tie the bale in hand to the tag.** It proves the classing office committed to that bale's data at that time. That the physical bale is the tagged one is a tag-and-seal problem outside the chain.
 - **No cotton vocabulary in the schema.** Cotton matrices, an HVI panel code, PIB tags and party roles would be a protocol change and need the spec, the vectors and both verifiers updated.
 - **Fictional data only.**

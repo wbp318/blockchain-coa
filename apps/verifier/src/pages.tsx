@@ -5,9 +5,12 @@ import { useT } from "./i18n.ts";
 import { Result, Status, verdictTitle } from "./Result.tsx";
 import { idFromInput, navigate } from "./router.ts";
 import {
+  type BaleFetch,
+  type BaleProofFile,
   type BaleVerdict,
   baleVerdict,
   type Env,
+  fetchBaleProof,
   type Progress,
   readBaleProof,
   verifyBale,
@@ -167,13 +170,44 @@ const BALE_TONE: Record<BaleVerdict, [string, string]> = {
 };
 
 /** One bale (spec 6.4): its proof file, and optionally its own file, against its certificate. */
-export function Bale({ env }: { env: Env }) {
+export function Bale({
+  env,
+  link,
+}: {
+  env: Env;
+  link?: { coaId: string; leaf: string } | undefined;
+}) {
   const { t } = useT();
+  // The proof a link led to, kept so the bale's own file can be added to it afterwards.
+  const [linked, setLinked] = useState<BaleProofFile>();
+  const [problem, setProblem] = useState<Exclude<BaleFetch, BaleProofFile>>();
   const [over, setOver] = useState(false);
   const [bad, setBad] = useState(false);
   const [progress, setProgress] = useState<Progress>();
   const verdict = progress && baleVerdict(progress);
   useTitle(verdict ? t.bale.verdict[verdict]?.[0] : t.bale.title);
+
+  // Arriving by a bale tag's QR: fetch the proof from this host and check it at once.
+  useEffect(() => {
+    if (link === undefined) return;
+    let current = true;
+    setLinked(undefined);
+    setProblem(undefined);
+    setProgress({ stage: "hashing" });
+    void fetchBaleProof(env, link.coaId, link.leaf).then((p) => {
+      if (!current) return;
+      if (typeof p === "string") {
+        setProblem(p);
+        setProgress(undefined);
+        return;
+      }
+      setLinked(p);
+      void verifyBale(p, undefined, env, (x) => current && setProgress(x));
+    });
+    return () => {
+      current = false;
+    };
+  }, [env, link?.coaId, link?.leaf]);
 
   /** The proof file (.json), and the bale's own file if the reader has it. */
   const check = async (list: FileList | null | undefined) => {
@@ -181,13 +215,15 @@ export function Bale({ env }: { env: Env }) {
     const proofFile = files.find(isBundle);
     const baleFile = files.find((f) => !isBundle(f));
     if (files.length === 0) return;
-    const proof = proofFile && readBaleProof(new Uint8Array(await proofFile.arrayBuffer()));
+    // With no proof file, the bale's own file is added to the proof the link led to.
+    const proof = proofFile ? readBaleProof(new Uint8Array(await proofFile.arrayBuffer())) : linked;
     if (proof === undefined || proof === "unreadable") {
       setBad(true);
       setProgress(undefined);
       return;
     }
     setBad(false);
+    setProblem(undefined);
     setProgress({ stage: "hashing" });
     // Read and hashed here; the bale's file never leaves this device (9.4).
     const bytes = baleFile ? new Uint8Array(await baleFile.arrayBuffer()) : undefined;
@@ -223,8 +259,13 @@ export function Bale({ env }: { env: Env }) {
         />
       </label>
       <p className="hint" id="bale-hint">
-        {t.bale.fileHint}
+        {linked ? t.bale.fileHintLinked : t.bale.fileHint}
       </p>
+      {problem && (
+        <p className="warn" role="alert">
+          {t.bale.problems[problem]}
+        </p>
+      )}
       {bad && (
         <p className="warn" role="alert">
           {t.bale.bad}

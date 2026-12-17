@@ -501,6 +501,28 @@ export async function verifyBale(
   await verifyLink(proofFile.coaId, env, (p) => report({ ...p, bale }), [proofFile.proof]);
 }
 
+/** A bale's proof as this host serves it, or why not. */
+export type BaleFetch = BaleProofFile | "missing" | "waiting" | "unreachable" | "unreadable";
+
+/**
+ * The proof of one bale from the lab's host, as a bale tag's QR leads to it. The answer must be
+ * for the COA and the bale asked for: a host cannot hand over another bale's proof as this one's.
+ */
+export async function fetchBaleProof(env: Env, coaId: string, leaf: string): Promise<BaleFetch> {
+  let r: { status: number; bytes: Uint8Array };
+  try {
+    r = await env.fetchBytes(`${env.base}/public/v1/coas/${coaId}/evidence/${leaf}`);
+  } catch {
+    return "unreachable";
+  }
+  if (r.status === 404) return "missing";
+  if (r.status === 409) return "waiting";
+  if (r.status !== 200) return "unreachable";
+  const p = readBaleProof(r.bytes);
+  if (p === "unreadable" || p.coaId !== coaId || p.proof.leafHash !== leaf) return "unreadable";
+  return p;
+}
+
 export type BaleVerdict = "OK" | "OK_SUPERSEDED" | "NOT_LISTED" | "FILE_MISMATCH" | "CERTIFICATE";
 
 /**

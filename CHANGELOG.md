@@ -13,6 +13,7 @@ Until launch no lab uses the system, so the impact is stated for the record and 
 ## Unreleased
 
 - **`coa-verify --lot-authority`.** The command line verifier takes a lot's batch authority, as `<chain id>:<registry>:<issuer id>@<base URL>` (repeatable): it accepts only those authorities for a lot's reference, reads the lot's history across every issuer that recorded under it (spec 14.1, state mode), and fetches each authority's metadata from its base URL, believing it only if it matches the on-chain `metadataHash`. Opt-in; without the flag nothing changes. The core verifier is unchanged. Validation impact: **Assess** (the verification path gains an option nobody has to use).
+- **A bale tag's QR leads to the proof.** The lab's verification host serves a bale's evidence proof, `GET /public/v1/coas/{coaId}/evidence/{leafHash}`, for a leaf the published COA lists once its root is on-chain (`404` otherwise, `409` while it waits), and the verifier gains `/bale/{coaId}/{leafHash}`, which fetches it from the host and checks it at once. The page refuses an answer that is for another bale or certificate. English and Spanish. Additive: no protocol or contract change, and the recording path is untouched. Validation impact: **Assess**.
 - **Console: a long address in an alert.** A signer address in a dashboard alert no longer widens the page on a phone (the cause of the occasional failure of the 320-pixel check). Styling only. Validation impact: **None**.
 
 ## 0.10.2 (2026-12-16)

@@ -218,6 +218,7 @@ authentication (any credentials sent are ignored), `Access-Control-Allow-Origin:
 | `GET /coas/{coaId}` | The proof bundle, `Cache-Control: private`. Without `anchor` until recorded, so the verifier shows `PENDING`. `404` if unknown or not issued, `410` if unpublished. |
 | `GET /coas/{coaId}/file` | The exact file bytes |
 | `GET /coas/by-record/{recordHash}`, `GET /coas/by-file/{sha256}` | The bundle for a record hash or a file hash (the newest issued COA with that file) |
+| `GET /coas/{coaId}/evidence/{leafHash}` | The evidence proof of one leaf the COA's record lists (a bale), as the verifier's `/bale` page reads it, `Cache-Control: private`. `404` if the COA does not list the leaf, `409` while the leaf's root is not on-chain. |
 | `GET /issuer`, and `/.well-known/coa-issuer.json` | The active issuer metadata document |
 | `GET /config` | Chain, registry, `issuerId`, and suggested RPC endpoints (`rpcHints`), as hints |
 | `GET /seals` | Every seal recorded on the seal chain, oldest first: the document, its hash, the transaction, when it was recorded (spec 8.5). `404` if the issuer does not seal. |

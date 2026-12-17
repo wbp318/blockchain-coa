@@ -30,6 +30,14 @@ describe("routes", () => {
     expect(parseRoute("/About")).toEqual({ name: "about" });
     expect(parseRoute("/bale")).toEqual({ name: "bale" });
     expect(parseRoute("/Bale/")).toEqual({ name: "bale" });
+    // A bale tag's QR: the COA's id and the bale's fingerprint.
+    const leaf = "ab".repeat(32);
+    expect(parseRoute(`/bale/${ID}/${leaf.toUpperCase()}`)).toEqual({
+      name: "bale",
+      link: { coaId: ID, leaf },
+    });
+    expect(parseRoute(`/bale/${ID}/short`)).toEqual({ name: "missing" });
+    expect(parseRoute(`/bale/not-an-id/${leaf}`)).toEqual({ name: "missing" });
     expect(parseRoute("/independent")).toEqual({ name: "independent" });
     expect(parseRoute("/elsewhere")).toEqual({ name: "missing" });
   });
@@ -373,6 +381,15 @@ describe("the bale page", () => {
       expect(html).not.toContain('class="verdict');
     });
   }
+
+  test("every reason a bale's proof could not be fetched has its words in both languages", () => {
+    for (const lang of ["en", "es"] as const) {
+      const p = STRINGS[lang].bale.problems;
+      expect(Object.keys(p).sort()).toEqual(["missing", "unreachable", "unreadable", "waiting"]);
+      for (const words of Object.values(p)) expect(words.length).toBeGreaterThan(0);
+      expect(STRINGS[lang].bale.fileHintLinked.length).toBeGreaterThan(0);
+    }
+  });
 
   test("every bale verdict has its words in both languages", () => {
     for (const lang of ["en", "es"] as const) {

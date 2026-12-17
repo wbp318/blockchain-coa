@@ -291,7 +291,16 @@ const en = {
     choose: "or choose a file",
     fileHint:
       "Have the bale's own file too? Drop it with the proof. It is read on this device and never uploaded, and is compared with what the proof commits to.",
+    fileHintLinked:
+      "Have the bale's own file? Drop it here. It is read on this device and never uploaded, and is compared with what the proof commits to.",
     bad: "That is not a bale proof file.",
+    problems: {
+      missing:
+        "This lab has no proof for that bale under that certificate. Check the tag's link, or ask the lab.",
+      waiting: "The lab has not recorded this bale's proof on the blockchain yet. Try again later.",
+      unreachable: "The lab's server could not be reached. Try again later.",
+      unreadable: "The lab's server answered with something that is not this bale's proof.",
+    },
     checking: "Checking the bale…",
     certificate: "The certificate this bale is listed in",
     verdict: {
@@ -611,7 +620,18 @@ const es: Strings = {
     choose: "o elija un archivo",
     fileHint:
       "¿Tiene también el archivo de la paca? Suéltelo junto con la prueba. Se lee en este dispositivo, nunca se sube, y se compara con lo que la prueba registra.",
+    fileHintLinked:
+      "¿Tiene el archivo de la paca? Suéltelo aquí. Se lee en este dispositivo, nunca se sube, y se compara con lo que la prueba registra.",
     bad: "Ese no es un archivo de prueba de paca.",
+    problems: {
+      missing:
+        "Este laboratorio no tiene una prueba para esa paca en ese certificado. Revise el enlace de la etiqueta o consulte al laboratorio.",
+      waiting:
+        "El laboratorio aún no registró la prueba de esta paca en la cadena de bloques. Inténtelo más tarde.",
+      unreachable: "No se pudo contactar al servidor del laboratorio. Inténtelo más tarde.",
+      unreadable:
+        "El servidor del laboratorio respondió con algo que no es la prueba de esta paca.",
+    },
     checking: "Verificando la paca…",
     certificate: "El certificado en el que figura esta paca",
     verdict: {
