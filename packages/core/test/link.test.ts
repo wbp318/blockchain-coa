@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
+  buildBaleLink,
   buildLink,
   buildQrContent,
   isQrAlphanumeric,
@@ -68,6 +69,28 @@ describe("verification link (6.8)", () => {
     `https://user@verify.examplelab.com/v/${ID}`,
   ])("parse rejects %s", (url) => {
     expect(() => parseLink(url)).toThrow(ProtocolError);
+  });
+});
+
+describe("a bale tag's link (6.4, 6.8)", () => {
+  const LEAF = "ab".repeat(32);
+  test("<base>/bale/<coaId>/<leaf>, used as it is", () => {
+    expect(buildBaleLink(BASE, ID, LEAF)).toBe(`${BASE}/bale/${ID}/${LEAF}`);
+    expect(buildBaleLink(`${BASE}/v1`, ID, LEAF)).toBe(`${BASE}/v1/bale/${ID}/${LEAF}`);
+  });
+  test("refuses a bad base, a bad id, or a leaf that is not a lowercase fingerprint", () => {
+    const code = (f: () => unknown) => {
+      try {
+        f();
+      } catch (e) {
+        return (e as ProtocolError).code;
+      }
+      return undefined;
+    };
+    expect(code(() => buildBaleLink("http://example.com", ID, LEAF))).toBe("link.base");
+    expect(code(() => buildBaleLink(BASE, "nope", LEAF))).toBe("link.id");
+    expect(code(() => buildBaleLink(BASE, ID, LEAF.toUpperCase()))).toBe("link.leaf");
+    expect(code(() => buildBaleLink(BASE, ID, "ab"))).toBe("link.leaf");
   });
 });
 

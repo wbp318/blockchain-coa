@@ -55,7 +55,7 @@ import {
 import { type Env, Problem } from "../http.ts";
 import { type OrgContext, orgContext } from "../org.ts";
 import { decodeCursor, LimitSchema, page, parseQuery } from "../paging.ts";
-import { qrContent, qrPng, qrSvg } from "../qr.ts";
+import { baleQrContent, qrContent, qrPng, qrSvg } from "../qr.ts";
 
 type CoaRow = typeof coas.$inferSelect;
 type Obj = Record<string, unknown>;
@@ -1190,6 +1190,39 @@ export function coaRoutes(ctx: Ctx): void {
           return orgContext(tx, p.orgId);
         });
         const text = qrContent(org.verifyBaseUrl, coaId);
+        return format === "svg"
+          ? c.body(await qrSvg(text), 200, { "content-type": "image/svg+xml" })
+          : c.body(new Uint8Array(await qrPng(text)), 200, { "content-type": "image/png" });
+      },
+    );
+  }
+
+  // A bale tag's QR (spec 6.4, 6.8): for a leaf this COA lists, the link to the verifier's page for
+  // that bale, which fetches the proof from the lab's host and checks it.
+  for (const format of ["svg", "png"] as const) {
+    registry.add(
+      app,
+      {
+        method: "get",
+        path: `/api/v1/coas/:coaId/evidence/:leafHash/qr.${format}`,
+        summary: `QR artwork for a bale the COA lists: the link to its verification page (${format.toUpperCase()})`,
+        access: "read",
+        mutating: false,
+        tags: ["coas"],
+      },
+      async (c) => {
+        const p = ctx.principal(c);
+        const coaId = coaIdParam(c);
+        const leaf = (c.req.param("leafHash") ?? "").toLowerCase();
+        const org = await db.withOrg(p.orgId, async (tx) => {
+          const row = await findCoa(tx, coaId);
+          const listed =
+            ((row.record ?? row.draft) as { evidence?: { leaf: string }[] } | null)?.evidence ?? [];
+          if (!listed.some((e) => e.leaf === leaf))
+            throw new Problem(404, "Not found", "this COA does not list that evidence");
+          return orgContext(tx, p.orgId);
+        });
+        const text = baleQrContent(org.verifyBaseUrl, coaId, leaf);
         return format === "svg"
           ? c.body(await qrSvg(text), 200, { "content-type": "image/svg+xml" })
           : c.body(new Uint8Array(await qrPng(text)), 200, { "content-type": "image/png" });

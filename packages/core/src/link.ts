@@ -25,6 +25,19 @@ export function buildLink(baseUrl: string, id: Id26): string {
 }
 
 /**
+ * A bale tag's link: <verifyBaseUrl>/bale/<coaId>/<leaf fingerprint>, what a QR on the tag leads to
+ * (6.4, 6.8). The verifier fetches the bale's proof from the host and checks it. It is used as it
+ * is in a QR, not uppercased: the leaf is lowercase hexadecimal.
+ */
+export function buildBaleLink(baseUrl: string, id: Id26, leafHash: string): string {
+  checkBase(baseUrl);
+  if (!isId26(id)) throw new ProtocolError("link.id", `not a canonical Id26: ${id}`);
+  if (!/^[0-9a-f]{64}$/.test(leafHash))
+    throw new ProtocolError("link.leaf", `not a leaf fingerprint: ${leafHash}`);
+  return `${baseUrl}/bale/${id}/${leafHash}`;
+}
+
+/**
  * The QR form: the link in uppercase. Refuses a base URL with characters outside QR
  * alphanumeric mode. A base URL with a path is uppercased too, so its host must serve that
  * path case-insensitively (6.8).

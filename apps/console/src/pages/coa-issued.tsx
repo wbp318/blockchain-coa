@@ -27,6 +27,15 @@ const PROGRESS: Record<string, string> = {
   unpublished: "Unpublished: the record stays on the blockchain, but the lab no longer serves it.",
 };
 
+/** Print the sheet of bale tags rather than the certificate's: a class on the page says which. */
+function printBaleTags(): void {
+  document.body.classList.add("print-bale-tags");
+  window.addEventListener("afterprint", () => document.body.classList.remove("print-bale-tags"), {
+    once: true,
+  });
+  print();
+}
+
 const str = (v: unknown) => (v === undefined || v === null ? "" : String(v));
 
 export function CoaIssued({
@@ -44,6 +53,8 @@ export function CoaIssued({
   const number = str(getPath(r, "report.number")) || coa.coaId;
   const base = `/api/v1/coas/${coa.coaId}`;
   const evidence = evidenceOf(r);
+  // A bale's tag carries a QR that leads to its page in the verifier (spec 6.4, 6.8).
+  const bales = evidence.filter((e) => e.kind === "bale-record");
   const [packageError, setPackageError] = useState<unknown>();
   const product = str(getPath(r, "sample.name"));
   const lot = str(getPath(r, "sample.batch.number")) || str(getPath(r, "sample.tracking.id"));
@@ -159,9 +170,39 @@ export function CoaIssued({
                       {(EVIDENCE_KIND_LABELS[e.kind] ?? e.kind).toLowerCase()}, leaf{" "}
                       <Hash value={e.leaf} />
                     </span>
+                    {e.kind === "bale-record" && (
+                      <>
+                        {" "}
+                        <a
+                          href={`${base}/evidence/${e.leaf}/qr.png`}
+                          aria-label={`Bale tag QR for ${e.label ?? e.leaf.slice(0, 12)} (PNG)`}
+                          download={`qr-${e.label ?? e.leaf.slice(0, 12)}.png`}
+                        >
+                          Bale tag QR (PNG)
+                        </a>
+                        {" · "}
+                        <a
+                          href={`${base}/evidence/${e.leaf}/qr.svg`}
+                          aria-label={`Bale tag QR for ${e.label ?? e.leaf.slice(0, 12)} as a vector (SVG)`}
+                          download={`qr-${e.label ?? e.leaf.slice(0, 12)}.svg`}
+                        >
+                          (SVG)
+                        </a>
+                      </>
+                    )}
                   </li>
                 ))}
               </ul>
+              {bales.length > 0 && (
+                <p>
+                  <button type="button" className="link" onClick={() => printBaleTags()}>
+                    Print a sheet of the {bales.length} bale tag QR codes
+                  </button>{" "}
+                  <span className="muted">
+                    each leads to that bale's page in the verifier, which checks it against this COA
+                  </span>
+                </p>
+              )}
             </>
           )}
           <h2>On the blockchain</h2>
@@ -215,6 +256,19 @@ export function CoaIssued({
         <summary>The record as recorded</summary>
         <pre>{JSON.stringify(r, null, 2)}</pre>
       </details>
+
+      {/* Shown only when the bale tags are printed: each bale's QR code and its tag. */}
+      <div className="print-tags" aria-hidden="true">
+        <p className="print-lab">{str(getPath(r, "lab.name"))}</p>
+        <ul>
+          {bales.map((e) => (
+            <li key={e.leaf}>
+              <img src={`${base}/evidence/${e.leaf}/qr.svg`} alt="" width={160} height={160} />
+              <p>{e.label ?? e.leaf.slice(0, 12)}</p>
+            </li>
+          ))}
+        </ul>
+      </div>
 
       {/* Shown only when printed: the QR code large, with what it is for. */}
       <div className="print-sheet" aria-hidden="true">

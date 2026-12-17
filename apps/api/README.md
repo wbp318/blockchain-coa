@@ -151,6 +151,7 @@ chain catches up seconds later, and the verifier shows "Recording in progress" u
 | `POST /coas/{coaId}/unpublish` | approver, fresh second factor | `{reason}`. The file and bundle stop being served and the public endpoints answer `410`; the on-chain record remains (9.8). |
 | `GET /coas`, `GET /coas/{coaId}` | read | List (filters `state`, `intakeId`, `labSampleId`) and read; a draft carries its findings |
 | `GET /coas/{coaId}/file`, `qr.svg`, `qr.png`, `bundle` | read | The exact file; QR artwork (the link in uppercase, QR alphanumeric mode); the proof bundle (6.6) once approved |
+| `GET /coas/{coaId}/evidence/{leafHash}/qr.svg`, `qr.png` | read | QR artwork for a bale the COA lists: the link `<verifyBaseUrl>/bale/<coaId>/<leafHash>` as is. `404` if the COA does not list the leaf. |
 
 A draft is the lab's part of the record. The service sets the envelope (`type`, `v`, `nonce`, `issuer`),
 `coaId`, `file`, `sample.intake`, `report.revision`, and `report.supersedes`, and refuses a draft that
