@@ -21,7 +21,7 @@ const TARGETS: Record<string, number> = {
 
 describe("gas snapshot", async () => {
   it("measures each call and checks spec 7.6 and the snapshot", async () => {
-    const { viem } = await network.create();
+    const { viem, networkHelpers } = await network.create();
     const reg = await viem.deployContract("CoaRegistry");
     const pub = await viem.getPublicClient();
     const [admin, signer] = (await viem.getWalletClients()).map((w) => w.account);
@@ -55,6 +55,10 @@ describe("gas snapshot", async () => {
         },
       ),
     );
+    // The signer's validFrom is the block's time when given as 0, and it is calldata of a later call:
+    // a byte of it that happens to be zero costs 4 gas and any other 16, so a wall-clock time made
+    // the snapshot differ between runs. A fixed time makes it the same on every run.
+    await networkHelpers.time.setNextBlockTimestamp(1_800_000_000);
     await measure(
       "setSigner: new signer",
       reg.write.setSigner([1n, signer.address, 0, 0], { account: admin }),

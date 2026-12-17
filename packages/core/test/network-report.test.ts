@@ -77,8 +77,8 @@ describe("the regulator's report (14.1)", () => {
       records: { intakes: 1, coas: 3, evidenceRoots: 0, statements: 1, seals: 0 },
     });
     expect(one?.byMonth).toEqual([
-      { month: "2026-11", intakes: 1, coas: 2 },
-      { month: "2026-12", intakes: 0, coas: 1 },
+      { month: "2026-11", intakes: 1, coas: 2, statements: 0 },
+      { month: "2026-12", intakes: 0, coas: 1, statements: 1 },
     ]);
     expect(two?.records).toMatchObject({ intakes: 1, coas: 1 });
     expect(three?.records).toEqual({
@@ -90,6 +90,19 @@ describe("the regulator's report (14.1)", () => {
     });
     expect(three?.coas.retestRate).toBeNull();
     expect(r.source).toEqual({ labs: 3, events: 8 });
+  });
+
+  test("a month that is over with COAs and no Statement is named; one with a Statement, or not over, is not", () => {
+    const after = Date.UTC(2027, 0, 5) / 1000;
+    const [one, two] = networkReport(world(), { now: after }).labs;
+    // Lab 1 recorded a Statement in December and none in November; lab 2 recorded none at all.
+    expect(one?.silentMonths).toEqual(["2026-11"]);
+    expect(two?.silentMonths).toEqual(["2026-11"]);
+    // In the middle of December, December is not over and so is not named.
+    const mid = networkReport(world(), { now: Date.UTC(2026, 11, 20) / 1000 }).labs[0];
+    expect(mid?.silentMonths).toEqual(["2026-11"]);
+    // Without a time, nothing is named: whether a month is over is not on the chain.
+    expect(networkReport(world()).labs[0]?.silentMonths).toEqual([]);
   });
 
   test("retests, supersession and revocation, each over the lab's COAs", () => {

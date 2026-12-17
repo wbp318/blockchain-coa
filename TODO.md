@@ -86,7 +86,21 @@ Found while building, each with where it is described. None lets anyone forge, a
 - [x] **P12.3** The regulator's read-only console, as `coa-verify report` (text, JSON, or a page with no script). A live console with a login is not built.
 - [x] **P12.4** Transparency reports.
 - [x] **P12.5** Brand acknowledgments.
-- [ ] **Flaky gas snapshot.** `packages/contracts/test/gas.ts` passes `validFrom`, read from the chain's wall-clock time, to `invalidateSigner`, so its calldata gas changes by 12 when a byte of the timestamp is zero (seen once on Linux CI, 34346 against 34334; no contract code had changed). Pin the block time in that test.
+- [x] **Flaky gas snapshot** (found on 0.12.4's CI, fixed in 0.12.5). `packages/contracts/test/gas.ts` took `validFrom` from the chain's wall-clock time, so `invalidateSigner`'s calldata gas moved by 12 when a byte of it was zero. The block time is now fixed (`setNextBlockTimestamp`), and the snapshot holds 34334.
+- [x] **Transparency gap, partly** (0.12.5): a lab that publishes no report is named by the regulator's report when it recorded COAs in a month that is over and no Statement of any kind (`silentMonths`). A Statement is not necessarily a report, so `coa-verify transparency` stays the check, and a lab that records some other Statement hides its silence.
+- [x] **Authority key custody** (0.12.5): the keys can be sealed under the master key, in the same sealed store as the lab API's VRF keys (`key:create --sealed`, `key:rotate`, `AUTHORITY_KEYS_SECRET`). The master key itself, in the operator's vault, is still the operator's to hold.
+
+### What Phase 12 does not do, and why
+
+Recorded so it is not mistaken for done:
+
+- **Audit-package requests are not in the regulator's report.** They are not on the chain; each lab has them in its own audit log (9.3). A report of them needs each lab to publish a count, which is a new document and a decision about what a lab discloses.
+- **A brand acknowledgment narrows threat T4 and does not close it.** The brand's word that a COA is for its lot is not proof that the product in a hand is that lot. Only a physical tie (a tag on the bale or the package) does that, which is the cotton bale tag's job and has no cannabis counterpart yet.
+- **A transparency report does not say a lab's results were right.** It says what the lab recorded, and that nothing was left out.
+- **The regulator's list and a lab's licence are the regulator's word.** The chain shows who recorded it and when; it cannot show that the regulator licensed the lab by law.
+- **The authority is one more trusted party.** A state's verifier trusts its key; the service limits and logs who asks, and cannot prove it signed honestly beyond the proof's own check.
+- **The verifier's main bundle is 108.5 KB gzipped, against a budget of 110 KB.** The next feature that adds to it needs a cut elsewhere first.
+- **Releases 0.10.0 to 0.10.5 carry no `validation-pack`;** 0.12.0 onward do (CLAUDE.md asks for it).
 
 ## Watch
 

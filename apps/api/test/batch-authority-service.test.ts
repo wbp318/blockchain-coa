@@ -11,7 +11,7 @@ import {
   signBatchRef,
   verifyBatchProof,
 } from "@vcoa/core";
-import { organizations } from "@vcoa/db";
+import { MemorySecretStore, organizations } from "@vcoa/db";
 import { eq, sql } from "drizzle-orm";
 import { describe, expect, test } from "vitest";
 import {
@@ -20,11 +20,16 @@ import {
   createBatchAuthorityService,
   httpBatchAuthority,
   issuerArg,
+  keysToJson,
   licensedFromFile,
   mintLabToken,
+  newAuthorityKeys,
+  openSealedKeys,
   parseKeys,
   parseLabs,
   publicKeys,
+  rotateAuthorityKeys,
+  sealKeys,
 } from "../src/index.ts";
 import { intakeBody, makeEnv, signedIn } from "./helpers.ts";
 
@@ -228,6 +233,61 @@ describe("the keys and credentials files", () => {
   test("an issuer on the command line", () => {
     expect(issuerArg(`31337:${REG.toUpperCase().replace("0X", "0x")}:9`)).toEqual(STATE);
     expect(() => issuerArg("nope")).toThrow();
+  });
+});
+
+describe("key custody", () => {
+  test("a new authority's keys are sealed, opened, and checked as a keys file is", async () => {
+    const vault = new MemorySecretStore();
+    const { keys, publicKey } = newAuthorityKeys("k1");
+    const ref = await sealKeys(vault, "authority-keys-1", keys);
+    expect(ref).toMatch(/authority-keys-1/);
+    const opened = await openSealedKeys(vault, ref);
+    expect(opened.map((k) => [k.id, k.status])).toEqual([["k1", "active"]]);
+    expect(publicKeys(opened)["k1"]).toBe(publicKey);
+    // A secret that is not a keys file is refused when it is opened, not at the first request.
+    const bad = await vault.put("not-keys", new TextEncoder().encode('{"keys":[]}'));
+    await expect(openSealedKeys(vault, bad)).rejects.toThrow();
+  });
+
+  test("a rotation makes a new key active and keeps the old one, retired, so its proofs still check", async () => {
+    const vault = new MemorySecretStore();
+    const first = newAuthorityKeys("k1");
+    const next = rotateAuthorityKeys(first.keys, "k2");
+    expect(next.keys.map((k) => [k.id, k.status])).toEqual([
+      ["k1", "retired"],
+      ["k2", "active"],
+    ]);
+    expect(publicKeys(next.keys)).toEqual({ k1: first.publicKey, k2: next.publicKey });
+    expect(() => rotateAuthorityKeys(next.keys, "k2")).toThrow(/already/);
+    // A service on the new keys signs with the new key; the retired one does not sign.
+    const ref = await sealKeys(vault, "authority-keys-2", next.keys);
+    const app = createBatchAuthorityService({
+      authority: STATE,
+      keys: await openSealedKeys(vault, ref),
+      labs: [],
+    });
+    expect(app).toBeDefined();
+    const lab = mintLabToken();
+    const served = createBatchAuthorityService({
+      authority: STATE,
+      keys: next.keys,
+      labs: [{ issuer: issuer(1), tokenSha256: lab.tokenSha256 }],
+    });
+    const r = await served.request("/v1/proofs", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${lab.token}` },
+      body: JSON.stringify(LOT),
+    });
+    expect(((await r.json()) as { keyId: string }).keyId).toBe("k2");
+  });
+
+  test("the keys as JSON are what parseKeys reads, and a retired key never signs", () => {
+    const { keys } = rotateAuthorityKeys(newAuthorityKeys("k1").keys, "k2");
+    expect(parseKeys(JSON.parse(keysToJson(keys))).map((k) => k.status)).toEqual([
+      "retired",
+      "active",
+    ]);
   });
 });
 

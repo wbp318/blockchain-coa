@@ -12,6 +12,12 @@ Until launch no lab uses the system, so the impact is stated for the record and 
 
 ## Unreleased
 
+## 0.12.5 (2026-12-17)
+
+Follow-ups to Phase 12. Additive: no protocol or contract change. Validation impact: **Assess**.
+
+- **Follow-ups to Phase 12.** (1) The contract gas snapshot no longer depends on wall-clock time: the test fixes the block time, so `invalidateSigner` is 34334 on every run (found on 0.12.4's CI, where it was 12 gas off; no contract code changed). (2) The regulator's report names a month that is over in which a lab recorded COAs and no Statement of any kind (`silentMonths`), as a place to ask about a missing transparency report; a Statement is not necessarily a report, so `coa-verify transparency` stays the check. (3) The batch authority's keys can be sealed under the master key, in the same sealed store as the lab API's VRF keys: `key:create --sealed`, `key:rotate` (a new key active, the old retired, a new secret), `key:show --secret`, and `AUTHORITY_KEYS_SECRET` to start from one. (4) `TODO.md` now records what Phase 12 does not do, and why. No protocol or contract change. Validation impact: **None** for the gas test; **Assess** for the report and key custody.
+
 ## 0.12.4 (2026-12-17)
 
 Brand acknowledgments, which completes the items of Phase 12. Additive: no protocol or contract change. Validation impact: **Assess**: new routes and a new extended check; nothing that changes what verifies.

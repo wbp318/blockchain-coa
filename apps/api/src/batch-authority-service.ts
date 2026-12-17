@@ -22,6 +22,7 @@
 //   14.1) and does not see any lab's results: it sees a tracking id, and which lab asked.
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import {
+  generateVrfKey,
   type IssuerRef,
   IssuerRefSchema,
   LicensedLabsSchema,
@@ -258,4 +259,66 @@ export function licensedFromFile(
     }
     return licensedIn(loaded.labs)(issuer);
   };
+}
+
+// Key custody (plan P12.2 follow-up). A keys file on disk is the development form. In production
+// the keys are one secret in the same sealed store the lab API keeps its VRF keys in (spec 10.2):
+// AES-256-GCM under a master key that is held outside the storage, in the operator's vault. A
+// secret is written once and never changed, so rotating the keys writes a new secret and the
+// service is pointed at it; the old one stays, sealed, for as long as the storage keeps it.
+
+/** The keys file as JSON, for sealing: the same shape `parseKeys` reads. */
+export function keysToJson(keys: readonly AuthorityKey[]): string {
+  return JSON.stringify({
+    keys: keys.map((k) => ({
+      id: k.id,
+      secretKey: Buffer.from(k.secretKey).toString("hex"),
+      status: k.status,
+    })),
+  });
+}
+
+/** Keys for a new authority: one new key, active. */
+export function newAuthorityKeys(id: string): { keys: AuthorityKey[]; publicKey: string } {
+  const k = generateVrfKey();
+  return { keys: [{ id, secretKey: k.secretKey, status: "active" }], publicKey: k.publicKey };
+}
+
+/**
+ * The keys after a rotation: a new key is active, the one that was active is retired (its public key
+ * stays in the issuer metadata, so proofs made under it still check), and the rest are as they were.
+ */
+export function rotateAuthorityKeys(
+  keys: readonly AuthorityKey[],
+  id: string,
+): { keys: AuthorityKey[]; publicKey: string } {
+  if (keys.some((k) => k.id === id)) throw new Error(`there is already a key ${id}`);
+  const k = generateVrfKey();
+  return {
+    keys: [
+      ...keys.map((x) => (x.status === "active" ? { ...x, status: "retired" as const } : x)),
+      { id, secretKey: k.secretKey, status: "active" as const },
+    ],
+    publicKey: k.publicKey,
+  };
+}
+
+/** A store that keeps secrets by name and hands back a reference (the sealed store, or a test's). */
+export interface KeyVault {
+  put(name: string, secret: Uint8Array): Promise<string>;
+  get(ref: string): Promise<Uint8Array>;
+}
+
+/** Seal a keys set under a new name; returns the reference to start the service with. */
+export async function sealKeys(
+  vault: KeyVault,
+  name: string,
+  keys: readonly AuthorityKey[],
+): Promise<string> {
+  return vault.put(name, new TextEncoder().encode(keysToJson(keys)));
+}
+
+/** Open sealed keys, checked as a keys file is. */
+export async function openSealedKeys(vault: KeyVault, ref: string): Promise<AuthorityKey[]> {
+  return parseKeys(JSON.parse(new TextDecoder().decode(await vault.get(ref))));
 }

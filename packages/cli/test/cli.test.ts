@@ -468,11 +468,16 @@ describe("coa-verify report: the regulator's view (spec 14.1)", () => {
 
   test("as text, and as a page that has no script and escapes the names", async () => {
     const text = setup([1, LAB_B]);
+    // January: November is over.
+    text.io.now = () => Date.UTC(2027, 0, 5) / 1000;
     expect(await run(text)).toBe(0);
     const out = text.out.join("\n");
     expect(out).toContain("issuer 1");
     expect(out).toContain("at more than one lab: 1");
     expect(out).toContain("holds no result");
+    // Both labs recorded COAs in a month that is over and no Statement: named, with the caveat.
+    expect(out).toContain("COAs and no Statement of any kind in: 2026-11");
+    expect(out).toContain("coa-verify transparency is the check");
     const page = setup([1, LAB_B], { "1": "<script>alert(1)</script>" });
     expect(await run(page, "--names", "names.json", "--html")).toBe(0);
     const html = page.out.join("\n");

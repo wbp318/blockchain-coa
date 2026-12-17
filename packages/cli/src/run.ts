@@ -1015,13 +1015,15 @@ async function reportCommand(v: Options, io: CliIO): Promise<number> {
         logs: await snap.logs(issuerId, 0, snap.blockNumber),
       });
     }
+    const generatedAt = (io.now ?? (() => Math.floor(Date.now() / 1000)))();
     const report = networkReport(labs, {
       ...(since === undefined ? {} : { from: since }),
       ...(until === undefined ? {} : { to: until }),
+      now: generatedAt,
     });
     const ctx = {
       regulator: names[String(reg.ref.issuerId)] ?? `issuer ${reg.ref.issuerId}`,
-      generatedAt: (io.now ?? (() => Math.floor(Date.now() / 1000)))(),
+      generatedAt,
     };
     io.out(
       v.json
