@@ -51,6 +51,15 @@ Each party registers, authorizes and signs for itself, so none can write under a
 | A verifier that trusts no lot authority | VALID, but the lot reference is not checkable and no cross-party history is shown |
 | A re-class supersedes the first; both stay listed | VALID_SUPERSEDED, then VALID |
 
+### Reading a lot with the command line
+
+`coa-verify` takes the lot authority too, with `--lot-authority <chain id>:<registry>:<issuer id>@<base URL>` (repeatable). The verifier then accepts only those authorities for the lot's reference, reads the lot's history across every issuer that recorded under it, and fetches each authority's issuer metadata from its base URL, believing it only if it is the document on record on-chain for that authority. Without the flag `coa-verify` reads one issuer, as before.
+
+```
+coa-verify cert.json --chain 31337 --registry 0x… --issuer 2 --rpc http://localhost:8545 \
+  --lot-authority 31337:0x…:1@https://lots.example
+```
+
 ## Down to the bale
 
 The classing office does not publish a certificate per bale. It builds one Merkle tree over the lot's bales, records the one root on-chain, and lists the bales in the certificate. Each bale's own classing file stays private; its leaf holds only the file's hash and the bale's tag.
@@ -100,7 +109,7 @@ It proves a record was made by an authorized key, existed by a recorded time, is
 - **One issuer in the first prototype.** `pnpm demo:cotton` has all four parties as signers under one issuer (the network operator). `pnpm demo:cotton-network` (above) gives each party an issuer of its own.
 - **Who may be in a lot's history.** The chain lets any issuer record under any lot reference, and the history across issuers lists them all, with their issuer ids. A verifier must therefore also decide which issuers it accepts as parties (the lot authority, or a co-op, would publish that list as a `Statement`, plan P12.1). The prototype shows the ids; it does not yet filter them.
 - **A lot authority is a new trusted party.** It cannot forge a record, but it decides what a lot's reference is, and a lost key splits history (the issuer metadata can declare a key lost). Who runs it is a governance question for the co-op, not a technical one.
-- **The CLI reads one issuer.** `coa-verify` does not yet take a lot authority; the network demo calls the core verifier with the authority's trust policy, as the state-mode verifier does.
+- **The CLI does not choose the parties.** `coa-verify --lot-authority` reads a lot across issuers, but like the core verifier it lists every issuer that recorded under the reference; deciding which of them are parties of the lot is still the reader's (see above).
 - **Bales only at the classing step.** The classing office commits to every bale in a Merkle root. The gin, warehouse and mill records are still one per lot; a bale's movement between parties is not yet its own record.
 - **No way yet to hand a mill a proof.** The `/bale` page takes a proof file; a lab endpoint that serves one, or a QR on the bale tag that leads to it, is not built.
 - **A bale's proof does not tie the bale in hand to the tag.** It proves the classing office committed to that bale's data at that time. That the physical bale is the tagged one is a tag-and-seal problem outside the chain.

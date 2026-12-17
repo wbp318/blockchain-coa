@@ -67,7 +67,7 @@ Found while building, each with where it is described. None lets anyone forge, a
 ### Cotton traceability (prototype C1, `pnpm demo:cotton`; [docs/cotton-traceability.md](docs/cotton-traceability.md))
 
 - [x] Each party as its own issuer, with a shared lot-id authority and a verifier view across issuers (C2, `pnpm demo:cotton-network`).
-- [ ] A list of accepted party issuers for a lot (a `Statement`), so a verifier can drop an issuer that recorded under a lot reference but is not a party; and `coa-verify` taking a lot authority.
+- [ ] A list of accepted party issuers for a lot (a `Statement`), so a verifier can drop an issuer that recorded under a lot reference but is not a party. (`coa-verify --lot-authority` is done.)
 - [x] Bale-level proofs at the classing step: a Merkle root over a lot's bales, with a per-bale inclusion proof (C3, in `pnpm demo:cotton-network`).
 - [x] A "check one bale" page in the verifier (`/bale`: a bale proof file, and the bale's own file, checked in the browser).
 - [ ] A lab endpoint that serves a bale's proof (so a QR on a bale tag can lead to it), and bale records at the gin, warehouse and mill.
