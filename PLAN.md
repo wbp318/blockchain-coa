@@ -517,11 +517,11 @@ Notes:
 
 ## Phase 12 — State mode and transparency (L)
 
-- [ ] **P12.1** The regulator's licensed-lab list as a `Statement`, and a verifier trust policy that reads it (14.1).
-- [ ] **P12.2** The shared batch-reference authority as a small service with its own key handling and access control for licensed labs.
-- [ ] **P12.3** The regulator's read-only console.
-- [ ] **P12.4** Transparency reports with their commitment (14.3).
-- [ ] **P12.5** Brand acknowledgments (14.2).
+- [x] **P12.1** The regulator's licensed-lab list as a `Statement`, and a verifier trust policy that reads it (14.1). Released as 0.12.0: `licensed-labs` (with a serial `seq`), the `issuer.licensed` check, `coa-verify --regulator`, `regulator` in the verifier's config, `statement_docs` (migration 0017).
+- [x] **P12.2** The shared batch-reference authority as a small service with its own key handling and access control for licensed labs. Released as 0.12.1: `pnpm --filter @vcoa/api authority`, minted lab credentials, the regulator's list as the licence, and `httpBatchAuthority` for the lab. Key custody in production (a vault or KMS) is the operator's: the service reads a file or `AUTHORITY_KEYS`.
+- [x] **P12.3** The regulator's read-only console, as `coa-verify report` (text, JSON, or one page with no script). Released as 0.12.2. A live console with a login is not built; audit-package requests are not on the chain.
+- [x] **P12.4** Transparency reports with their commitment (14.3). Released as 0.12.3: the monthly report and Merkle commitment, `transparency.counted` on the COA page, and `coa-verify transparency` against the chain's logs.
+- [x] **P12.5** Brand acknowledgments (14.2). Released as 0.12.4: `brand-ack` Statements, `brand.ack` beside "Match it to your product", `coa-verify --brand`.
 
 ---
 
