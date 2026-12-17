@@ -2,8 +2,10 @@ import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import { describe, expect, test } from "vitest";
 import {
   batchAuthorityPolicy,
+  brandAck,
   type Check,
   type CoaRecord,
+  type IssuerRef,
   KIND,
   MerkleTree,
   outcomeFlags,
@@ -20,7 +22,7 @@ import {
   verify,
 } from "../src/index.ts";
 import { evidenceLeaf, issuer, revocationNotice } from "./fixtures.ts";
-import { LAB_B, license, STATE, twoLabs, vouch } from "./state-world.ts";
+import { acknowledge, LAB_B, license, STATE, twoLabs, vouch } from "./state-world.ts";
 import { BASE_URL, ISSUED, RECEIVED, S1, S2, SK, World } from "./world.ts";
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
@@ -830,6 +832,102 @@ describe("state mode: the regulator's list of licensed labs (14.1)", () => {
     license(s.w, [labA]);
     const r = await verify(s.w.linkInput(s.bundle), s.w.trust({ regulators: [STATE] }), s.w.deps());
     expect(check(r)).toBeUndefined();
+  });
+});
+
+describe("a brand's acknowledgment of this COA (14.2)", () => {
+  const brand = STATE; // any issuer that is not the lab
+  const run = async (
+    serve: (ack: ReturnType<typeof brandAck>) => unknown,
+    over: { record?: boolean; brands?: IssuerRef[]; lot?: string } = {},
+  ) => {
+    const s = twoLabs();
+    const ack = brandAck(
+      brand,
+      1,
+      { issuer: issuer, recordHash: s.w.coaHash },
+      over.lot ?? "LOT-42",
+      "Hemp Gummies 25mg",
+    );
+    if (over.record !== false) acknowledge(s.w, ack);
+    const r = await verify(s.w.linkInput(s.bundle), s.w.trust({ brands: over.brands ?? [brand] }), {
+      ...s.w.deps(),
+      authorityMetadata: s.deps.authorityMetadata,
+      brandAck: async () => serve(ack),
+    });
+    return { r, ack };
+  };
+  const check = (r: VerificationResult) => r.extended.find((c) => c.id === "brand.ack");
+
+  test("a brand that recorded its acknowledgment: pass, with the lot and product it says", async () => {
+    const { r } = await run((a) => a);
+    expect(r.verdict).toBe("VALID");
+    expect(check(r)).toMatchObject({
+      outcome: "pass",
+      values: { acks: [{ brand: brand.issuerId, lot: "LOT-42", product: "Hemp Gummies 25mg" }] },
+    });
+  });
+
+  test("none published: skipped. Not a verdict, and not a failure", async () => {
+    expect(check((await run(() => undefined)).r)).toMatchObject({ outcome: "skip" });
+  });
+
+  test("an acknowledgment the brand did not record, that is for another COA, or that is not one: fail", async () => {
+    expect(check((await run((a) => a, { record: false })).r)?.outcome).toBe("fail");
+    const other = (a: ReturnType<typeof brandAck>) => ({
+      ...a,
+      coa: { ...a.coa, recordHash: "ab".repeat(32) },
+    });
+    expect(check((await run(other)).r)?.outcome).toBe("fail");
+    const forged = (a: ReturnType<typeof brandAck>) => ({ ...a, lot: "LOT-99" });
+    expect(check((await run(forged)).r)?.outcome).toBe("fail");
+    expect(check((await run(() => ({ not: "an acknowledgment" }))).r)?.outcome).toBe("fail");
+    const asOther = (a: ReturnType<typeof brandAck>) => ({
+      ...a,
+      brand: { ...a.brand, issuerId: 9 },
+    });
+    expect(check((await run(asOther)).r)?.outcome).toBe("fail");
+  });
+
+  test("a brand revoked its acknowledgment: not believed", async () => {
+    const s = twoLabs();
+    const ack = brandAck(
+      brand,
+      1,
+      { issuer: issuer, recordHash: s.w.coaHash },
+      "LOT-42",
+      "Hemp Gummies 25mg",
+    );
+    const hash = acknowledge(s.w, ack);
+    s.w.push(
+      { name: "Revoked", recordHash: hash, reasonCode: 1, reasonHash: "cd".repeat(32), by: S1 },
+      ISSUED + 20_000,
+      brand.issuerId,
+    );
+    const r = await verify(s.w.linkInput(s.bundle), s.w.trust({ brands: [brand] }), {
+      ...s.w.deps(),
+      authorityMetadata: s.deps.authorityMetadata,
+      brandAck: async () => ack,
+    });
+    expect(check(r)?.outcome).toBe("fail");
+  });
+
+  test("a fetcher that fails, no brands configured, or no fetcher: the verdict stands, nothing is emitted unless asked", async () => {
+    const s = twoLabs();
+    const down = await verify(s.w.linkInput(s.bundle), s.w.trust({ brands: [brand] }), {
+      ...s.w.deps(),
+      authorityMetadata: s.deps.authorityMetadata,
+      brandAck: async () => {
+        throw new Error("network down");
+      },
+    });
+    expect(down.verdict).toBe("VALID");
+    expect(check(down)).toMatchObject({ outcome: "skip" });
+    expect(check(down)?.detail).toContain("could not be fetched");
+    expect(check((await run((a) => a, { brands: [] })).r)).toBeUndefined();
+    expect(
+      check(await verify(s.w.linkInput(s.bundle), s.w.trust({ brands: [brand] }), s.w.deps())),
+    ).toBeUndefined();
   });
 });
 

@@ -164,7 +164,9 @@ async function complete(
 function withState(env: Env, trust: TrustConfig): TrustConfig {
   const s = env.config.state;
   const r = env.config.regulator;
-  const withRegulator = r ? { ...trust, regulators: [r.issuer] } : trust;
+  const brands = env.config.brands ?? [];
+  const withBrands = brands.length > 0 ? { ...trust, brands: brands.map((b) => b.issuer) } : trust;
+  const withRegulator = r ? { ...withBrands, regulators: [r.issuer] } : withBrands;
   return s
     ? {
         ...withRegulator,
@@ -259,6 +261,7 @@ function depsFor(env: Env, chainId: number): VerifyDeps {
     lotParties: (authority, batchRef) => lotParties(env, authority, batchRef),
     licensedLabs: (regulator) => licensedLabs(env, regulator),
     transparency: (_issuer, period, hash) => transparency(env, period, hash),
+    brandAck: (brand, hash) => brandAck(env, brand, hash),
     fetchDocument: async (url) => {
       const r = await env.fetchBytes(url);
       if (r.status !== 200) throw new Error(`HTTP ${r.status}`);
@@ -343,6 +346,21 @@ async function transparency(
     report: parseJsonBytes(report.bytes),
     ...(proof.status === 200 ? { proof: parseJsonBytes(proof.bytes) } : {}),
   };
+}
+
+/**
+ * What a brand serves of a COA (14.2), from the brand's own host. Core uses it only if the brand
+ * recorded it on-chain and has not revoked it, so that host cannot make one up. Nothing when the
+ * brand is not configured or has none; a brand that cannot be reached is an acknowledgment not
+ * fetched (core skips).
+ */
+async function brandAck(env: Env, brand: IssuerRef, recordHash: string): Promise<unknown> {
+  const b = env.config.brands?.find((x) => sameIssuer(x.issuer, brand));
+  if (b === undefined) return undefined;
+  const r = await env.fetchBytes(
+    `${b.baseUrl.replace(/\/+$/, "")}/public/v1/acknowledgments/${recordHash}`,
+  );
+  return r.status === 200 ? parseJsonBytes(r.bytes) : undefined;
 }
 
 function asBundle(bytes: Uint8Array): CoaBundle | undefined {

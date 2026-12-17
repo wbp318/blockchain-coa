@@ -4,6 +4,7 @@
 // extended checks, which are reported beside the verdict and never change it. verify() runs
 // both. Chain access, the clock, and network fetches are injected (VerifyDeps).
 import { z } from "zod";
+import { BrandAckSchema, brandAckHash } from "./brand-ack.ts";
 import { canonicalize, parseJsonBytes } from "./canonical-json.ts";
 import type { ChainAccess, RegistrySnapshot } from "./chain-access.ts";
 import { purposeCode, revocationReason } from "./codes.ts";
@@ -118,6 +119,11 @@ export interface TrustConfig {
    * Only meaningful with `deps.licensedLabs`. Default none.
    */
   regulators?: IssuerRef[];
+  /**
+   * Brands whose acknowledgments of a COA this verifier reads (`brand.ack`, 14.2). Only meaningful
+   * with `deps.brandAck`. Default none.
+   */
+  brands?: IssuerRef[];
   policy?: TrustPolicy;
   thresholds?: Partial<Thresholds>;
   /** Accept http://localhost and http://127.0.0.1 verification hosts. Development only (6.5). */
@@ -142,6 +148,11 @@ export interface VerifyDeps {
    * or undefined if it publishes none. Believed only if the regulator has recorded it.
    */
   licensedLabs?(regulator: IssuerRef): Promise<unknown | undefined>;
+  /**
+   * The acknowledgment a brand serves for a COA (14.2), as the document it published, or undefined
+   * if it has none. Believed only if the brand has recorded it.
+   */
+  brandAck?(brand: IssuerRef, recordHash: Hash): Promise<unknown | undefined>;
   /**
    * The issuer's transparency report for a month (14.3) and this COA's proof that it was counted,
    * as the documents the issuer published, or undefined for what it has not published. Believed only
@@ -1150,6 +1161,53 @@ export async function verifyExtended(
               : "the regulator has published no list of licensed labs",
           }
         : { id: "issuer.licensed", outcome: "fail", detail: refused };
+    });
+  }
+
+  // When the verifier knows brands and can fetch what they say of a COA: which brands acknowledge
+  // it, and for which lot and product (14.2). Emitted only then, so no other result changes. It
+  // is the brand's word that this COA is for its lot, not proof about the product in a hand.
+  if (ctx.kind === "coa" && (trust.brands?.length ?? 0) > 0 && deps.brandAck !== undefined) {
+    const brandAck = deps.brandAck.bind(deps);
+    await run("brand.ack", async () => {
+      const acks: { brand: number; lot: string; product: string }[] = [];
+      let refused: string | undefined;
+      let unreachable = false;
+      for (const brand of trust.brands ?? []) {
+        if (brand.chainId !== ctx.at.chainId || brand.registry !== ctx.at.registry) continue;
+        let raw: unknown;
+        try {
+          raw = await brandAck(brand, ctx.recordHash);
+        } catch {
+          unreachable = true;
+          continue;
+        }
+        if (raw === undefined) continue;
+        const doc = validateDocument(BrandAckSchema, raw);
+        if (
+          !doc.ok ||
+          !sameIssuer(doc.value.brand, brand) ||
+          doc.value.coa.recordHash !== ctx.recordHash ||
+          !sameIssuer(doc.value.coa.issuer, ctx.at)
+        ) {
+          refused = "the acknowledgment the brand serves is not one for this COA";
+          continue;
+        }
+        if (!(await statementIsActive(snap, brand.issuerId, brandAckHash(doc.value)))) {
+          refused = "the acknowledgment the brand serves is not one it recorded, or it was revoked";
+          continue;
+        }
+        acks.push({ brand: brand.issuerId, lot: doc.value.lot, product: doc.value.product });
+      }
+      if (acks.length > 0) return { id: "brand.ack", outcome: "pass", values: { acks } };
+      if (refused !== undefined) return { id: "brand.ack", outcome: "fail", detail: refused };
+      return {
+        id: "brand.ack",
+        outcome: "skip",
+        detail: unreachable
+          ? "a brand's acknowledgment could not be fetched"
+          : "no brand has acknowledged this COA",
+      };
     });
   }
 

@@ -1,6 +1,8 @@
 // State mode (spec 14.1) in miniature: a state's batch authority, and two labs that record under its
 // reference. Shared by the core and the CLI tests.
 import {
+  type BrandAck,
+  brandAckHash,
   generateVrfKey,
   type IssuerRef,
   KIND,
@@ -117,6 +119,36 @@ export function license(w: World, labs: IssuerRef[], at = ISSUED + 10_000, seq =
     STATE.issuerId,
   );
   return { doc, hash };
+}
+
+/**
+ * A brand (here, the state's issuer, standing for any issuer that is not the lab) records a
+ * Statement for its acknowledgment of a COA (14.2); returns the hash.
+ */
+export function acknowledge(w: World, ack: BrandAck, at = ISSUED + 10_000) {
+  if (!w.events.some((e) => e.issuerId === ack.brand.issuerId && e.body.name === "SignerSet")) {
+    w.push(
+      { name: "SignerSet", signer: S1, validFrom: ISSUED - 9 * 86400, validUntil: 0 },
+      ISSUED - 9 * 86400,
+      ack.brand.issuerId,
+    );
+  }
+  const hash = brandAckHash(ack);
+  w.push(
+    {
+      name: "Recorded",
+      recordHash: hash,
+      batchRef: "0".repeat(64),
+      kind: KIND.Statement,
+      purpose: 0,
+      fileHash: "0".repeat(64),
+      supersedes: "0".repeat(64),
+      signer: S1,
+    },
+    at,
+    ack.brand.issuerId,
+  );
+  return hash;
 }
 
 /**

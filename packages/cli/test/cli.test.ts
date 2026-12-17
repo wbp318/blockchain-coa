@@ -1,6 +1,7 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import {
+  brandAck,
   type IssuerMetadata,
   KIND,
   licensedLabs,
@@ -17,7 +18,7 @@ import { auditPackage } from "../../core/test/audit-world.ts";
 import { revocationNotice } from "../../core/test/fixtures.ts";
 import { Moved, NEW, OLD } from "../../core/test/moved.ts";
 import { sealChain, sealedLab } from "../../core/test/replay-world.ts";
-import { LAB_B, license, STATE, twoLabs, vouch } from "../../core/test/state-world.ts";
+import { acknowledge, LAB_B, license, STATE, twoLabs, vouch } from "../../core/test/state-world.ts";
 import { BASE_URL, ISSUED, S1, World } from "../../core/test/world.ts";
 import { type CliIO, EXIT, type FetchResponse, runCli, USAGE_EXIT } from "../src/index.ts";
 import { joinPath } from "../src/node-io.ts";
@@ -531,6 +532,68 @@ describe("coa-verify report: the regulator's view (spec 14.1)", () => {
     );
     expect(await run(e, "--since", "yesterday")).toBe(USAGE_EXIT);
     expect(await run(e, "--since", "2026-11-01", "--until", "2027-01-01", "--json")).toBe(0);
+  });
+});
+
+describe("--brand: a brand's acknowledgment of the COA (spec 14.2)", () => {
+  const BRAND = `8453:0x${"11".repeat(20)}:3@https://brand.example`;
+  const lab = { ...STATE, issuerId: 1 };
+  const setup = (opts: { lot?: string; record?: boolean; serve?: boolean } = {}) => {
+    const { w, bundle } = twoLabs();
+    const ack = brandAck(
+      STATE,
+      1,
+      { issuer: lab, recordHash: w.coaHash },
+      opts.lot ?? "LOT-42",
+      "Hemp Gummies 25mg",
+    );
+    if (opts.record !== false) acknowledge(w, ack);
+    return env(w, {
+      files: { "bundle.json": json(bundle) },
+      urls: {
+        ...(opts.serve === false
+          ? {}
+          : { [`https://brand.example/public/v1/acknowledgments/${w.coaHash}`]: ack }),
+      },
+    });
+  };
+  const brandCheck = (e: ReturnType<typeof env>) =>
+    JSON.parse(e.out.join("\n")).extended.find((c: { id: string }) => c.id === "brand.ack");
+
+  test("an acknowledgment the brand recorded: pass, with the lot and product; never the verdict", async () => {
+    const e = setup();
+    expect(await runCli(["bundle.json", ...PIN, "--brand", BRAND, "--json"], e.io)).toBe(
+      EXIT.VALID,
+    );
+    expect(brandCheck(e)).toMatchObject({
+      outcome: "pass",
+      values: { acks: [{ brand: 3, lot: "LOT-42", product: "Hemp Gummies 25mg" }] },
+    });
+  });
+
+  test("none served: skipped; one the brand did not record: fail; without the flag: no check", async () => {
+    const none = setup({ serve: false });
+    await runCli(["bundle.json", ...PIN, "--brand", BRAND, "--json"], none.io);
+    expect(brandCheck(none)?.outcome).toBe("skip");
+    const unrecorded = setup({ record: false });
+    expect(await runCli(["bundle.json", ...PIN, "--brand", BRAND, "--json"], unrecorded.io)).toBe(
+      EXIT.VALID,
+    );
+    expect(brandCheck(unrecorded)?.outcome).toBe("fail");
+    const bare = setup();
+    await runCli(["bundle.json", ...PIN, "--json"], bare.io);
+    expect(brandCheck(bare)).toBeUndefined();
+  });
+
+  test("the flag is checked: its shape, and https unless --dev", async () => {
+    const e = setup();
+    const run = (a: string, ...more: string[]) =>
+      runCli(["bundle.json", ...PIN, "--brand", a, ...more], e.io);
+    expect(await run("not-a-brand")).toBe(USAGE_EXIT);
+    expect(await run(`8453:0x${"11".repeat(20)}:3@http://brand.example`)).toBe(USAGE_EXIT);
+    expect(await run(`8453:0x${"11".repeat(20)}:3@http://brand.example`, "--dev")).not.toBe(
+      USAGE_EXIT,
+    );
   });
 });
 

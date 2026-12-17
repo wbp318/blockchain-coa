@@ -192,6 +192,30 @@ describe("every state change writes an audit entry", () => {
           parties: [{ chainId: 31337, registry: `0x${"11".repeat(20)}`, issuerId: 2 }],
         });
     },
+    "PUT /api/v1/brand-acks": async (env) => {
+      const admin = await signedIn(env, "admin-brand@lab.example", ["admin"]);
+      return () =>
+        admin.req("PUT", "/api/v1/brand-acks", {
+          coa: {
+            issuer: { chainId: 31337, registry: `0x${"11".repeat(20)}`, issuerId: 2 },
+            recordHash: "ab".repeat(32),
+          },
+          lot: "LOT-42",
+          product: "Hemp Gummies 25mg",
+        });
+    },
+    "DELETE /api/v1/brand-acks/:recordHash": async (env) => {
+      const admin = await signedIn(env, "admin-brand-del@lab.example", ["admin"]);
+      await admin.req("PUT", "/api/v1/brand-acks", {
+        coa: {
+          issuer: { chainId: 31337, registry: `0x${"11".repeat(20)}`, issuerId: 2 },
+          recordHash: "cd".repeat(32),
+        },
+        lot: "LOT-7",
+        product: "Tincture",
+      });
+      return () => admin.req("DELETE", `/api/v1/brand-acks/${"cd".repeat(32)}`);
+    },
     "POST /api/v1/transparency/:period": async (env) => {
       const admin = await signedIn(env, "admin-transparency@lab.example", ["admin"]);
       // A COA the chain recorded in a finished month.

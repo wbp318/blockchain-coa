@@ -26,6 +26,7 @@ const SAMPLES: Record<string, (t: Strings) => unknown[][]> = {
   "history.stateNote": () => [["{name}"]],
   "history.partiesAll": () => [["{name}"]],
   "who.licensed": () => [["{regulator}"]],
+  "match.acknowledged": () => [["{brand}", "{lot}", "{product}"]],
   "who.notLicensed": () => [["{regulator}"]],
   "who.licensedFailed": () => [["{regulator}"]],
   "who.transparency": () => [["{month}"]],

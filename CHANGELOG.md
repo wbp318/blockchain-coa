@@ -12,6 +12,12 @@ Until launch no lab uses the system, so the impact is stated for the record and 
 
 ## Unreleased
 
+## 0.12.4 (2026-12-17)
+
+Brand acknowledgments, which completes the items of Phase 12. Additive: no protocol or contract change. Validation impact: **Assess**: new routes and a new extended check; nothing that changes what verifies.
+
+- **P12.5: brand acknowledgments (spec 14.2).** A producer that is an issuer of its own says, on the chain, that a COA is for its lot and product: `PUT /api/v1/brand-acks` records `{ type: "brand-ack", v: 1, brand, seq, coa, lot, product }` as a `Statement` under the brand's issuer and revokes the acknowledgment it replaces; `DELETE /api/v1/brand-acks/{recordHash}` withdraws it; `GET /public/v1/acknowledgments/{recordHash}` serves it once it is on-chain. A verifier configured with the brands it reads (`brands` in `/verifier.json`, `coa-verify --brand`) shows, beside "Match it to your product", that the brand confirms the COA is for this lot and product (`brand.ack`: pass; skip if none; fail if the one served is not the brand's recorded one for this COA), in English and Spanish, never a change of verdict. A brand is named only by the verifier's configuration. It is the brand's word that the COA is for its lot, not proof about the product in a hand; it narrows threat T4, which stays open.
+
 ## 0.12.3 (2026-12-17)
 
 Transparency reports. Additive: no protocol or contract change. Validation impact: **Assess**: a new route and table use, a new public page line and a new extended check; nothing that changes what verifies.

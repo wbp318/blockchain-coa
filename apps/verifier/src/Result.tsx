@@ -98,7 +98,7 @@ export function Result({
     <>
       <Verdict result={result} progress={progress} warnings={warnings} env={env} />
       {details && bundle && <WhoWhen bundle={bundle} result={result} env={env} />}
-      {details && bundle && <Match record={bundle.record} />}
+      {details && bundle && <Match record={bundle.record} {...brandsSaying(result, env, t)} />}
       {details && bundle && <Results record={bundle.record} now={env.now()} />}
       {details && (
         <History
@@ -174,6 +174,24 @@ function Verdict({
       )}
     </section>
   );
+}
+
+/** What brands say of this COA (14.2), for the match section: who, which lot, which product. */
+function brandsSaying(result: VerificationResult, env: Env, t: Strings) {
+  const c = result.extended.find((x) => x.id === "brand.ack");
+  const acks =
+    c?.outcome === "pass"
+      ? ((c.values?.["acks"] ?? []) as { brand: number; lot: string; product: string }[]).map(
+          (a) => ({
+            name:
+              env.config.brands?.find((b) => b.issuer.issuerId === a.brand)?.name ??
+              t.history.lab(a.brand),
+            lot: a.lot,
+            product: a.product,
+          }),
+        )
+      : [];
+  return { acks, ackFailed: c?.outcome === "fail" };
 }
 
 function WhoWhen({
