@@ -163,9 +163,15 @@ async function complete(
 /** State mode (14.1): only the jurisdiction's authority makes batch references, for every lab. */
 function withState(env: Env, trust: TrustConfig): TrustConfig {
   const s = env.config.state;
+  const r = env.config.regulator;
+  const withRegulator = r ? { ...trust, regulators: [r.issuer] } : trust;
   return s
-    ? { ...trust, policy: batchAuthorityPolicy([s.authority]), batchAcrossIssuers: true }
-    : trust;
+    ? {
+        ...withRegulator,
+        policy: batchAuthorityPolicy([s.authority]),
+        batchAcrossIssuers: true,
+      }
+    : withRegulator;
 }
 
 async function trustFor(env: Env): Promise<TrustConfig> {
@@ -251,6 +257,7 @@ function depsFor(env: Env, chainId: number): VerifyDeps {
     now: env.now,
     authorityMetadata: (authority) => authorityMetadata(env, chain, authority),
     lotParties: (authority, batchRef) => lotParties(env, authority, batchRef),
+    licensedLabs: (regulator) => licensedLabs(env, regulator),
     fetchDocument: async (url) => {
       const r = await env.fetchBytes(url);
       if (r.status !== 200) throw new Error(`HTTP ${r.status}`);
@@ -301,6 +308,19 @@ async function lotParties(env: Env, authority: IssuerRef, batchRef: string): Pro
   } catch {
     return undefined;
   }
+}
+
+/**
+ * The regulator's list of licensed labs (14.1), from the regulator's own host. Core uses it only if
+ * the regulator has recorded it on-chain and not revoked it, so that host cannot add a lab. Nothing
+ * when no regulator is configured, or the host has no list; a host that cannot be reached is a
+ * list not fetched (core skips the check).
+ */
+async function licensedLabs(env: Env, regulator: IssuerRef): Promise<unknown> {
+  const r = env.config.regulator;
+  if (r === undefined || !sameIssuer(regulator, r.issuer)) return undefined;
+  const res = await env.fetchBytes(`${r.baseUrl.replace(/\/+$/, "")}/public/v1/licensed-labs`);
+  return res.status === 200 ? parseJsonBytes(res.bytes) : undefined;
 }
 
 function asBundle(bytes: Uint8Array): CoaBundle | undefined {

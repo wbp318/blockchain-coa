@@ -190,6 +190,13 @@ describe("every state change writes an audit entry", () => {
           parties: [{ chainId: 31337, registry: `0x${"11".repeat(20)}`, issuerId: 2 }],
         });
     },
+    "PUT /api/v1/licensed-labs": async (env) => {
+      const admin = await signedIn(env, "admin-regulator@lab.example", ["admin"]);
+      return () =>
+        admin.req("PUT", "/api/v1/licensed-labs", {
+          labs: [{ chainId: 31337, registry: `0x${"11".repeat(20)}`, issuerId: 2 }],
+        });
+    },
     "POST /api/v1/api-keys": async (env) => {
       const admin = await signedIn(env, "admin-keys@lab.example", ["admin"]);
       return () => admin.post("/api/v1/api-keys", { name: "LIMS", scopes: ["read"] });

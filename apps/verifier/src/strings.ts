@@ -88,6 +88,13 @@ const en = {
     sealed: "Sealed into Ethereum",
     sealedNote:
       "Everything this lab records is sealed into Ethereum's main blockchain each day, so this record can be proven even if the first blockchain is ever lost or changed.",
+    licensed: (name: string) => `Named in the list of licensed labs kept by ${name}`,
+    notLicensed: (name: string) =>
+      `Warning: this lab is not named in the list of licensed labs kept by ${name}. Ask why.`,
+    licensedFailed: (name: string) =>
+      `Warning: the list of licensed labs that was served is not one ${name} recorded, so it was not used.`,
+    licensedNote:
+      "The regulator's list says who is licensed now, not who was when this COA was issued, and not whether this COA is right.",
   },
   match: {
     title: "Match it to your product",
@@ -470,6 +477,13 @@ const es: Strings = {
     sealed: "Sellado en Ethereum",
     sealedNote:
       "Todo lo que este laboratorio registra se sella cada día en la blockchain principal de Ethereum, así que este registro se puede probar aunque la primera blockchain se pierda o cambie.",
+    licensed: (name: string) => `Figura en la lista de laboratorios autorizados de ${name}`,
+    notLicensed: (name: string) =>
+      `Advertencia: este laboratorio no figura en la lista de laboratorios autorizados de ${name}. Pregunte por qué.`,
+    licensedFailed: (name: string) =>
+      `Advertencia: la lista de laboratorios autorizados que se recibió no es una que ${name} haya registrado, así que no se usó.`,
+    licensedNote:
+      "La lista del regulador dice quién está autorizado ahora, no quién lo estaba cuando se emitió este COA, ni si este COA es correcto.",
   },
   match: {
     title: "Compárelo con su producto",

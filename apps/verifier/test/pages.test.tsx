@@ -419,6 +419,49 @@ describe("the result page", () => {
     expect(html).not.toContain("<img");
     expect(html).toContain("&lt;img");
   });
+
+  test("a regulator's list of licensed labs: named, not named, or a list that was not used (14.1)", async () => {
+    const { progress, env } = await finalProgress("VALID");
+    const full = progress.full as NonNullable<Progress["full"]>;
+    const regEnv = {
+      ...env,
+      config: {
+        ...env.config,
+        regulator: {
+          issuer: { chainId: 8453, registry: `0x${"11".repeat(20)}`, issuerId: 3 },
+          name: "the Demo State Regulator",
+          baseUrl: "https://regulator.example",
+        },
+      },
+    };
+    const withCheck = (outcome: "pass" | "warn" | "fail" | "skip") => ({
+      ...progress,
+      full: { ...full, extended: [...full.extended, { id: "issuer.licensed", outcome } as never] },
+    });
+    const show = (lang: "en" | "es", p: typeof progress, e: typeof regEnv | typeof env = regEnv) =>
+      text(
+        renderToStaticMarkup(
+          <LangContext.Provider value={{ lang, t: STRINGS[lang], setLang: () => {} }}>
+            <Result progress={p} env={e} target="x" />
+          </LangContext.Provider>,
+        ),
+      )
+        .replace(/<!-- -->/g, "")
+        .replace(/<[^>]+>/g, "");
+    const name = "the Demo State Regulator";
+    expect(show("en", withCheck("pass"))).toContain(STRINGS.en.who.licensed(name));
+    expect(show("en", withCheck("warn"))).toContain(STRINGS.en.who.notLicensed(name));
+    expect(show("en", withCheck("fail"))).toContain(STRINGS.en.who.licensedFailed(name));
+    expect(show("es", withCheck("warn"))).toContain(STRINGS.es.who.notLicensed(name));
+    expect(show("en", withCheck("pass"))).toContain(STRINGS.en.who.licensedNote);
+    // Skipped (no list published), no regulator configured, or no such check: nothing is said.
+    for (const p of [withCheck("skip"), progress]) {
+      const out = show("en", p);
+      expect(out).not.toContain("licensed labs kept by");
+      expect(out).not.toContain("not named in the list");
+    }
+    expect(show("en", withCheck("pass"), env)).not.toContain("licensed labs kept by");
+  });
 });
 
 describe("T3: a look-alike site", () => {

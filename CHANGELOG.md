@@ -12,6 +12,12 @@ Until launch no lab uses the system, so the impact is stated for the record and 
 
 ## Unreleased
 
+## 0.12.0 (2026-12-17)
+
+The first of Phase 12 (state mode and transparency): the regulator's list of licensed labs. Additive: no protocol or contract change. Validation impact: **Assess**: a new table and routes and a new extended check; nothing that changes what verifies.
+
+- **P12.1: the regulator's list of licensed labs (spec 14.1).** A regulator records a `Statement` of `{ type: "licensed-labs", v: 1, regulator, seq, labs }` under its own issuer and serves it; a verifier configured with the regulator believes the list only if the regulator recorded it and has not revoked it, and says whether a record's issuer is on it: the new extended check `issuer.licensed` (pass, warn if not named, skip if none or not fetched, fail if the list served is not the regulator's recorded one), never a change of verdict. `PUT /api/v1/licensed-labs` and `GET /api/v1/licensed-labs` set and list it (an administrator with a fresh second factor; a replaced list is revoked first; a lab taken off and put back is a new list, by its serial), `GET /public/v1/licensed-labs` serves it once it is on-chain. `coa-verify --regulator`, and `regulator` in the verifier's `/verifier.json` (the page says it under "Who issued it", in English and Spanish). A new table, `statement_docs` (migration 0017), for the documents of 12.4 and 12.5 too. Additive: no protocol or contract change (a `Statement` already carries any hash). Validation impact: **Assess**.
+
 ## 0.10.5 (2026-12-17)
 
 A hardening release after a review of 0.10.4. No protocol or contract change. Validation impact: **Assess**: a database constraint and a lock around one route, and a failure that now degrades one check instead of the verdict.

@@ -10,6 +10,7 @@ import {
   evidenceLeaves,
   lotParties,
   organizations,
+  statementDocs,
   type Tx,
 } from "@vcoa/db";
 import { and, desc, eq, inArray, type SQL, sql } from "drizzle-orm";
@@ -209,6 +210,36 @@ export function publicRoutes(ctx: Ctx): void {
         return row?.document;
       });
       if (doc === undefined) throw new Problem(404, "Not found", "no list of parties for this lot");
+      return c.json(doc, 200, PRIVATE);
+    },
+  );
+
+  // A regulator's list of licensed labs (spec 14.1): the list this issuer, as regulator, has
+  // recorded, once its Statement is on-chain and while it has not been replaced. A verifier
+  // believes it only if the chain says so, so this host cannot add a lab; 404 when none is set.
+  registry.add(
+    app,
+    {
+      method: "get",
+      path: "/public/v1/licensed-labs",
+      summary: "The list of licensed labs this issuer, as regulator, has recorded (14.1)",
+      access: "public",
+      mutating: false,
+      tags: ["public"],
+    },
+    async (c) => {
+      const org = await orgFor(c);
+      const doc = await db.withOrg(org.id, async (tx) => {
+        const [row] = await tx
+          .select({ document: statementDocs.document })
+          .from(statementDocs)
+          .innerJoin(chainRecords, eq(chainRecords.recordHash, statementDocs.recordHash))
+          .where(and(eq(statementDocs.type, "licensed-labs"), eq(statementDocs.state, "active")))
+          .orderBy(desc(statementDocs.createdAt))
+          .limit(1);
+        return row?.document;
+      });
+      if (doc === undefined) throw new Problem(404, "Not found", "no list of licensed labs");
       return c.json(doc, 200, PRIVATE);
     },
   );

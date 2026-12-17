@@ -26,9 +26,24 @@ export interface VerifierConfig {
    * and batch history across every lab that has recorded under a batch's reference.
    */
   state?: StateMode;
+  /**
+   * A regulator whose list of licensed labs this verifier reads (spec 14.1): the page then says
+   * whether the lab that issued a COA is on it. The list is believed only if the regulator
+   * recorded it on-chain and has not revoked it, so the host that serves it cannot add a lab.
+   */
+  regulator?: RegulatorMode;
   /** The lab's accent colour, set in its console: a stripe across the top of the page, never the
    * colours of a verdict. */
   branding?: { accentColor?: string };
+}
+
+export interface RegulatorMode {
+  /** The regulator's issuer: it records its list of licensed labs as a Statement. */
+  issuer: IssuerRef;
+  /** Its name, as readers see it. */
+  name: string;
+  /** Where it serves the list, https (http only on localhost): <baseUrl>/public/v1/licensed-labs. */
+  baseUrl: string;
 }
 
 export interface StateMode {

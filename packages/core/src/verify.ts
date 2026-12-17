@@ -22,6 +22,7 @@ import {
   ZERO_HASH,
 } from "./registry.ts";
 import { registryLinkHash } from "./registry-link.ts";
+import { LicensedLabsSchema } from "./regulator.ts";
 import { type Hash, timestampToSeconds } from "./scalars.ts";
 import {
   type BatchProof,
@@ -103,6 +104,11 @@ export interface TrustConfig {
    * shared batch authority. Default false.
    */
   batchAcrossIssuers?: boolean;
+  /**
+   * State mode (14.1): regulators whose list of licensed labs this verifier reads (`issuer.licensed`).
+   * Only meaningful with `deps.licensedLabs`. Default none.
+   */
+  regulators?: IssuerRef[];
   policy?: TrustPolicy;
   thresholds?: Partial<Thresholds>;
   /** Accept http://localhost and http://127.0.0.1 verification hosts. Development only (6.5). */
@@ -122,6 +128,11 @@ export interface VerifyDeps {
    * published, or undefined if it publishes none. Believed only if the authority has recorded it.
    */
   lotParties?(authority: IssuerRef, batchRef: Hash): Promise<unknown | undefined>;
+  /**
+   * The list of licensed labs a regulator serves (state mode, 14.1), as the document it published,
+   * or undefined if it publishes none. Believed only if the regulator has recorded it.
+   */
+  licensedLabs?(regulator: IssuerRef): Promise<unknown | undefined>;
 }
 
 export type VerifyInput =
@@ -1028,6 +1039,67 @@ export async function verifyExtended(
               : "the lot authority has published no list of parties",
           }
         : { id: "batch.parties", outcome: "fail", detail: refused };
+    });
+  }
+
+  // State mode, when the verifier can fetch a regulator's list of licensed labs: whether the record's
+  // issuer is on it. Emitted only then, so no other result changes. It says who is licensed now.
+  if ((trust.regulators?.length ?? 0) > 0 && deps.licensedLabs !== undefined) {
+    const licensedLabs = deps.licensedLabs.bind(deps);
+    await run("issuer.licensed", async () => {
+      let refused: string | undefined;
+      let unreachable = false;
+      for (const regulator of trust.regulators ?? []) {
+        if (regulator.chainId !== ctx.at.chainId || regulator.registry !== ctx.at.registry)
+          continue;
+        // A list is an extra: a fetcher that fails is a list not published, never a lost verdict.
+        let raw: unknown;
+        try {
+          raw = await licensedLabs(regulator);
+        } catch {
+          unreachable = true;
+          continue;
+        }
+        if (raw === undefined) continue;
+        const doc = validateDocument(LicensedLabsSchema, raw);
+        if (!doc.ok || !sameIssuer(doc.value.regulator, regulator)) {
+          refused = "the list the regulator serves is not its list of licensed labs";
+          continue;
+        }
+        // Believed only if the regulator recorded it, and has not revoked it.
+        const listed = await readRecord(snap, regulator.issuerId, computeRecordHash(doc.value));
+        if (
+          listed === undefined ||
+          listed.record.kind !== KIND.Statement ||
+          STATUS_NAMES[listed.effective] !== "active"
+        ) {
+          refused = "the list the regulator serves is not one it has recorded, or it was revoked";
+          continue;
+        }
+        const licensed = doc.value.labs.some(
+          (l) =>
+            l.chainId === ctx.at.chainId &&
+            l.registry === ctx.at.registry &&
+            l.issuerId === issuerId,
+        );
+        return licensed
+          ? { id: "issuer.licensed", outcome: "pass", values: { regulator: regulator.issuerId } }
+          : {
+              id: "issuer.licensed",
+              outcome: "warn",
+              detail: "the regulator's list of licensed labs does not name this issuer",
+              values: { regulator: regulator.issuerId },
+            };
+      }
+      return refused === undefined
+        ? {
+            id: "issuer.licensed",
+            outcome: "skip",
+            detail: unreachable
+              ? "the regulator's list of licensed labs could not be fetched"
+              : "the regulator has published no list of licensed labs",
+          }
+        : { id: "issuer.licensed", outcome: "fail", detail: refused };
     });
   }
 

@@ -4,6 +4,8 @@ import {
   generateVrfKey,
   type IssuerRef,
   KIND,
+  licensedLabs,
+  licensedLabsHash,
   lotParties,
   lotPartiesHash,
   recordHash,
@@ -84,6 +86,37 @@ export function twoLabs() {
     authorityMetadata: async (a: typeof STATE) => (sameIssuer(a, STATE) ? stateMd : undefined),
   };
   return { w, bundle, deps, stateMd, batchRef };
+}
+
+/**
+ * The state, as regulator, records a Statement vouching for its list of licensed labs (14.1), under
+ * its own issuer and no lot; returns the document it would serve, and its hash.
+ */
+export function license(w: World, labs: IssuerRef[], at = ISSUED + 10_000, seq = 1) {
+  if (!w.events.some((e) => e.issuerId === STATE.issuerId && e.body.name === "SignerSet")) {
+    w.push(
+      { name: "SignerSet", signer: S1, validFrom: ISSUED - 9 * 86400, validUntil: 0 },
+      ISSUED - 9 * 86400,
+      STATE.issuerId,
+    );
+  }
+  const doc = licensedLabs(STATE, seq, labs);
+  const hash = licensedLabsHash(doc);
+  w.push(
+    {
+      name: "Recorded",
+      recordHash: hash,
+      batchRef: "0".repeat(64),
+      kind: KIND.Statement,
+      purpose: 0,
+      fileHash: "0".repeat(64),
+      supersedes: "0".repeat(64),
+      signer: S1,
+    },
+    at,
+    STATE.issuerId,
+  );
+  return { doc, hash };
 }
 
 /**

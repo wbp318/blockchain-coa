@@ -15,7 +15,7 @@ import {
   verify,
 } from "../src/index.ts";
 import { evidenceLeaf, issuer, revocationNotice } from "./fixtures.ts";
-import { LAB_B, STATE, twoLabs, vouch } from "./state-world.ts";
+import { LAB_B, license, STATE, twoLabs, vouch } from "./state-world.ts";
 import { BASE_URL, ISSUED, RECEIVED, S1, S2, SK, World } from "./world.ts";
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
@@ -735,6 +735,96 @@ describe("state mode: one batch authority for every lab (14.1)", () => {
     expect(r.verdict).toBe("VALID");
     expect(outcome(r, "batch.proof")).toBe("fail");
     expect(r.history).toBeUndefined();
+  });
+});
+
+describe("state mode: the regulator's list of licensed labs (14.1)", () => {
+  const labA = { ...issuer, issuerId: 1 };
+  const labB = { ...issuer, issuerId: LAB_B };
+  const run = async (
+    serve: (doc: unknown) => unknown,
+    licensed = [labA, labB],
+    regulators = [STATE],
+  ) => {
+    const s = twoLabs();
+    const { doc } = license(s.w, licensed);
+    const trust = s.w.trust({
+      policy: batchAuthorityPolicy([STATE]),
+      batchAcrossIssuers: true,
+      regulators,
+    });
+    const r = await verify(s.w.linkInput(s.bundle), trust, {
+      ...s.w.deps(),
+      authorityMetadata: s.deps.authorityMetadata,
+      licensedLabs: async () => serve(doc),
+    });
+    return { r, doc };
+  };
+  const check = (r: VerificationResult) => r.extended.find((c) => c.id === "issuer.licensed");
+
+  test("an issuer on the regulator's list passes", async () => {
+    const { r } = await run((d) => d);
+    expect(r.verdict).toBe("VALID");
+    expect(check(r)).toMatchObject({ outcome: "pass", values: { regulator: STATE.issuerId } });
+  });
+
+  test("an issuer not on the list is a warning, and the verdict stands", async () => {
+    const { r } = await run((d) => d, [labB]);
+    expect(r.verdict).toBe("VALID");
+    expect(check(r)).toMatchObject({ outcome: "warn" });
+  });
+
+  test("no list published: skipped", async () => {
+    expect(check((await run(() => undefined)).r)).toMatchObject({ outcome: "skip" });
+  });
+
+  test("a list the regulator did not record, or that is not a list, is not believed", async () => {
+    const { doc } = await run(() => undefined);
+    const forged = { ...doc, labs: [...doc.labs, { ...issuer, issuerId: 99 }] };
+    expect(check((await run(() => forged)).r)?.outcome).toBe("fail");
+    expect(check((await run(() => ({ not: "a list" }))).r)?.outcome).toBe("fail");
+    // A list under another regulator's name is not this regulator's.
+    expect(
+      check((await run(() => ({ ...doc, regulator: { ...issuer, issuerId: 9 } }))).r)?.outcome,
+    ).toBe("fail");
+  });
+
+  test("a list the regulator has revoked is not believed", async () => {
+    const s = twoLabs();
+    const { doc, hash } = license(s.w, [labA, labB]);
+    s.w.push(
+      { name: "Revoked", recordHash: hash, reasonCode: 1, reasonHash: "cd".repeat(32), by: S1 },
+      ISSUED + 20_000,
+      STATE.issuerId,
+    );
+    const trust = s.w.trust({
+      policy: batchAuthorityPolicy([STATE]),
+      batchAcrossIssuers: true,
+      regulators: [STATE],
+    });
+    const r = await verify(s.w.linkInput(s.bundle), trust, {
+      ...s.w.deps(),
+      authorityMetadata: s.deps.authorityMetadata,
+      licensedLabs: async () => doc,
+    });
+    expect(check(r)).toMatchObject({ outcome: "fail" });
+  });
+
+  test("a fetcher that fails is a list not fetched: the verdict stands", async () => {
+    const { r } = await run(() => {
+      throw new Error("network down");
+    });
+    expect(r.verdict).toBe("VALID");
+    expect(check(r)?.outcome).toBe("skip");
+    expect(check(r)?.detail).toContain("could not be fetched");
+  });
+
+  test("with no regulator configured, or no fetcher, there is no such check", async () => {
+    expect(check((await run((d) => d, [labA], [])).r)).toBeUndefined();
+    const s = twoLabs();
+    license(s.w, [labA]);
+    const r = await verify(s.w.linkInput(s.bundle), s.w.trust({ regulators: [STATE] }), s.w.deps());
+    expect(check(r)).toBeUndefined();
   });
 });
 

@@ -23,6 +23,7 @@ is never asked which chain endpoints to trust.
 | `pin` | `{ chainId, registry, issuerId }`: a lab's own verifier pins its issuer (spec 6.5). Without it the issuer is resolved from the domain. |
 | `explorers` | Chain id to a block explorer's transaction URL prefix, for the technical details |
 | `apiBase` | Where the lab's API is; by default the page's own origin, the verification host |
+| `regulator` | A regulator whose list of licensed labs the page reads (spec 14.1): `{ issuer, name, baseUrl }`. The list is fetched from `<baseUrl>/public/v1/licensed-labs` (its host is added to the Content Security Policy), and core believes it only if the regulator recorded it on-chain and has not revoked it. The page then says whether the lab that issued the COA is named in it, or warns that it is not. It is independent of `state`. |
 | `state` | State mode (spec 14.1): `{ authority, name, metadataUrl?, labs? }`. Batch proofs are accepted only from the state's `authority` (an issuer), whose VRF key is read from its issuer metadata at `metadataUrl` (absolute, or on this host; by default the on-chain `metadataURI`, which the Content Security Policy admits only on this host) and used only if the document hashes to its on-chain `metadataHash`. The batch history then counts every lab under the batch, named from `labs` (issuer id to name). |
 | `allowSingleRpc`, `allowDevelopmentHosts` | Development only |
 
@@ -179,6 +180,8 @@ the page fetches it, and core believes it only if the state recorded it on-chain
 it: then the history says every issuer in it is named as a party, or names the ones that are not
 (a warning, never a change of verdict) and marks their entries. The state's own entry, its recorded
 list, is shown under its name and is not counted as a lab.
+
+With a `regulator` block, the page also reads the regulator's list of licensed labs and, under "Who issued it", says that the lab is named in it, or warns that it is not (never a change of verdict). The list says who is licensed now, not who was when the COA was issued, and the page says so.
 
 ## Reproducible build
 
