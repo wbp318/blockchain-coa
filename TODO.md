@@ -72,7 +72,8 @@ Found while building, each with where it is described. None lets anyone forge, a
 - [x] Bale-level proofs at the classing step: a Merkle root over a lot's bales, with a per-bale inclusion proof (C3, in `pnpm demo:cotton-network`).
 - [x] A "check one bale" page in the verifier (`/bale`: a bale proof file, and the bale's own file, checked in the browser).
 - [x] A lab endpoint that serves a bale's proof, and a `/bale/{coaId}/{leaf}` page for a QR on a bale tag to lead to.
-- [ ] A bale's QR made by the console (the certificate's is), and bale records at the gin, warehouse and mill.
+- [x] Bale records at the gin, warehouse and mill: each issues a report listing its bales under its own root, and a bale's journey is its proof at each party (`pnpm demo:cotton-network`, step 9).
+- [ ] A bale's QR made by the console (the certificate's is), and a verifier page that follows a bale across the parties.
 - [ ] Cotton vocabulary in the schema (matrix, HVI panel code, PIB and gin-lot tracking schemes, party roles): a protocol change, so the spec, vectors and both verifiers move together.
 - [ ] A cotton jurisdiction profile and relabelled console and verifier strings.
 

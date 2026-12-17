@@ -30,6 +30,10 @@
 // recorded under the lot without being on it (batch.parties: warn); a corrected list, with the old
 // one revoked, clears it.
 //
+// And down to the bale at every party. The gin, the warehouse and the mill each issue a report that
+// lists the bales they handled, under a Merkle root of their own, as the classing office does. One
+// bale's journey is its proof at each party; a bale the warehouse never listed shows as a gap.
+//
 // Exits non-zero if any verdict is not the expected one. Everything is local and fictional.
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -445,8 +449,8 @@ async function issueClassing(
   return { record, hash: recordHash(record), file, link };
 }
 
-async function publish(c: Issued) {
-  const { txHash, blockNumber } = await writer(classer.signer).record(classer.issuerId, {
+async function publish(c: Issued, org: Org = classer) {
+  const { txHash, blockNumber } = await writer(org.signer).record(org.issuerId, {
     kind: KIND.Coa,
     purpose: purposeCode(c.record.report.purpose),
     recordHash: c.hash,
@@ -463,17 +467,17 @@ async function publish(c: Issued) {
     anchor: {
       chainId,
       registry,
-      issuerId: classer.issuerId,
+      issuerId: org.issuerId,
       txHash,
       blockNumber: Number(blockNumber),
       recordedAt: timestampFromSeconds(await now()),
     },
     batch: { proofs: [{ authority: authority.ref, keyId: "lot-k1", sigma }] },
-    issuerMetadata: classer.doc,
+    issuerMetadata: org.doc,
   };
   c.bundle = bundle;
-  classer.bundles.set(c.record.coaId, bundle);
-  classer.byRecord.set(c.hash, bundle);
+  org.bundles.set(c.record.coaId, bundle);
+  org.byRecord.set(c.hash, bundle);
   writeFileSync(join(outDir, `${c.record.report.number}.pdf`), c.file);
 }
 
@@ -558,7 +562,7 @@ const owners = (r: VerificationResult) =>
 mkdirSync(outDir, { recursive: true });
 say("");
 say("One lot, from gin to mill, each step by its own issuer:");
-await custody(gin, "gin");
+const ginReceipt = await custody(gin, "gin");
 const classingReceipt = await custody(classer, "sample"); // the classing office receives the sample
 
 // The bales. Each has a tag and its own classing file (private to the classing office); the leaf
@@ -627,8 +631,8 @@ const a = await issueClassing(
 );
 await publish(a);
 say(`  recorded by issuer ${classer.issuerId}: classing    ${classer.name} (HVI certificate)`);
-await custody(warehouse, "warehouse");
-await custody(mill, "mill");
+const warehouseReceipt = await custody(warehouse, "warehouse");
+const millReceipt = await custody(mill, "mill");
 
 say("");
 say("Verifying with the core verifier (the lot authority is the one accepted batch authority):");
@@ -772,6 +776,209 @@ expectCheck(
   "batch.parties",
   "pass",
 );
+
+// 9. Down to the bale at every party. The gin, the warehouse and the mill each issue a report that
+// lists the bales it handled, one evidence leaf per bale (the tag, and a hash of that party's own
+// file for the bale), one Merkle root on-chain under its own issuer, as the classing office did. A
+// bale's journey is its proof at each party. The warehouse never received bale 13, and the mill
+// received what the warehouse sent.
+say("");
+say("Down to the bale at every party:");
+const MISSING = 12; // bale 13: left the gin and the classing office, never recorded at the warehouse
+const everyBale = Array.from({ length: BALES }, (_, i) => i);
+const stageFile = (stage: string, i: number) =>
+  utf8Encode(
+    JSON.stringify({
+      tag: baleTag(i),
+      stage,
+      weightLb: 480 + ((i * 7) % 21) - (stage === "mill" ? 1 : 0),
+    }),
+  );
+interface Stage {
+  org: Org;
+  certificate: Issued;
+  has(i: number): boolean;
+  proof(i: number): EvidenceProof | undefined;
+}
+async function stageReport(
+  org: Org,
+  stage: string,
+  title: string,
+  bales: number[],
+  receipt: { hash: string },
+): Promise<Stage> {
+  const leafOf = async (i: number): Promise<EvidenceLeaf> => {
+    const file = stageFile(stage, i);
+    return {
+      type: "evidence",
+      v: 1,
+      nonce: generateNonce(),
+      issuer: org.ref,
+      ext: { cotton: { bale: baleTag(i), stage } },
+      kind: "other",
+      createdAt: timestampFromSeconds(await now()),
+      source: { instrument: `${org.name} bale record` },
+      labSampleIds: [baleTag(i)],
+      manifest: [
+        { path: `bales/${baleTag(i)}.${stage}.json`, size: file.length, sha256: sha256Hex(file) },
+      ],
+    };
+  };
+  const own: EvidenceLeaf[] = [];
+  for (const i of bales) own.push(await leafOf(i));
+  const hashes = own.map((l) => recordHash(l));
+  const stageTree = new MerkleTree(hashes.map(hashToBytes));
+  const root = bytesToHash(stageTree.root);
+  await writer(org.signer).record(org.issuerId, {
+    kind: KIND.EvidenceRoot,
+    purpose: 0,
+    recordHash: root,
+  });
+  const coaId = generateId26();
+  const link = buildLink(org.base, coaId);
+  const number = `DEMO-NET-${stage.toUpperCase()}-0042`;
+  const file = makePdf([
+    `${title} (DEMO, FICTIONAL)`,
+    org.name,
+    `Lot: ${LOT_NAME}`,
+    `Bales listed: ${bales.length} of ${BALES}`,
+    `Verify: ${link}`,
+  ]);
+  const record: CoaRecord = {
+    type: "coa",
+    v: 1,
+    nonce: generateNonce(),
+    issuer: org.ref,
+    ext: { cotton: { stage, party: org.name, bales: bales.length, crop: 2026 } },
+    coaId,
+    evidence: bales.map((b, k) => ({
+      leaf: hashes[k] as string,
+      kind: "other" as const,
+      label: baleTag(b),
+    })),
+    report: {
+      number,
+      revision: 0,
+      issuedAt: timestampFromSeconds(await now()),
+      purpose: "other",
+      result: "none",
+      jurisdiction: "US-MS",
+      approvedBy: [{ name: `A. ${stage}`, title: "Supervisor" }],
+    },
+    lab: { name: org.name, licenses: [] },
+    sample: {
+      labSampleId: "LOT-2026-0042",
+      name: LOT_NAME,
+      matrix: "plant-material",
+      tracking,
+      intake: { recordHash: receipt.hash },
+    },
+    file: {
+      name: `${number}.pdf`,
+      mediaType: "application/pdf",
+      size: file.length,
+      sha256: sha256Hex(file),
+    },
+    results: {
+      panels: [
+        {
+          code: "other",
+          status: "tested",
+          method: { technique: "Bale count" },
+          analytes: [
+            {
+              name: "Bales listed",
+              key: "bales",
+              qualifier: "eq" as const,
+              value: String(bales.length),
+            },
+          ],
+        },
+      ],
+    },
+  };
+  const certificate: Issued = { record, hash: recordHash(record), file, link };
+  await publish(certificate, org);
+  say(`  ${org.name}: ${number}, ${bales.length} bales, one root (${root.slice(0, 12)}...)`);
+  return {
+    org,
+    certificate,
+    has: (i) => bales.includes(i),
+    proof: (i) => {
+      const k = bales.indexOf(i);
+      if (k < 0) return undefined;
+      return {
+        leaf: own[k] as EvidenceLeaf,
+        leafHash: hashes[k] as string,
+        root,
+        index: k,
+        size: bales.length,
+        path: stageTree.proof(k).map(bytesToHash),
+      };
+    },
+  };
+}
+const ginStage = await stageReport(gin, "gin", "Gin bale report", everyBale, ginReceipt);
+const warehouseStage = await stageReport(
+  warehouse,
+  "warehouse",
+  "Warehouse receipt",
+  everyBale.filter((i) => i !== MISSING),
+  warehouseReceipt,
+);
+const millStage = await stageReport(
+  mill,
+  "mill",
+  "Mill receiving report",
+  everyBale.filter((i) => i !== MISSING),
+  millReceipt,
+);
+// The classing office's certificate is the one already issued (a); it has since been replaced.
+const classerStage: Stage = {
+  org: classer,
+  certificate: a,
+  has: () => true,
+  proof: (i) => baleProof(i),
+};
+const journey = [ginStage, classerStage, warehouseStage, millStage];
+/** One bale across the parties: its proof at each, checked against that party's own certificate. */
+async function followBale(i: number): Promise<string[]> {
+  const states: string[] = [];
+  for (const s of journey) {
+    const proof = s.proof(i);
+    if (proof === undefined) {
+      states.push("not listed");
+      continue;
+    }
+    const r = await verify(
+      {
+        mode: "link" as const,
+        id: s.certificate.record.coaId,
+        baseUrl: s.org.base,
+        bundle: s.certificate.bundle,
+        evidenceProofs: [proof],
+      },
+      { ...trust(true), issuer: s.org.ref },
+      verifyDeps,
+    );
+    const proven = outcomeOf(r, "evidence.inclusion") === "pass";
+    // A certificate its issuer has since replaced still lists the bale; say so.
+    if (proven && r.verdict === "VALID") states.push("recorded");
+    else if (proven && r.verdict === "VALID_SUPERSEDED") states.push("recorded (replaced)");
+    else states.push("FAILED");
+  }
+  return states;
+}
+for (const [i, expected] of [
+  [6, ["recorded", "recorded (replaced)", "recorded", "recorded"]],
+  [MISSING, ["recorded", "recorded (replaced)", "not listed", "not listed"]],
+] as const) {
+  const got = await followBale(i);
+  const ok = got.join("|") === expected.join("|");
+  if (!ok) failures++;
+  say(`  ${ok ? "ok  " : "FAIL"}  9. Bale ${baleTag(i)}:`);
+  for (const [k, s] of journey.entries()) say(`        ${s.org.name.padEnd(36)} ${got[k]}`);
+}
 
 for (const o of Object.values(orgs)) o.server.close();
 cleanup();
