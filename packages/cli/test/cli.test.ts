@@ -1,6 +1,6 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { type IssuerMetadata, KIND, recordHash, utf8Encode } from "@vcoa/core";
+import { type IssuerMetadata, KIND, licensedLabs, recordHash, utf8Encode } from "@vcoa/core";
 import { zipSync } from "fflate";
 import { describe, expect, test } from "vitest";
 import { auditPackage } from "../../core/test/audit-world.ts";
@@ -408,6 +408,119 @@ describe("--regulator: the regulator's list of licensed labs (spec 14.1)", () =>
     expect(await run(`8453:0x${"11".repeat(20)}:3@http://state.example`, "--dev")).not.toBe(
       USAGE_EXIT,
     );
+  });
+});
+
+describe("coa-verify report: the regulator's view (spec 14.1)", () => {
+  const REGULATOR = `8453:0x${"11".repeat(20)}:3@https://state.example`;
+  const LIST = "https://state.example/public/v1/licensed-labs";
+  const setup = (licensed: number[], names?: Record<string, string>) => {
+    const { w, bundle } = twoLabs();
+    const { doc } = license(
+      w,
+      licensed.map((issuerId) => ({ ...STATE, issuerId })),
+    );
+    return env(w, {
+      files: { "bundle.json": json(bundle), ...(names ? { "names.json": json(names) } : {}) },
+      urls: { [LIST]: doc },
+    });
+  };
+  const run = (e: ReturnType<typeof env>, ...more: string[]) =>
+    runCli(
+      [
+        "report",
+        ...PIN,
+        "--regulator",
+        REGULATOR,
+        "--rpc",
+        "http://a",
+        "--rpc",
+        "http://b",
+        ...more,
+      ],
+      e.io,
+    );
+
+  test("reads each licensed lab's records from the chain and says what they show", async () => {
+    const e = setup([1, LAB_B], { "1": "Lab One" });
+    expect(await run(e, "--names", "names.json", "--json")).toBe(0);
+    const r = JSON.parse(e.out.join("\n"));
+    expect(r.type).toBe("network-report");
+    expect(r.labs.map((l: { issuerId: number; name?: string }) => [l.issuerId, l.name])).toEqual([
+      [1, "Lab One"],
+      [LAB_B, undefined],
+    ]);
+    expect(r.labs[0].records).toMatchObject({ intakes: 1, coas: 1 });
+    // The batch both labs recorded under, from the state's reference.
+    expect(r.batches.atMoreThanOneLab).toBe(1);
+  });
+
+  test("as text, and as a page that has no script and escapes the names", async () => {
+    const text = setup([1, LAB_B]);
+    expect(await run(text)).toBe(0);
+    const out = text.out.join("\n");
+    expect(out).toContain("issuer 1");
+    expect(out).toContain("at more than one lab: 1");
+    expect(out).toContain("holds no result");
+    const page = setup([1, LAB_B], { "1": "<script>alert(1)</script>" });
+    expect(await run(page, "--names", "names.json", "--html")).toBe(0);
+    const html = page.out.join("\n");
+    expect(html).toContain("<!doctype html>");
+    expect(html).not.toContain("<script>");
+    expect(html).toContain("&#60;script&#62;");
+  });
+
+  test("a list the regulator did not record is not read, and a missing list is an error", async () => {
+    const forged = setup([1]);
+    const io: CliIO = {
+      ...forged.io,
+      fetch: async (url) =>
+        url === LIST
+          ? {
+              status: 200,
+              bytes: json({
+                ...licensedLabs(STATE, 1, [{ ...STATE, issuerId: 1 }]),
+                labs: [{ ...STATE, issuerId: 77 }],
+              }),
+            }
+          : { status: 404, bytes: new Uint8Array() },
+    };
+    expect(
+      await runCli(
+        [
+          "report",
+          ...PIN,
+          "--regulator",
+          REGULATOR,
+          "--rpc",
+          "http://a",
+          "--rpc",
+          "http://b",
+          "--json",
+        ],
+        io,
+      ),
+    ).toBe(EXIT.INVALID);
+    const none = setup([1]);
+    const io2: CliIO = {
+      ...none.io,
+      fetch: async () => ({ status: 404, bytes: new Uint8Array() }),
+    };
+    expect(
+      await runCli(
+        ["report", ...PIN, "--regulator", REGULATOR, "--rpc", "http://a", "--rpc", "http://b"],
+        io2,
+      ),
+    ).toBe(EXIT.ERROR);
+  });
+
+  test("the flags are checked: one regulator, dates as dates", async () => {
+    const e = setup([1]);
+    expect(await runCli(["report", ...PIN, "--rpc", "http://a", "--rpc", "http://b"], e.io)).toBe(
+      USAGE_EXIT,
+    );
+    expect(await run(e, "--since", "yesterday")).toBe(USAGE_EXIT);
+    expect(await run(e, "--since", "2026-11-01", "--until", "2027-01-01", "--json")).toBe(0);
   });
 });
 

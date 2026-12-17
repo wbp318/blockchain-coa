@@ -1183,6 +1183,7 @@ A static single-page application. Every check in 6.7 runs in the visitor's brows
 | `coa-verify issuer <domain>` | Run the 6.5 binding check and print the issuer's registry details |
 | `coa-verify seal <domain \| issuer> [--from] [--to]` | Rebuild each seal's root from the records chain's logs and compare it with what is on mainnet |
 | `coa-verify replay <seals directory \| URL> [bundle…]` | Rebuild an issuer's state from its seals and leaf lists alone, and verify records against it with no access to the records chain (8.5) |
+| `coa-verify report --regulator <chain>:<registry>:<issuer>@<URL> [--since] [--until] [--names] [--html \| --json]` | The regulator's view (14.1): read the regulator's list of licensed labs, believe it only if the regulator recorded it and has not revoked it, read every log each listed lab's registry emitted, and report |
 
 Flags: `--rpc <url>` (repeatable), `--chain`, `--registry`, `--issuer`, `--json`. Exit codes: 0 `VALID`, 10 `VALID_SUPERSEDED`, 11 `REVOKED`, 12 `PENDING`, 20 `INVALID`, 21 `NOT_FOUND`, 30 `ERROR`, and 2 for a usage error.
 
@@ -1498,7 +1499,7 @@ The authority is a service of its own (`POST /v1/proofs`): it holds the VRF keys
 
 **Who is a party to a lot.** The chain lets any issuer record under any lot reference, so a lot's history can include an issuer that is not one of its parties. The lot authority may vouch for the list: the document `{ type: "lot-parties", v: 1, authority, batchRef, parties }` (each party an issuer reference as in 6.2, in order of chain, registry, issuer id, none twice), recorded as a `Statement` under the authority's issuer with the lot's `batchRef`, and served by the authority. A new list is recorded and the old one revoked. A verifier that can fetch the list believes it only if its hash is an active `Statement` of the authority's under that reference, and then marks each issuer in the history as a party or not (`batch.parties`). The list is the authority's word about who belongs to the lot, not proof that each party handled it.
 
-**3. A regulator's view.** A read-only console over the chain: records per lab over time, time from intake to report, retest rates, supersession and revocation rates, batches sampled at more than one lab, and requests for audit packages.
+**3. A regulator's view.** A read-only report over the chain, with no database and no lab's results: for each licensed lab, records per month, how long a sample takes to a report (from the lab's latest sample record under a batch to its COA), how many COAs are retests, how many have since been superseded, how many revoked, and which batches more than one lab recorded under, with who. `coa-verify report` makes it as text, JSON, or one page with no script (`networkReport` in the core). A rate is a count of records as of the registry's latest block, not a judgement: a lab that supersedes often may be one that corrects its mistakes. The chain holds hashes, kinds, purposes, batch references and times, so that is all it can say. Requests for audit packages are not on the chain: each lab has them in its own audit log (9.3), and they are not in this report.
 
 **4. An independent seal.** The regulator seals each licensed lab's logs under its own issuer on Ethereum (8.5), so the record of what every lab did does not rest on the labs' own seals.
 
