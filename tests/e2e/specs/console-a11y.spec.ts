@@ -92,11 +92,44 @@ test("every page: axe clean in dark mode, and nothing scrolls sideways at 320 pi
     expect(past, path).toEqual([]);
     // The page fits the window. Polled, because a page can be mid-render when it is first measured
     // (a table arriving, a toast leaving); a width that stays too wide still fails.
-    await expect
-      .poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), {
-        message: `${path} is wider than the window`,
-      })
-      .toBeLessThanOrEqual(0);
+    try {
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), {
+          message: `${path} is wider than the window`,
+        })
+        .toBeLessThanOrEqual(0);
+    } catch (error) {
+      // Say what reaches past the window, clipped or not, so a failure in CI names its cause.
+      const reaching = await page.evaluate(() => {
+        const width = window.innerWidth;
+        const sizes = ["html", "body", ".shell", ".top", ".side", ".content"].map((s) => {
+          const el = document.querySelector(s);
+          return `${s}=${el ? `${Math.round(el.getBoundingClientRect().width)}/${el.scrollWidth}` : "none"}`;
+        });
+        const found = [...document.querySelectorAll("body *")]
+          .map((el) => ({ el, right: Math.round(el.getBoundingClientRect().right) }))
+          .filter(({ right }) => right > width + 1)
+          .slice(0, 8)
+          .map(
+            ({ el, right }) =>
+              `${el.tagName.toLowerCase()}.${el.className} right=${right} position=${getComputedStyle(el).position}: ${el.textContent?.slice(0, 40)}`,
+          );
+        const spilling = [...document.querySelectorAll("body *")]
+          .filter(
+            (el) =>
+              el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX === "visible",
+          )
+          .slice(0, 8)
+          .map(
+            (el) =>
+              `${el.tagName.toLowerCase()}.${el.className} ${el.clientWidth}/${el.scrollWidth}: ${el.textContent?.slice(0, 60)}`,
+          );
+        return [sizes.join(" "), ...found, "spilling:", ...spilling];
+      });
+      throw new Error(
+        `${(error as Error).message}\nReaching past the window: ${JSON.stringify(reaching, null, 1)}`,
+      );
+    }
   }
 });
 

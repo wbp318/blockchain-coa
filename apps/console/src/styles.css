@@ -885,11 +885,15 @@ ul.alerts li.alert {
   border-radius: 0.5rem;
   padding: 0.6rem 0.9rem;
   margin: 0.4rem 0;
+  /* The message is a flex item, so break-word would not lower its minimum width: a signer address in it
+     would push the page sideways on a phone (WCAG 1.4.10). */
+  overflow-wrap: anywhere;
 }
 ul.alerts li.alert button {
   margin-left: auto;
 }
 ul.activity li.event {
+  overflow-wrap: anywhere;
   padding: 0.3rem 0;
   border-bottom: 1px solid var(--line);
 }
