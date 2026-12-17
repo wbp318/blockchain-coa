@@ -218,8 +218,13 @@ itself, so a lab cannot get two references for one batch by writing its id two w
   known, a lost one never signs. A key outside the curve's range is refused when the file is read.
   `key:create` writes a new file (never over an old one, mode 0600) and prints the public key that
   the authority's issuer metadata must carry; `key:show` prints the public keys. The secret is never
-  logged or served. Plain files are the development form: in production inject the keys from the
-  operator's vault or KMS-backed secret store.
+  logged or served. Plain files are the development form. In production the keys are one sealed
+  secret, in the same sealed store the lab API keeps its VRF keys in (spec 10.2): AES-256-GCM under a
+  master key held outside the storage. `key:create --sealed <name>` makes it and prints the reference
+  for `AUTHORITY_KEYS_SECRET`; `key:rotate --secret <ref> --to <name> --id <new id>` seals a new set (a
+  new key active, the old one retired, since a secret is never changed) and prints the new public key,
+  which the issuer metadata must carry, and be on-chain, before the service is pointed at the new
+  reference. The master key (`SECRETS_MASTER_KEY`) is the operator's, in their vault.
 - **Access.** Each lab has a credential the operator mints (`lab:add`, a 256-bit random token shown
   once); the service keeps only its SHA-256 and the lab's issuer. No known credential is a `401`.
   A credentialed lab that is not licensed now is a `403`: with `AUTHORITY_LICENSED_FILE` set to the

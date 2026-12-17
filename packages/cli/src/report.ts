@@ -33,6 +33,7 @@ const labName = (l: Pick<LabReport, "issuerId" | "name">) =>
 const NOTES = [
   "This is read from the chain: hashes, kinds, purposes, batch references and times. It holds no result and cannot say what one was.",
   "A rate is a count of records as of the registry's latest block. A lab that supersedes or revokes often may be one that corrects its mistakes; ask before concluding.",
+  "A month listed as having COAs and no Statement has no transparency report, since a lab that publishes one records a Statement. A month not listed may still have none, so coa-verify transparency is the check.",
   "A batch reference says two records are about one lot, not whose lot it is. Time to report runs from the lab's latest sample record under the batch to its COA.",
 ];
 
@@ -56,6 +57,11 @@ export function formatReport(r: NetworkReport, ctx: ReportContext): string {
       `  retests ${l.coas.retests} (${pct(l.coas.retestRate)}), superseded ${l.coas.superseded} (${pct(l.coas.supersessionRate)}), revoked ${l.coas.revoked} (${pct(l.coas.revocationRate)})`,
       `  sample to report: median ${duration(l.intakeToReport.medianSeconds)}, 90th percentile ${duration(l.intakeToReport.p90Seconds)} (${l.intakeToReport.matched} COAs; ${l.intakeToReport.unmatched} with no earlier sample record)`,
       `  by month: ${l.byMonth.map((m) => `${m.month} ${m.intakes}/${m.coas}`).join(", ") || "none"}  (samples/COAs)`,
+      ...(l.silentMonths.length > 0
+        ? [
+            `  COAs and no Statement of any kind in: ${l.silentMonths.join(", ")} (no transparency report; ask the lab)`,
+          ]
+        : []),
       "",
     );
   }
@@ -90,7 +96,7 @@ export function reportHtml(r: NetworkReport, ctx: ReportContext): string {
       (l) =>
         `<tr><th scope="row">${esc(labName(l))}</th><td>${
           l.byMonth.map((m) => `${esc(m.month)}: ${m.intakes} / ${m.coas}`).join("<br>") || "none"
-        }</td></tr>`,
+        }${l.silentMonths.length > 0 ? `<br><strong>COAs and no Statement of any kind:</strong> ${l.silentMonths.map(esc).join(", ")}` : ""}</td></tr>`,
     )
     .join("\n");
   const shared = r.batches.shared

@@ -23,12 +23,18 @@ export {
   type AuthorityServiceOptions,
   createBatchAuthorityService,
   issuerArg,
+  type KeyVault,
+  keysToJson,
   licensedFromFile,
   licensedIn,
   mintLabToken,
+  newAuthorityKeys,
+  openSealedKeys,
   parseKeys,
   parseLabs,
   publicKeys,
+  rotateAuthorityKeys,
+  sealKeys,
 } from "./batch-authority-service.ts";
 export { batchProofs, resolveBatchRef } from "./batches.ts";
 export { Problem, type RouteInfo } from "./http.ts";

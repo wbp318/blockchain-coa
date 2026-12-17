@@ -2,9 +2,12 @@
 // The shared batch-reference authority (spec 14.1; plan P12.2), as a process of its own. It has no
 // database. Configuration from the environment:
 //   AUTHORITY_ISSUER        <chain id>:<registry>:<issuer id>, the authority's own issuer
-//   AUTHORITY_KEYS_FILE     the VRF keys: { keys: [{ id, secretKey, status }] }, one active.
-//                           Keep it readable by this process alone, or inject the same JSON in
-//                           AUTHORITY_KEYS from a secret manager.
+//   AUTHORITY_KEYS_SECRET   production: the keys as a sealed secret (sealed:<name>), in the store
+//                           SECRETS_MASTER_KEY and the storage settings name, as the lab API's VRF
+//                           keys are (spec 10.2); the master key is the operator's, in a vault
+//   AUTHORITY_KEYS_FILE     development: the VRF keys as a file, { keys: [{ id, secretKey, status }] },
+//                           one active, readable by this process alone; or the same JSON in
+//                           AUTHORITY_KEYS
 //   AUTHORITY_LABS_FILE     the labs that may ask: { labs: [{ issuer, tokenSha256 }] }
 //   AUTHORITY_METADATA_FILE the issuer metadata document, served byte for byte (it must hash to
 //                           the issuer's on-chain metadataHash, and carry the keys' public keys)
@@ -14,7 +17,14 @@
 // Operator commands (the first argument; `serve` is the default):
 //   key:create --out <file> --id <key id>     a new keys file with one active key; prints its
 //                                             public key for the issuer metadata
-//   key:show --keys <file>                    the public keys, by id
+//   key:show --keys <file> | --secret <ref>   the public keys, by id
+//   key:create --sealed <name> --id <key id>  the same, sealed under the master key (production);
+//                                             prints the reference for AUTHORITY_KEYS_SECRET
+//   key:rotate --secret <ref> --to <name> --id <new key id>
+//                                             a new key, active, the old one retired, sealed as a
+//                                             new secret (a secret is never changed); prints the
+//                                             new public key, which the issuer metadata must carry
+//                                             before the service is pointed at the new reference
 //   lab:add --labs <file> --issuer <chain:registry:id>
 //                                             a credential for a lab: prints the token once, keeps
 //                                             its hash
@@ -22,22 +32,36 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { serve } from "@hono/node-server";
 import { generateVrfKey } from "@vcoa/core";
-import { requireOwnerAuthorization } from "@vcoa/db";
+import { requireOwnerAuthorization, secretStoreFromEnv, storageFromEnv } from "@vcoa/db";
 import {
   createBatchAuthorityService,
   issuerArg,
   licensedFromFile,
   mintLabToken,
+  newAuthorityKeys,
+  openSealedKeys,
   parseKeys,
   parseLabs,
   publicKeys,
+  rotateAuthorityKeys,
+  sealKeys,
 } from "./batch-authority-service.ts";
 
 const env = process.env;
 
 const readJson = (file: string): unknown => JSON.parse(readFileSync(file, "utf8"));
 
-function command(argv: string[]): void {
+/** The sealed store the environment names: the lab API's, with the master key from the operator. */
+function vault() {
+  const storage = storageFromEnv(env);
+  if (!env["SECRETS_MASTER_KEY"])
+    throw new Error(
+      "sealed keys need SECRETS_MASTER_KEY (and the storage settings): see apps/api/README.md",
+    );
+  return secretStoreFromEnv(env, storage);
+}
+
+async function command(argv: string[]): Promise<void> {
   const { values } = parseArgs({
     args: argv.slice(1),
     options: {
@@ -46,10 +70,30 @@ function command(argv: string[]): void {
       keys: { type: "string" },
       labs: { type: "string" },
       issuer: { type: "string" },
+      sealed: { type: "string" },
+      secret: { type: "string" },
+      to: { type: "string" },
     },
   });
-  if (argv[0] === "key:create") {
-    if (!values.out || !values.id) throw new Error("key:create --out <file> --id <key id>");
+  if (argv[0] === "key:create" && values.sealed) {
+    if (!values.id) throw new Error("key:create --sealed <name> --id <key id>");
+    const { keys, publicKey } = newAuthorityKeys(values.id);
+    const ref = await sealKeys(vault(), values.sealed, keys);
+    console.log(
+      `sealed as ${ref}: set AUTHORITY_KEYS_SECRET to it\npublic key (${values.id}): ${publicKey}`,
+    );
+  } else if (argv[0] === "key:rotate") {
+    if (!values.secret || !values.to || !values.id)
+      throw new Error("key:rotate --secret <ref> --to <name> --id <new key id>");
+    const store = vault();
+    const next = rotateAuthorityKeys(await openSealedKeys(store, values.secret), values.id);
+    const ref = await sealKeys(store, values.to, next.keys);
+    console.log(
+      `sealed as ${ref}\nnew public key (${values.id}): ${next.publicKey}\nPut it in the issuer metadata, record the metadata on-chain, then set AUTHORITY_KEYS_SECRET to ${ref} and restart. The key until now stays, retired.`,
+    );
+  } else if (argv[0] === "key:create") {
+    if (!values.out || !values.id)
+      throw new Error("key:create --out <file> --id <key id> (or --sealed <name>)");
     const k = generateVrfKey();
     const file = {
       keys: [
@@ -60,9 +104,11 @@ function command(argv: string[]): void {
     writeFileSync(values.out, `${JSON.stringify(file, null, 2)}\n`, { flag: "wx", mode: 0o600 });
     console.log(`wrote ${values.out}\npublic key (${values.id}): ${k.publicKey}`);
   } else if (argv[0] === "key:show") {
-    if (!values.keys) throw new Error("key:show --keys <file>");
-    for (const [id, pk] of Object.entries(publicKeys(parseKeys(readJson(values.keys)))))
-      console.log(`${id}: ${pk}`);
+    if (!values.keys && !values.secret) throw new Error("key:show --keys <file> | --secret <ref>");
+    const keys = values.secret
+      ? await openSealedKeys(vault(), values.secret)
+      : parseKeys(readJson(values.keys as string));
+    for (const [id, pk] of Object.entries(publicKeys(keys))) console.log(`${id}: ${pk}`);
   } else if (argv[0] === "lab:add") {
     if (!values.labs || !values.issuer)
       throw new Error("lab:add --labs <file> --issuer <chain:registry:id>");
@@ -89,17 +135,22 @@ function command(argv: string[]): void {
   }
 }
 
-function serveAuthority(): void {
+async function serveAuthority(): Promise<void> {
   // Proprietary: refuses to start without the Owner's authorization (see LICENSE, NOTICE.md).
   requireOwnerAuthorization();
   const authority = issuerArg(env["AUTHORITY_ISSUER"] ?? "");
-  const keysRaw = env["AUTHORITY_KEYS"]
-    ? (JSON.parse(env["AUTHORITY_KEYS"]) as unknown)
-    : readJson(env["AUTHORITY_KEYS_FILE"] ?? "");
+  const sealedKeys = env["AUTHORITY_KEYS_SECRET"];
+  const keys = sealedKeys
+    ? await openSealedKeys(vault(), sealedKeys)
+    : parseKeys(
+        env["AUTHORITY_KEYS"]
+          ? (JSON.parse(env["AUTHORITY_KEYS"]) as unknown)
+          : readJson(env["AUTHORITY_KEYS_FILE"] ?? ""),
+      );
   const licensedFile = env["AUTHORITY_LICENSED_FILE"];
   const app = createBatchAuthorityService({
     authority,
-    keys: parseKeys(keysRaw),
+    keys,
     labs: parseLabs(readJson(env["AUTHORITY_LABS_FILE"] ?? "")),
     ...(env["AUTHORITY_METADATA_FILE"]
       ? { metadata: new Uint8Array(readFileSync(env["AUTHORITY_METADATA_FILE"])) }
@@ -117,5 +168,5 @@ function serveAuthority(): void {
 }
 
 const [first] = process.argv.slice(2);
-if (first === undefined || first === "serve") serveAuthority();
-else command(process.argv.slice(2));
+if (first === undefined || first === "serve") await serveAuthority();
+else await command(process.argv.slice(2));

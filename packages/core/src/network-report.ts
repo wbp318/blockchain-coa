@@ -26,6 +26,11 @@ export interface NetworkReportOptions {
   from?: number;
   /** Count records recorded before this Unix time. */
   to?: number;
+  /**
+   * The time the report is made, Unix seconds. With it, a month that is over is checked for
+   * `silentMonths`; without it none is, since whether a month is over is not on the chain.
+   */
+  now?: number;
 }
 
 export interface MonthCount {
@@ -33,6 +38,8 @@ export interface MonthCount {
   month: string;
   intakes: number;
   coas: number;
+  /** Statements the lab recorded that month, of any kind (lists, reports, acknowledgments). */
+  statements: number;
 }
 
 export interface LabReport {
@@ -46,6 +53,13 @@ export interface LabReport {
     seals: number;
   };
   byMonth: MonthCount[];
+  /**
+   * Months that are over in which the lab recorded COAs and no Statement of any kind. A lab that
+   * publishes a transparency report each month (14.3) records one, so a month listed here has no
+   * report. A Statement is not necessarily a report, so a month not listed may still have none: it
+   * is a place to ask, and `coa-verify transparency` is the check.
+   */
+  silentMonths: string[];
   coas: {
     total: number;
     /** COA records by their purpose code (1 compliance, 2 R&D, 3 retest, 4 QA, 5 regulatory, 255 other). */
@@ -98,6 +112,8 @@ export interface NetworkReport {
 }
 
 const month = (t: number) => new Date(t * 1000).toISOString().slice(0, 7);
+/** The Unix time a UTC month `YYYY-MM` ends. */
+const monthEnd = (m: string) => Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 1) / 1000;
 const rate = (n: number, d: number): number | null =>
   d === 0 ? null : Math.round((n / d) * 10_000) / 10_000;
 
@@ -167,11 +183,12 @@ export function networkReport(
     const coas = counted.filter((r) => r.kind === KIND.Coa);
     const months = new Map<string, MonthCount>();
     for (const r of counted) {
-      if (r.kind !== KIND.Intake && r.kind !== KIND.Coa) continue;
+      if (r.kind !== KIND.Intake && r.kind !== KIND.Coa && r.kind !== KIND.Statement) continue;
       const m = month(r.at);
-      const row = months.get(m) ?? { month: m, intakes: 0, coas: 0 };
+      const row = months.get(m) ?? { month: m, intakes: 0, coas: 0, statements: 0 };
       if (r.kind === KIND.Intake) row.intakes++;
-      else row.coas++;
+      else if (r.kind === KIND.Coa) row.coas++;
+      else row.statements++;
       months.set(m, row);
     }
     const byPurpose: Record<string, number> = {};
@@ -204,6 +221,16 @@ export function networkReport(
         seals: kindCount(KIND.Seal),
       },
       byMonth: [...months.values()].sort((a, b) => a.month.localeCompare(b.month)),
+      silentMonths: [...months.values()]
+        .filter(
+          (m) =>
+            m.coas > 0 &&
+            m.statements === 0 &&
+            opts.now !== undefined &&
+            monthEnd(m.month) <= opts.now,
+        )
+        .map((m) => m.month)
+        .sort(),
       coas: {
         total: coas.length,
         byPurpose,
