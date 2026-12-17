@@ -691,6 +691,22 @@ describe("state mode: one batch authority for every lab (14.1)", () => {
       expect(check(r)).toMatchObject({ outcome: "fail" });
     });
 
+    test("a fetcher that fails is a list not fetched: the verdict stands, the check is skipped", async () => {
+      const s = twoLabs();
+      vouch(s.w, s.batchRef, [labA, labB]);
+      const trust = s.w.trust({ policy: batchAuthorityPolicy([STATE]), batchAcrossIssuers: true });
+      const r = await verify(s.w.linkInput(s.bundle), trust, {
+        ...s.w.deps(),
+        authorityMetadata: s.deps.authorityMetadata,
+        lotParties: async () => {
+          throw new Error("network down");
+        },
+      });
+      expect(r.verdict).toBe("VALID");
+      expect(check(r)).toMatchObject({ outcome: "skip" });
+      expect(check(r)?.detail).toContain("could not be fetched");
+    });
+
     test("a verifier that cannot fetch lists emits no such check, as before", async () => {
       const s = twoLabs();
       vouch(s.w, s.batchRef, [labA, labB]);

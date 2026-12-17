@@ -98,10 +98,10 @@ describe("setting a lot's parties", () => {
     expect(stateOf(second.json.recordHash)).toBe("active");
     expect(s.ops.map((o) => [o.op, o.recordHash])).toEqual([
       ["record", first.json.recordHash],
-      ["record", second.json.recordHash],
       ["revoke", first.json.recordHash],
+      ["record", second.json.recordHash],
     ]);
-    expect(s.ops[2]?.payload).toEqual({ reasonCode: 255, reasonHash: "0".repeat(64) });
+    expect(s.ops[1]?.payload).toEqual({ reasonCode: 255, reasonHash: "0".repeat(64) });
 
     const listed = await a.get(`/api/v1/lot-parties?batchRef=${LOT}`);
     expect(listed.json.items.map((i: { state: string }) => i.state).sort()).toEqual([
@@ -171,5 +171,39 @@ describe("a list that was replaced", () => {
     const again = await put([2, 3]);
     expect(again.status).toBe(409);
     expect((await state(env)).ops).toHaveLength(3); // record, record, revoke: nothing added
+  });
+});
+
+describe("one list in force per lot", () => {
+  test("two changes at once leave one active list, and every replaced list revoked", async () => {
+    const env = await makeEnv();
+    const a = await admin(env);
+    const put = (ids: number[]) =>
+      a.req("PUT", "/api/v1/lot-parties", { batchRef: LOT, parties: ids.map(party) });
+    await put([2, 3]);
+    const both = await Promise.all([put([2, 3, 4]), put([2, 3, 5])]);
+    expect(both.map((r) => r.status)).toEqual([200, 200]);
+    const s = await state(env);
+    expect(s.lists.filter((l) => l.state === "active")).toHaveLength(1);
+    expect(s.lists).toHaveLength(3);
+    // Each of the two earlier lists was revoked once, and the last one stands.
+    const revoked = s.ops.filter((o) => o.op === "revoke").map((o) => o.recordHash);
+    const gone = s.lists.filter((l) => l.state === "revoked").map((l) => l.recordHash);
+    expect([...revoked].sort()).toEqual([...gone].sort());
+  });
+
+  test("the database itself refuses a second active list for a lot", async () => {
+    const env = await makeEnv();
+    const a = await admin(env);
+    await a.req("PUT", "/api/v1/lot-parties", { batchRef: LOT, parties: [party(2)] });
+    const [first] = (await state(env)).lists;
+    await expect(
+      env.db.withOrg(env.orgId, (tx) =>
+        tx.insert(lots).values({
+          ...(first as typeof lots.$inferInsert),
+          recordHash: "cd".repeat(32),
+        }),
+      ),
+    ).rejects.toThrow();
   });
 });

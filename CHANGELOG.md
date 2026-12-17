@@ -10,6 +10,10 @@ Every release, newest first: what changed, and its validation impact, which tell
 
 Until launch no lab uses the system, so the impact is stated for the record and for practice.
 
+## Unreleased
+
+- **A lot has one list of parties in force, always.** Found on review of 0.10.4: two administrators changing the same lot's list at once could each replace the same list and leave two in force. `PUT /api/v1/lot-parties` now serializes changes to a lot, replaces the old list before it records the new one, and a partial unique index (migration 0016) makes the rule the database's own. And in core, a `lotParties` fetcher that throws (a network failure) is now a list not fetched (`batch.parties` is skipped, with the reason), no longer a lost verdict. No protocol change. Validation impact: **Assess**.
+
 ## 0.10.4 (2026-12-17)
 
 The cotton prototype reaches the lab API, the console and the public verifier: a lot's parties, a bale tag's QR, a page that follows a bale across the parties, and a cotton profile. No protocol or contract change. Validation impact: **Assess**: a new table and routes and a new public page; nothing that changes what verifies.
