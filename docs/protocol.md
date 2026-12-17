@@ -78,6 +78,8 @@ Members not defined here are invalid, except under an optional top-level `ext` o
 - `chainId` and `issuerId` are at least 1. Sizes, counts, block numbers, and indexes are at least 0, except a COA `file.size`, which is at least 1, and a seal's `count`, which is at least 1.
 - Where two members constrain each other, the rule is stated with the member, and a verifier checks it as part of `record.schema`.
 
+**Code lists.** The lists of values below (matrix, panel code, party role, tracking scheme, evidence kind) are closed: a value not in them makes the record fail `record.schema`. They may grow before launch, and a verifier built before a value was added refuses a record that uses it, so a verifier must be as new as the records it reads. The cotton values (`cotton-lint`, `cottonseed`, `hvi`, `ginner`, `warehouse`, `merchant`, `mill`, `pbi`, `bale-record`) were added this way; no existing record, hash, or batch reference changes.
+
 #### 6.2.1 COA record
 
 `R` required, `O` optional. "Required for history" means the batch history feature needs it.
@@ -96,7 +98,7 @@ Members not defined here are invalid, except under an optional top-level `ext` o
 | `report.approvedBy` | R | array of `{ name, title }` | Authorized signatories as printed |
 | `report.supersedes` | O | object | Present on a corrected reissue; see 6.2.4 |
 | `lab` | R | `{ name, licenses: [{ jurisdiction, number }], accreditations?: [{ standard, body, certificate }], address? }` | As printed on the COA |
-| `parties` | O | array of `{ role, name, license?, address? }` | `role` is `client`, `distributor`, `cultivator`, `manufacturer`, `processor`, or `other` |
+| `parties` | O | array of `{ role, name, license?, address? }` | `role` is `client`, `distributor`, `cultivator`, `manufacturer`, `processor`, `ginner`, `warehouse`, `merchant`, `mill`, or `other` |
 | `sample.labSampleId` | R | string | The lab's sample identifier |
 | `sample.name` | R | string | Product or sample name |
 | `sample.matrix` | R | Matrix | See below |
@@ -115,7 +117,7 @@ Members not defined here are invalid, except under an optional top-level `ext` o
 
 `Purpose` is one of `compliance`, `rnd`, `retest`, `qa`, `regulatory`, `other`. `retest` means a new sample of a batch already tested, taken under whatever authorization the jurisdiction requires. `regulatory` means ordered by a regulator.
 
-`Matrix` is one of `flower`, `preroll`, `infused-preroll`, `concentrate`, `vape`, `edible`, `beverage`, `tincture`, `topical`, `capsule`, `plant-material`, `other`.
+`Matrix` is one of `flower`, `preroll`, `infused-preroll`, `concentrate`, `vape`, `edible`, `beverage`, `tincture`, `topical`, `capsule`, `plant-material`, `cotton-lint`, `cottonseed`, `other`.
 
 `Quantity` is `{ value: Decimal, unit: string }`.
 
@@ -166,7 +168,7 @@ Analyte   { name: string, key?: string, cas?: string,
             status?: "pass" | "fail" }
 ```
 
-`PanelCode` is one of `cannabinoids`, `terpenes`, `pesticides`, `heavy-metals`, `microbials`, `mycotoxins`, `residual-solvents`, `moisture`, `water-activity`, `foreign-material`, `other`.
+`PanelCode` is one of `cannabinoids`, `terpenes`, `pesticides`, `heavy-metals`, `microbials`, `mycotoxins`, `residual-solvents`, `moisture`, `water-activity`, `foreign-material`, `hvi`, `other`. `hvi` is the fiber properties of cotton measured by high volume instrument: length, strength, uniformity, micronaire, color, and trash.
 
 `value` is required when `qualifier` is `eq` or `gt`. `uncertainty` is the expanded measurement uncertainty in the same unit as `value`. `key` is an optional normalized analyte key (for example `delta_9_thc`, `thca`); aligning these with the Cannlytics analyte keys keeps the data usable with existing open datasets.
 
@@ -196,13 +198,13 @@ The batch reference links every record about one batch, so that anyone holding o
 **Construction.** A verifiable random function built from a BLS signature, which is unique for a given key and message.
 
 - Curve and scheme: BLS12-381, public key in G1 (48 bytes compressed), signature in G2 (96 bytes compressed), ciphersuite `BLS_SIG_BLS12381G2_XMD:SHA-256_SSWU_RO_NUL_` (the IETF "basic" scheme).
-- Tracking key: `scheme`, `jurisdiction`, and `id` from `sample.tracking`. `id` is normalized in three steps: apply Unicode NFKC; reject the id if any character outside ASCII remains; then convert `a`–`z` to uppercase and delete every character that is not `A`–`Z`, `0`–`9`, or `|`. The result MUST be non-empty. In the `lot` scheme it MUST contain exactly one `|` with characters on both sides; in every other scheme it MUST contain none.
+- Tracking key: `scheme`, `jurisdiction`, and `id` from `sample.tracking`. `id` is normalized in three steps: apply Unicode NFKC; reject the id if any character outside ASCII remains; then convert `a`–`z` to uppercase and delete every character that is not `A`–`Z`, `0`–`9`, or `|`. The result MUST be non-empty. In the `lot` scheme it MUST contain exactly one `|` with characters on both sides; in every other scheme it MUST contain none. In the `pbi` scheme the result MUST be exactly twelve digits.
 - Encodings: `sigma` is the 96-byte compressed G2 point written as 192 lowercase hexadecimal characters; a public key is the 48-byte compressed G1 point written as 96; a key id matches `^[a-z0-9-]{1,32}$`. Points use the compressed serialization that draft-irtf-cfrg-bls-signature specifies for BLS12-381 (the ZCash format): coordinates big-endian; the three most significant bits of the first byte are the compression flag (always 1), the infinity flag, and the sign flag, set when y is the lexicographically larger of y and −y. A G2 x-coordinate x0 + x1·u is written x1 then x0, and y is compared by y1 first, then by y0 when y1 is 0.
 - Message: `"coa-batchref-v1" ‖ 0x00 ‖ scheme ‖ 0x00 ‖ jurisdiction ‖ 0x00 ‖ normalizedId`, each part UTF-8.
 - Proof: `sigma = BLS.Sign(vrfSecretKey, message)`.
 - Reference: `batchRef = SHA-256("coa-batchref-v1:out" ‖ 0x00 ‖ sigma)`.
 
-`scheme` is `metrc`, `biotrack`, `ccrs`, `lot`, or `other`. For `metrc`, `id` is the source package tag of the batch that was sampled, not the sample package's own tag. Where there is no track-and-trace system, `scheme` is `lot` and `id` is the producer's identifier and the producer's lot number joined by `|`. The jurisdiction profile (9.9) fixes which identifier names the producer, a licence or registration number wherever one exists, so that two people entering the same lot arrive at the same key. `|` is not allowed in the id of any other scheme.
+`scheme` is `metrc`, `biotrack`, `ccrs`, `lot`, `pbi`, or `other`. For `pbi`, `id` is a cotton bale's Permanent Bale Identification number: twelve digits, a five-digit gin code and a seven-digit gin bale number. For `metrc`, `id` is the source package tag of the batch that was sampled, not the sample package's own tag. Where there is no track-and-trace system, `scheme` is `lot` and `id` is the producer's identifier and the producer's lot number joined by `|`. The jurisdiction profile (9.9) fixes which identifier names the producer, a licence or registration number wherever one exists, so that two people entering the same lot arrive at the same key. `|` is not allowed in the id of any other scheme.
 
 **Verifying.** Given a record and a proof `{ authority, keyId, sigma }`: rebuild the message from the record, look up the public key `keyId` in the metadata of the issuer named by `authority` (6.5), check `BLS.Verify(publicKey, message, sigma)`, and recompute `batchRef`. Implementations MUST reject the identity point as a public key or signature and MUST perform subgroup checks. They MUST also reject any encoding of `sigma` or a public key that is not the canonical compressed form, for example a field element written as its value plus the field modulus: `batchRef` is a hash of `sigma`'s bytes, so accepting two encodings of one point would give one batch two references.
 
@@ -237,7 +239,7 @@ Evidence leaves commit to data that supports a result without publishing it: ins
 
 | Member | | Type | Meaning |
 |---|---|---|---|
-| `kind` | R | `raw-data` `sequence` `calibration` `qc` `worksheet` `audit-log` `document` `other` | |
+| `kind` | R | `raw-data` `sequence` `calibration` `qc` `worksheet` `audit-log` `document` `bale-record` `other` | |
 | `createdAt` | R | Timestamp | When the leaf was made |
 | `source` | O | `{ instrument?, host?, software? }` | |
 | `labSampleIds` | O | array of string | |

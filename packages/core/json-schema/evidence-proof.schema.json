@@ -60,6 +60,7 @@
             "worksheet",
             "audit-log",
             "document",
+            "bale-record",
             "other"
           ]
         },

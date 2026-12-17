@@ -164,13 +164,13 @@ PURPOSES = ("compliance", "rnd", "retest", "qa", "regulatory", "other")
 PURPOSE_CODE = {"compliance": 1, "rnd": 2, "retest": 3, "qa": 4, "regulatory": 5, "other": 255}
 MATRICES = (
     "flower", "preroll", "infused-preroll", "concentrate", "vape", "edible", "beverage",
-    "tincture", "topical", "capsule", "plant-material", "other",
+    "tincture", "topical", "capsule", "plant-material", "cotton-lint", "cottonseed", "other",
 )
 PANEL_CODES = (
     "cannabinoids", "terpenes", "pesticides", "heavy-metals", "microbials", "mycotoxins",
-    "residual-solvents", "moisture", "water-activity", "foreign-material", "other",
+    "residual-solvents", "moisture", "water-activity", "foreign-material", "hvi", "other",
 )
-EVIDENCE_KINDS = ("raw-data", "sequence", "calibration", "qc", "worksheet", "audit-log", "document", "other")
+EVIDENCE_KINDS = ("raw-data", "sequence", "calibration", "qc", "worksheet", "audit-log", "document", "bale-record", "other")
 SUMMARY_KEYS = (
     "delta9Thc", "thca", "totalDelta9Thc", "totalThc", "cbd", "cbda", "totalCbd",
     "totalCannabinoids", "totalTerpenes",
@@ -183,11 +183,11 @@ COLLECTED_BY = Str(enum=("lab", "client", "third-party"))
 ISSUER_REF = Obj({"chainId": ID, "registry": ADDRESS, "issuerId": ID})
 QUANTITY = Obj({"value": DECIMAL, "unit": TEXT})
 PARTY = Obj(
-    {"role": Str(enum=("client", "distributor", "cultivator", "manufacturer", "processor", "other")), "name": TEXT},
+    {"role": Str(enum=("client", "distributor", "cultivator", "manufacturer", "processor", "ginner", "warehouse", "merchant", "mill", "other")), "name": TEXT},
     {"license": TEXT, "address": TEXT},
 )
 TRACKING = Obj(
-    {"scheme": Str(enum=("metrc", "biotrack", "ccrs", "lot", "other")), "jurisdiction": JURISDICTION, "id": TEXT},
+    {"scheme": Str(enum=("metrc", "biotrack", "ccrs", "lot", "pbi", "other")), "jurisdiction": JURISDICTION, "id": TEXT},
     {"samplePackageId": TEXT},
 )
 BATCH = Obj({}, {"number": TEXT, "size": QUANTITY})

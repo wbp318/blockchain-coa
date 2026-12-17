@@ -8,7 +8,7 @@ import unicodedata
 from . import bls
 from .canonical import ProtocolError
 
-SCHEMES = ("metrc", "biotrack", "ccrs", "lot", "other")
+SCHEMES = ("metrc", "biotrack", "ccrs", "lot", "pbi", "other")
 MESSAGE_PREFIX = b"coa-batchref-v1"
 OUTPUT_PREFIX = b"coa-batchref-v1:out"
 _KEPT = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789|")
@@ -20,7 +20,8 @@ def normalize_tracking_id(scheme, id):
     """The normalized tracking id: NFKC, refuse anything still outside ASCII, uppercase a-z, and
     keep only A-Z, 0-9, and |. Raises ProtocolError (code "batch.tracking") for an unknown scheme
     or an id that normalizes to nothing, or, in the lot scheme, to anything but exactly one |
-    with characters on both sides, or, in any other scheme, to anything containing |."""
+    with characters on both sides, or, in any other scheme, to anything containing |, or, in the pbi
+    scheme, to anything but exactly twelve digits."""
     if scheme not in SCHEMES:
         raise ProtocolError("batch.tracking", f"unknown tracking scheme {scheme!r}")
     if not isinstance(id, str):
@@ -37,6 +38,8 @@ def normalize_tracking_id(scheme, id):
             raise ProtocolError("batch.tracking", "a lot id needs exactly one | with characters on both sides")
     elif "|" in out:
         raise ProtocolError("batch.tracking", f"| is not allowed in a {scheme} id")
+    if scheme == "pbi" and not re.fullmatch(r"[0-9]{12}", out):
+        raise ProtocolError("batch.tracking", "a pbi id is twelve digits: a five-digit gin code and a seven-digit bale number")
     return out
 
 

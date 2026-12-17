@@ -267,6 +267,10 @@
               "cultivator",
               "manufacturer",
               "processor",
+              "ginner",
+              "warehouse",
+              "merchant",
+              "mill",
               "other"
             ]
           },
@@ -315,6 +319,8 @@
             "topical",
             "capsule",
             "plant-material",
+            "cotton-lint",
+            "cottonseed",
             "other"
           ]
         },
@@ -332,6 +338,7 @@
                 "biotrack",
                 "ccrs",
                 "lot",
+                "pbi",
                 "other"
               ]
             },
@@ -708,6 +715,7 @@
                   "moisture",
                   "water-activity",
                   "foreign-material",
+                  "hvi",
                   "other"
                 ]
               },
@@ -862,6 +870,7 @@
               "worksheet",
               "audit-log",
               "document",
+              "bale-record",
               "other"
             ]
           },

@@ -200,6 +200,36 @@ describe("COA record (6.2.1)", () => {
   });
 });
 
+describe("cotton vocabulary", () => {
+  // The code lists grew for cotton (pre-launch): matrices, a fiber panel, a bale's tracking scheme,
+  // the parties of a lot, and a bale's record as evidence. A record using them is valid; a value
+  // nobody defined still is not.
+  const cotton = () => {
+    let r = coaRecord();
+    r = at(r, "sample.matrix", "cotton-lint");
+    r = at(r, "sample.tracking", { scheme: "pbi", jurisdiction: "US-MS", id: "23012 3456789" });
+    r = at(r, "parties", [{ role: "ginner", name: "Example Gin" }]);
+    r = at(r, "results.panels", [{ code: "hvi", status: "tested" }]);
+    return r;
+  };
+  test("a cotton COA record is valid", () => expect(ok(CoaRecordSchema, cotton())).toBe(true));
+  test("each new value is accepted where its list applies", () => {
+    for (const [path, value] of [
+      ["sample.matrix", "cottonseed"],
+      ["parties.0.role", "warehouse"],
+      ["parties.0.role", "merchant"],
+      ["parties.0.role", "mill"],
+    ] as const)
+      expect(ok(CoaRecordSchema, at(cotton(), path, value))).toBe(true);
+    expect(ok(EvidenceLeafSchema, at(evidenceLeaf(), "kind", "bale-record"))).toBe(true);
+  });
+  test("a value outside the lists is refused", () => {
+    expect(bad(CoaRecordSchema, at(cotton(), "sample.matrix", "cotton-boll"))).toBe(true);
+    expect(bad(CoaRecordSchema, at(cotton(), "results.panels.0.code", "staple"))).toBe(true);
+    expect(bad(EvidenceLeafSchema, at(evidenceLeaf(), "kind", "bale"))).toBe(true);
+  });
+});
+
 describe("intake record (6.2.2)", () => {
   test("valid", () => expect(ok(IntakeRecordSchema, intakeRecord())).toBe(true));
   test.each<[string, [string, unknown]]>([

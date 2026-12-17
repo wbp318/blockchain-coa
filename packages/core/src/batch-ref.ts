@@ -25,7 +25,9 @@ function invalidTracking(why: string): never {
 /**
  * Normalize a tracking id: NFKC; reject if anything outside ASCII remains; uppercase a-z;
  * delete everything but A-Z, 0-9 and `|`. The result is non-empty. `|` appears only in the
- * `lot` scheme, exactly once, with something on each side.
+ * `lot` scheme, exactly once, with something on each side. A `pbi` id (a Permanent Bale
+ * Identification number) is exactly twelve digits: a five-digit gin code and a seven-digit gin
+ * bale number.
  */
 export function normalizeTrackingId(scheme: Tracking["scheme"], id: string): string {
   const nfkc = id.normalize("NFKC");
@@ -39,6 +41,11 @@ export function normalizeTrackingId(scheme: Tracking["scheme"], id: string): str
     }
   } else if (parts.length !== 1) {
     invalidTracking("| is allowed only in the lot scheme");
+  }
+  if (scheme === "pbi" && !/^[0-9]{12}$/.test(out)) {
+    invalidTracking(
+      "a pbi id is twelve digits: a five-digit gin code and a seven-digit bale number",
+    );
   }
   return out;
 }

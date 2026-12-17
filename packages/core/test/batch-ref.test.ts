@@ -57,6 +57,9 @@ describe("tracking id normalization (6.3)", () => {
     ["metrc", "1a4ff0300000029000000123", "1A4FF0300000029000000123"],
     ["metrc", " 1A4F-F030 0000.0290 ", "1A4FF03000000290"],
     ["biotrack", "ab_12/34", "AB1234"],
+    // A cotton bale's Permanent Bale Identification number, as printed with spaces or dashes.
+    ["pbi", "23012 3456789", "230123456789"],
+    ["pbi", "23-012-3456789", "230123456789"],
     ["lot", "HEMP-9|LOT-42", "HEMP9|LOT42"],
     ["lot", "hemp 9 | lot 42", "HEMP9|LOT42"],
     // NFKC folds full-width forms to ASCII, including the full-width vertical line.
@@ -75,6 +78,10 @@ describe("tracking id normalization (6.3)", () => {
     ["lot", "A|B|C", "lot with two |"],
     ["lot", "|LOT42", "lot with empty producer"],
     ["lot", "HEMP9|--", "lot with empty lot number"],
+    ["pbi", "12345678901", "a pbi id with eleven digits"],
+    ["pbi", "1234567890123", "a pbi id with thirteen digits"],
+    ["pbi", "23012A456789", "a pbi id with a letter"],
+    ["pbi", "23012|456789", "a pbi id with |"],
   ])("%s %j is rejected (%s)", (scheme, id) => {
     expect(code(() => normalizeTrackingId(scheme as Tracking["scheme"], id))).toBe(
       "tracking.invalid",

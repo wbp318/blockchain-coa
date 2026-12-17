@@ -94,7 +94,7 @@ A mill that is handed one bale's file and its proof can check three things, and 
 | The bale's file with one byte changed | its hash no longer matches the leaf |
 | A forged leaf for the bale, with a path to the real root | `evidence.inclusion` fails: the certificate does not list that leaf |
 
-This is the protocol's evidence mechanism (spec 6.4), used for bales; nothing in the protocol changed.
+This is the protocol's evidence mechanism (spec 6.4), used for bales.
 
 ### Every party, down to the bale
 
@@ -119,7 +119,11 @@ The proof file is `{ "type": "bale-proof", "v": 1, "coaId", "proof" }`, where `p
 
 ## What it uses, and what it does not change
 
-The prototype uses the protocol as it is. HVI values are analytes in an `other` panel, cotton fields (stage, party, bales, crop) are in `ext`, and the lot is a `lot` tracking id. The protocol, the contract and the reporting path are unchanged.
+The prototype uses the protocol and the contract as they are, apart from one change to the schema's code lists (below). HVI values are analytes in an `hvi` panel, the sample's matrix is `cotton-lint`, a bale's record is evidence of kind `bale-record`, the parties may be a `ginner`, `warehouse`, `merchant` or `mill`, and cotton fields (stage, party, bales, crop) are in `ext`. The lot is a `lot` tracking id; a single bale's Permanent Bale Identification number (twelve digits: a five-digit gin code and a seven-digit gin bale number, [as the cotton industry defines it](https://www.cotton.org/tech/bale/pbi-tag.cfm)) is a `pbi` tracking id.
+
+### The vocabulary, a protocol change made before launch
+
+The code lists in the schema grew: matrices `cotton-lint` and `cottonseed`; panel code `hvi`; party roles `ginner`, `warehouse`, `merchant` and `mill`; tracking scheme `pbi`; evidence kind `bale-record` (spec 6.2, 6.3, 6.4). Nothing already recorded changes: no hash, no batch reference, no test vector but `batch-refs.json`, which gains PBI cases and invalid ones, and both verifiers (`@vcoa/core` and `pyverify`) read them. The lists are closed, so a verifier built before this change refuses a record that uses a new value (`record.schema` fails); a verifier must be as new as the records it reads. The `pbi` rule is the only new logic: after normalization a PBI id is exactly twelve digits.
 
 ## What it proves, and what it does not
 
@@ -133,5 +137,5 @@ It proves a record was made by an authorized key, existed by a recorded time, is
 - **A bale's journey is checked party by party.** Each party's proof is checked against that party's own certificate, which the demo does. The public verifier's `/bale` page checks one certificate on one host; a page that follows a bale across the parties (their hosts, and who to trust at each) is not built.
 - **The lab's host serves the proof, and the QR is only a link.** Nothing prints the QR for a bale yet (the console makes the certificate's QR, not a bale's), and a mill must trust that the tag it scans is the bale it holds (below).
 - **A bale's proof does not tie the bale in hand to the tag.** It proves the classing office committed to that bale's data at that time. That the physical bale is the tagged one is a tag-and-seal problem outside the chain.
-- **No cotton vocabulary in the schema.** Cotton matrices, an HVI panel code, PIB tags and party roles would be a protocol change and need the spec, the vectors and both verifiers updated.
+- **Cotton is a vocabulary, not a profile.** The schema has the cotton words, but no jurisdiction profile (what a cotton certificate must carry, where) and no cotton labels in the console and the verifier beyond the new values' names. HVI analyte keys (`micronaire`, `length`, `strength`, ...) are free text, so two classing offices could spell them differently.
 - **Fictional data only.**

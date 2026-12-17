@@ -134,6 +134,7 @@ const en = {
       moisture: "Moisture",
       "water-activity": "Water activity",
       "foreign-material": "Foreign material",
+      hvi: "Fiber properties (HVI)",
       other: "Other",
     } as Record<string, string>,
     matrices: {
@@ -148,6 +149,8 @@ const en = {
       topical: "Topical",
       capsule: "Capsule",
       "plant-material": "Plant material",
+      "cotton-lint": "Cotton lint",
+      cottonseed: "Cottonseed",
       other: "Other",
     } as Record<string, string>,
   },
@@ -467,6 +470,7 @@ const es: Strings = {
       moisture: "Humedad",
       "water-activity": "Actividad de agua",
       "foreign-material": "Materia extraña",
+      hvi: "Propiedades de la fibra (HVI)",
       other: "Otro",
     },
     matrices: {
@@ -481,6 +485,8 @@ const es: Strings = {
       topical: "Tópico",
       capsule: "Cápsula",
       "plant-material": "Material vegetal",
+      "cotton-lint": "Fibra de algodón",
+      cottonseed: "Semilla de algodón",
       other: "Otro",
     },
   },
