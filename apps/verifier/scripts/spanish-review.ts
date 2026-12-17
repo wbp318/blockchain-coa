@@ -24,6 +24,8 @@ const SAMPLES: Record<string, (t: Strings) => unknown[][]> = {
   ],
   "history.lab": () => [[7]],
   "history.stateNote": () => [["{name}"]],
+  "history.partiesAll": () => [["{name}"]],
+  "history.partiesOutsiders": () => [[["{lab}"]], [["{lab 1}", "{lab 2}"]]],
   "history.voidNote": () => [["{date}"]],
   "document.page": () => [[1, 3]],
   "document.truncated": () => [[20, 25]],

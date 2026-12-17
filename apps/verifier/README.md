@@ -147,7 +147,11 @@ proofs only under the state's key, which it takes from the state's issuer docume
 document hashes to the state's `metadataHash` on-chain, so the host serving it cannot swap the key.
 It then reads the batch under every issuer in the registry's `batchIssuers`, and the batch history
 says how many labs, gives each lab's counts by name, names each entry's lab, and says that results
-are never shown.
+are never shown. If the state's host serves a list of the lot's parties (`/public/v1/lots/{ref}/parties`),
+the page fetches it, and core believes it only if the state recorded it on-chain and has not revoked
+it: then the history says every issuer in it is named as a party, or names the ones that are not
+(a warning, never a change of verdict) and marks their entries. The state's own entry, its recorded
+list, is shown under its name and is not counted as a lab.
 
 ## Reproducible build
 

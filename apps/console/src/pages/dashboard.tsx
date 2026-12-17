@@ -74,6 +74,7 @@ export const ACTIONS: Record<string, string> = {
   "api-key.revoke": "revoked an API key",
   "intake.create": "recorded an intake",
   "intake.revoke": "withdrew an intake",
+  "lot-parties.set": "set the list of a lot's parties",
   "coa.reserve": "reserved a COA link",
   "coa.create": "started a COA",
   "coa.edit": "edited a COA",

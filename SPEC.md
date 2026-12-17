@@ -1091,6 +1091,7 @@ Every answer carries `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-
 | `POST /coas/{coaId}/revoke` | Revoke with reason |
 | `GET /coas`, `GET /coas/{coaId}` | List, read |
 | `GET /coas/{coaId}/qr.svg`, `qr.png` | QR artwork |
+| `PUT /lot-parties` | As a lot authority, set the list of a lot's parties (14.1): `batchRef` and `parties`. Needs an administrator with a fresh second factor. Records the list's hash as a `Statement` under the reference and revokes the list it replaces. |
 | `POST /evidence` | Submit an evidence leaf: `kind`, `manifest`, and optionally `createdAt` (at most 5 minutes ahead of the service's clock), `source`, `labSampleIds`. The service adds the envelope. Returns `leafHash` and the leaf. Needs an API key with `evidence:write`; no staff role includes it, since evidence comes from instruments and the lab agent (9.6). Kind `audit-log` is refused (`422`): only the worker's checkpoint (9.3) makes one, so a checkpoint on-chain is always the service's own log. |
 | `GET /evidence` | Leaves, newest first, without their manifests: by `labSampleId`, `kind`, or `batch`. Each with its state and batch |
 | `GET /evidence-batches` | Batches, newest first: root, size, state, and the transaction and block that recorded the root |
@@ -1108,6 +1109,7 @@ Every answer carries `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-
 | `GET /coas/{coaId}/file` | The exact file bytes |
 | `GET /coas/by-record/{recordHash}` | The bundle for a record hash. This is how a verifier opens the successor of a superseded COA. |
 | `GET /coas/by-file/{sha256}` | The bundle for a file hash, for someone who holds the file |
+| `GET /lots/{batchRef}/parties` | The lot authority's current list of a lot's parties (14.1), once the `Statement` that records its hash is on-chain and not revoked: `{ "type": "lot-parties", "v": 1, authority, batchRef, parties }`. `404` if none. |
 | `GET /coas/{coaId}/evidence/{leafHash}` | The evidence proof (6.4) of one leaf the COA lists, as `{ "type": "bale-proof", "v": 1, "coaId", "proof" }`: what a QR on a bale tag leads the verifier to. `404` if the COA does not list that leaf, `409` while the leaf's root is not on-chain. |
 | `GET /issuer` | The issuer metadata document |
 | `GET /seals`, `GET /seals/{sealHash}` | Seal documents, and each seal's ordered list of logs, for anyone to mirror. One seal is `{ sealHash, seal, anchor, recordedAt, final, logs }`, `logs` in leaf order, which is what replay (8.5) takes. |

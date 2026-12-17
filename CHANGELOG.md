@@ -10,6 +10,10 @@ Every release, newest first: what changed, and its validation impact, which tell
 
 Until launch no lab uses the system, so the impact is stated for the record and for practice.
 
+## Unreleased
+
+- **A lot's parties, from the lab API and in the public verifier.** An organization that is a lot authority sets a lot's list with `PUT /api/v1/lot-parties` (an administrator, fresh second factor): the list is kept (migration 0015), queued for the chain as a `Statement` under the lot's reference, and the list it replaces is revoked. `GET /public/v1/lots/{batchRef}/parties` serves the current list once it is on-chain. The public verifier, when configured for a state, fetches it and shows that every issuer in a lot's history is named, or names the ones that are not and marks their entries (English and Spanish); the state's own entry is shown under its name and is not counted as a lab. A new table and routes, the recording path reused as it is. Validation impact: **Assess**.
+
 ## 0.10.3 (2026-12-17)
 
 The cotton prototype grows: a vocabulary in the schema (a protocol change, made before launch, additive), a lot's parties, bale records at every party, a bale proof the lab host serves, and `coa-verify --lot-authority`. No contract change. Validation impact: **Re-qualify**, because the schema every verifier reads changed (a lab that records nothing for cotton sees no difference).
