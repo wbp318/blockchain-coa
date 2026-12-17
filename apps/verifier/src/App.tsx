@@ -85,7 +85,7 @@ export function App({ env: given }: { env?: Env }) {
         {route.name === "independent" && <Independent />}
         {route.name === "missing" && <Missing />}
         {env && route.name === "home" && <Home env={env} />}
-        {env && route.name === "bale" && <Bale env={env} />}
+        {env && route.name === "bale" && <Bale env={env} link={route.link} />}
         {env && route.name === "verify" && <Verify env={env} id={route.id} />}
       </main>
     </LangContext.Provider>

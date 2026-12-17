@@ -30,7 +30,7 @@ Notes:
 9. `results.matrices.vape`: *Vapeador* names the device; the product tested is usually the cartridge or its oil. Is *Vape* or *Cartucho para vapear* better? Likewise `results.matrices.infused-preroll`, *Prerrolado infusionado*.
 10. `history.purpose.2`: is *I+D* understood by US readers, or should it be spelled out as *investigación y desarrollo*?
 
-## Every string (224)
+## Every string (229)
 
 | # | Key | English | Spanish |
 |---|---|---|---|
@@ -233,28 +233,33 @@ Notes:
 | 197 | `bale.drop` | Drop a bale proof file here | Suelte aquí un archivo de prueba de paca |
 | 198 | `bale.choose` | or choose a file | o elija un archivo |
 | 199 | `bale.fileHint` | Have the bale's own file too? Drop it with the proof. It is read on this device and never uploaded, and is compared with what the proof commits to. | ¿Tiene también el archivo de la paca? Suéltelo junto con la prueba. Se lee en este dispositivo, nunca se sube, y se compara con lo que la prueba registra. |
-| 200 | `bale.bad` | That is not a bale proof file. | Ese no es un archivo de prueba de paca. |
-| 201 | `bale.checking` | Checking the bale… | Verificando la paca… |
-| 202 | `bale.certificate` | The certificate this bale is listed in | El certificado en el que figura esta paca |
-| 203 | `bale.verdict.OK[0]` | This bale is covered by the certificate | Esta paca está cubierta por el certificado |
-| 204 | `bale.verdict.OK[1]` | The certificate is genuine and current, it lists this bale, and the proof leads to a record on the blockchain. | El certificado es auténtico y vigente, incluye esta paca, y la prueba lleva a un registro en la cadena de bloques. |
-| 205 | `bale.verdict.OK_SUPERSEDED[0]` | This bale is covered, but the certificate was replaced | Esta paca está cubierta, pero el certificado fue reemplazado |
-| 206 | `bale.verdict.OK_SUPERSEDED[1]` | The certificate lists this bale and the proof holds, but the lab has since issued a corrected certificate. Ask for the new one. | El certificado incluye esta paca y la prueba es válida, pero el laboratorio ya emitió un certificado corregido. Pida el nuevo. |
-| 207 | `bale.verdict.NOT_LISTED[0]` | This bale is not covered by the certificate | Esta paca no está cubierta por el certificado |
-| 208 | `bale.verdict.NOT_LISTED[1]` | The proof does not show that the certificate lists this bale. Do not rely on it. | La prueba no demuestra que el certificado incluya esta paca. No confíe en ella. |
-| 209 | `bale.verdict.FILE_MISMATCH[0]` | This file is not the one recorded for the bale | Este archivo no es el registrado para la paca |
-| 210 | `bale.verdict.FILE_MISMATCH[1]` | The bale is covered by the certificate, but the file you gave is not the file its record commits to. It may have been changed. | La paca está cubierta por el certificado, pero el archivo que dio no es el que su registro respalda. Puede haber sido modificado. |
-| 211 | `bale.verdict.CERTIFICATE[0]` | The certificate could not be relied on | No se puede confiar en el certificado |
-| 212 | `bale.verdict.CERTIFICATE[1]` | A bale is only as good as the certificate that lists it. See the result below. | Una paca vale lo que vale el certificado que la incluye. Vea el resultado más abajo. |
-| 213 | `bale.factsTitle` | About this bale | Sobre esta paca |
-| 214 | `bale.tag` | Bale tag | Etiqueta de la paca |
-| 215 | `bale.leaf` | Fingerprint of the bale's record | Huella del registro de la paca |
-| 216 | `bale.root` | Root recorded on the blockchain | Raíz registrada en la cadena de bloques |
-| 217 | `bale.file` | The file you gave | El archivo que dio |
-| 218 | `bale.fileMatches` | matches the bale's record | coincide con el registro de la paca |
-| 219 | `bale.fileDiffers` | does not match the bale's record | no coincide con el registro de la paca |
-| 220 | `bale.noFile` | none given | ninguno |
-| 221 | `bale.limits` | This shows that the certificate's issuer recorded this bale, unchanged, when the certificate was issued. It does not show that the bale in your hands is the bale with this tag, or that the values were measured correctly. | Esto demuestra que el emisor del certificado registró esta paca, sin cambios, cuando emitió el certificado. No demuestra que la paca que usted tiene sea la que lleva esta etiqueta, ni que los valores se hayan medido correctamente. |
-| 222 | `notFound.title` | Page not found | Página no encontrada |
-| 223 | `notFound.body` | There is no page here. | Aquí no hay ninguna página. |
-| 224 | `notFound.home` | Check a COA | Verificar un COA |
+| 200 | `bale.fileHintLinked` | Have the bale's own file? Drop it here. It is read on this device and never uploaded, and is compared with what the proof commits to. | ¿Tiene el archivo de la paca? Suéltelo aquí. Se lee en este dispositivo, nunca se sube, y se compara con lo que la prueba registra. |
+| 201 | `bale.bad` | That is not a bale proof file. | Ese no es un archivo de prueba de paca. |
+| 202 | `bale.problems.missing` | This lab has no proof for that bale under that certificate. Check the tag's link, or ask the lab. | Este laboratorio no tiene una prueba para esa paca en ese certificado. Revise el enlace de la etiqueta o consulte al laboratorio. |
+| 203 | `bale.problems.waiting` | The lab has not recorded this bale's proof on the blockchain yet. Try again later. | El laboratorio aún no registró la prueba de esta paca en la cadena de bloques. Inténtelo más tarde. |
+| 204 | `bale.problems.unreachable` | The lab's server could not be reached. Try again later. | No se pudo contactar al servidor del laboratorio. Inténtelo más tarde. |
+| 205 | `bale.problems.unreadable` | The lab's server answered with something that is not this bale's proof. | El servidor del laboratorio respondió con algo que no es la prueba de esta paca. |
+| 206 | `bale.checking` | Checking the bale… | Verificando la paca… |
+| 207 | `bale.certificate` | The certificate this bale is listed in | El certificado en el que figura esta paca |
+| 208 | `bale.verdict.OK[0]` | This bale is covered by the certificate | Esta paca está cubierta por el certificado |
+| 209 | `bale.verdict.OK[1]` | The certificate is genuine and current, it lists this bale, and the proof leads to a record on the blockchain. | El certificado es auténtico y vigente, incluye esta paca, y la prueba lleva a un registro en la cadena de bloques. |
+| 210 | `bale.verdict.OK_SUPERSEDED[0]` | This bale is covered, but the certificate was replaced | Esta paca está cubierta, pero el certificado fue reemplazado |
+| 211 | `bale.verdict.OK_SUPERSEDED[1]` | The certificate lists this bale and the proof holds, but the lab has since issued a corrected certificate. Ask for the new one. | El certificado incluye esta paca y la prueba es válida, pero el laboratorio ya emitió un certificado corregido. Pida el nuevo. |
+| 212 | `bale.verdict.NOT_LISTED[0]` | This bale is not covered by the certificate | Esta paca no está cubierta por el certificado |
+| 213 | `bale.verdict.NOT_LISTED[1]` | The proof does not show that the certificate lists this bale. Do not rely on it. | La prueba no demuestra que el certificado incluya esta paca. No confíe en ella. |
+| 214 | `bale.verdict.FILE_MISMATCH[0]` | This file is not the one recorded for the bale | Este archivo no es el registrado para la paca |
+| 215 | `bale.verdict.FILE_MISMATCH[1]` | The bale is covered by the certificate, but the file you gave is not the file its record commits to. It may have been changed. | La paca está cubierta por el certificado, pero el archivo que dio no es el que su registro respalda. Puede haber sido modificado. |
+| 216 | `bale.verdict.CERTIFICATE[0]` | The certificate could not be relied on | No se puede confiar en el certificado |
+| 217 | `bale.verdict.CERTIFICATE[1]` | A bale is only as good as the certificate that lists it. See the result below. | Una paca vale lo que vale el certificado que la incluye. Vea el resultado más abajo. |
+| 218 | `bale.factsTitle` | About this bale | Sobre esta paca |
+| 219 | `bale.tag` | Bale tag | Etiqueta de la paca |
+| 220 | `bale.leaf` | Fingerprint of the bale's record | Huella del registro de la paca |
+| 221 | `bale.root` | Root recorded on the blockchain | Raíz registrada en la cadena de bloques |
+| 222 | `bale.file` | The file you gave | El archivo que dio |
+| 223 | `bale.fileMatches` | matches the bale's record | coincide con el registro de la paca |
+| 224 | `bale.fileDiffers` | does not match the bale's record | no coincide con el registro de la paca |
+| 225 | `bale.noFile` | none given | ninguno |
+| 226 | `bale.limits` | This shows that the certificate's issuer recorded this bale, unchanged, when the certificate was issued. It does not show that the bale in your hands is the bale with this tag, or that the values were measured correctly. | Esto demuestra que el emisor del certificado registró esta paca, sin cambios, cuando emitió el certificado. No demuestra que la paca que usted tiene sea la que lleva esta etiqueta, ni que los valores se hayan medido correctamente. |
+| 227 | `notFound.title` | Page not found | Página no encontrada |
+| 228 | `notFound.body` | There is no page here. | Aquí no hay ninguna página. |
+| 229 | `notFound.home` | Check a COA | Verificar un COA |

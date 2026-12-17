@@ -2,14 +2,27 @@
 // metadata; 404 and 410; no anchor while pending; rate limits, CORS, Cache-Control: private.
 import { coaRegistryAbi } from "@vcoa/chain";
 import { CoaBundleSchema, IssuerMetadataSchema, recordHash, validateDocument } from "@vcoa/core";
-import { chainRecords, createOrganization, organizations, signerBalances } from "@vcoa/db";
+import {
+  chainRecords,
+  createOrganization,
+  evidenceLeaves,
+  organizations,
+  signerBalances,
+} from "@vcoa/db";
 import { eq } from "drizzle-orm";
 import { decodeFunctionData, getAddress } from "viem";
 import { describe, expect, test } from "vitest";
 import {
+  coaDraft,
   coaFlow,
+  coaForm,
   type Env,
+  evidenceBatch,
+  intakeBody,
+  keyClient,
   makeEnv,
+  manifest,
+  pdf,
   publishIssuerMetadata,
   secondFactor,
   sha256,
@@ -398,5 +411,72 @@ describe("issuer metadata", () => {
     expect(invalid.json.issues.length).toBeGreaterThan(0);
     const rx = await signedIn(env, "rx@lab.example", ["receiver"]);
     expect((await rx.req("PUT", "/api/v1/settings/issuer-metadata", base)).status).toBe(403);
+  });
+});
+
+describe("a bale's proof", () => {
+  /** An approved COA that lists one leaf, and a leaf it does not list; both in a recorded batch. */
+  async function listed(recorded: boolean) {
+    const env = await makeEnv();
+    const agent = await keyClient(env, ["evidence:write", "read"]);
+    const submit = async () => {
+      const r = await agent.post("/api/v1/evidence", { kind: "raw-data", manifest: manifest() });
+      expect(r.status).toBe(201);
+      env.clock.advance(1);
+      return r.json.leafHash as string;
+    };
+    const bale = await submit();
+    const other = await submit();
+    await evidenceBatch(env, [bale, other], recorded);
+    const proof = { leaf: { bale: 7 }, path: [], root: "00".repeat(32) };
+    await env.db.withOrg(env.orgId, (tx) =>
+      tx.update(evidenceLeaves).set({ proof }).where(eq(evidenceLeaves.leafHash, bale)),
+    );
+    await publishIssuerMetadata(env);
+    const rx = await signedIn(env, "rx@lab.example", ["receiver"]);
+    const pub = await signedIn(env, "pub@lab.example", ["publisher"]);
+    const ap = await signedIn(env, "ap@lab.example", ["approver"]);
+    const intake = (await rx.post("/api/v1/intakes", intakeBody())).json;
+    const created = await pub.post(
+      "/api/v1/coas",
+      coaForm({
+        draft: coaDraft({ evidence: [{ leaf: bale, kind: "raw-data" }] }),
+        file: pdf("bale"),
+        intakeId: intake.intakeId,
+      }),
+    );
+    const coaId = created.json.coaId as string;
+    await pub.post(`/api/v1/coas/${coaId}/submit`);
+    await ap.post(`/api/v1/coas/${coaId}/approve`);
+    return { env, coaId, bale, other, proof };
+  }
+
+  test("the proof of a leaf the COA lists, in the file the verifier's bale page reads", async () => {
+    const { env, coaId, bale, proof } = await listed(true);
+    const r = await visitor(env)(`/public/v1/coas/${coaId.toLowerCase()}/evidence/${bale}`);
+    expect(r.status).toBe(200);
+    expect(r.json).toEqual({ type: "bale-proof", v: 1, coaId, proof });
+    expect(r.headers.get("cache-control")).toBe("private");
+    expect(r.headers.get("access-control-allow-origin")).toBe("*");
+    expect(r.headers.get("x-robots-tag")).toBe("noindex");
+  });
+
+  test("a leaf the COA does not list, or no such COA or leaf: 404; the same for each", async () => {
+    const { env, coaId, bale, other } = await listed(true);
+    const get = visitor(env);
+    for (const path of [
+      `/public/v1/coas/${coaId}/evidence/${other}`, // the lab's, but not listed by this COA
+      `/public/v1/coas/${coaId}/evidence/${"ab".repeat(32)}`,
+      `/public/v1/coas/3N8KQ2T7VWXYZ0123456789ABC/evidence/${bale}`,
+    ]) {
+      const r = await get(path);
+      expect(r.status, path).toBe(404);
+    }
+    expect((await get(`/public/v1/coas/${coaId}/evidence/not-a-hash`)).status).toBe(400);
+  });
+
+  test("while its batch's root is not on-chain, 409", async () => {
+    const { env, coaId, bale } = await listed(false);
+    expect((await visitor(env)(`/public/v1/coas/${coaId}/evidence/${bale}`)).status).toBe(409);
   });
 });

@@ -5,7 +5,14 @@ import { bytesToHash, hashToBytes, KIND, MerkleTree, recordHash, sha256Hex } fro
 import { describe, expect, test } from "vitest";
 import { evidenceLeaf, issuer } from "../../../packages/core/test/fixtures.ts";
 import { BASE_URL, ISSUED, REGISTRY_KEY, World } from "../../../packages/core/test/world.ts";
-import { baleVerdict, type Env, type Progress, readBaleProof, verifyBale } from "../src/verify.ts";
+import {
+  baleVerdict,
+  type Env,
+  fetchBaleProof,
+  type Progress,
+  readBaleProof,
+  verifyBale,
+} from "../src/verify.ts";
 
 const enc = new TextEncoder();
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
@@ -215,5 +222,77 @@ describe("a replaced certificate", () => {
     const r = await run(proofFile(2), baleFile(2), env);
     expect(r.last?.full?.verdict).toBe("VALID_SUPERSEDED");
     expect(r.verdict).toBe("OK_SUPERSEDED");
+  });
+});
+
+describe("a bale proof from the lab's host (a bale tag's QR)", () => {
+  type Answer = { status: number; body?: unknown } | "throws";
+
+  /** One world, with the lab's host answering for bale `i`'s proof URL as `answer` says. */
+  function lab(answer: (proof: unknown) => Answer, i = 2) {
+    const w = world();
+    const leaf = w.hashes[i] as string;
+    const url = `${BASE_URL}/public/v1/coas/${w.rec.coaId}/evidence/${leaf}`;
+    const asked: string[] = [];
+    const env: Env = {
+      ...w.env,
+      fetchBytes: async (u) => {
+        if (u !== url) return w.env.fetchBytes(u);
+        asked.push(u);
+        const a = answer(w.proofFile(i));
+        if (a === "throws") throw new Error("offline");
+        return { status: a.status, bytes: enc.encode(JSON.stringify(a.body ?? {})) };
+      },
+    };
+    return { env, coaId: w.rec.coaId, leaf, asked, w };
+  }
+
+  test("is fetched from this host, then checked like a dropped file: the bale is covered", async () => {
+    const { env, coaId, leaf, asked } = lab((p) => ({ status: 200, body: p }));
+    const got = await fetchBaleProof(env, coaId, leaf);
+    expect(asked).toHaveLength(1);
+    expect(typeof got).toBe("object");
+    if (typeof got === "string") return;
+    const steps: Progress[] = [];
+    await verifyBale(got, undefined, env, (p) => steps.push(p));
+    expect(baleVerdict(steps.at(-1) as Progress)).toBe("OK");
+  });
+
+  test("the bale's own file can be added afterwards, and is compared", async () => {
+    const { env, coaId, leaf } = lab((p) => ({ status: 200, body: p }));
+    const got = await fetchBaleProof(env, coaId, leaf);
+    if (typeof got === "string") throw new Error("not fetched");
+    for (const [file, verdict] of [
+      [baleFile(2), "OK"],
+      [enc.encode("another bale"), "FILE_MISMATCH"],
+    ] as const) {
+      const steps: Progress[] = [];
+      await verifyBale(got, file, env, (p) => steps.push(p));
+      expect(baleVerdict(steps.at(-1) as Progress)).toBe(verdict);
+    }
+  });
+
+  test("404, 409, and a server that does not answer each have their own reason", async () => {
+    for (const [answer, reason] of [
+      [{ status: 404 }, "missing"],
+      [{ status: 409 }, "waiting"],
+      [{ status: 503 }, "unreachable"],
+      ["throws", "unreachable"],
+      [{ status: 200, body: { not: "a proof" } }, "unreadable"],
+    ] as const) {
+      const { env, coaId, leaf } = lab(() => answer);
+      expect(await fetchBaleProof(env, coaId, leaf), JSON.stringify(answer)).toBe(reason);
+    }
+  });
+
+  test("a host that answers with another bale's proof, or another certificate's, is not believed", async () => {
+    const other = world().proofFile(3);
+    const a = lab(() => ({ status: 200, body: other }));
+    expect(await fetchBaleProof(a.env, a.coaId, a.leaf)).toBe("unreadable");
+    const b = lab((p) => ({
+      status: 200,
+      body: { ...(p as object), coaId: "0123456789ABCDEFGHJKMNPQRS" },
+    }));
+    expect(await fetchBaleProof(b.env, b.coaId, b.leaf)).toBe("unreadable");
   });
 });

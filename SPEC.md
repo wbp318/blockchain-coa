@@ -1105,6 +1105,7 @@ Every answer carries `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-
 | `GET /coas/{coaId}/file` | The exact file bytes |
 | `GET /coas/by-record/{recordHash}` | The bundle for a record hash. This is how a verifier opens the successor of a superseded COA. |
 | `GET /coas/by-file/{sha256}` | The bundle for a file hash, for someone who holds the file |
+| `GET /coas/{coaId}/evidence/{leafHash}` | The evidence proof (6.4) of one leaf the COA lists, as `{ "type": "bale-proof", "v": 1, "coaId", "proof" }`: what a QR on a bale tag leads the verifier to. `404` if the COA does not list that leaf, `409` while the leaf's root is not on-chain. |
 | `GET /issuer` | The issuer metadata document |
 | `GET /seals`, `GET /seals/{sealHash}` | Seal documents, and each seal's ordered list of logs, for anyone to mirror. One seal is `{ sealHash, seal, anchor, recordedAt, final, logs }`, `logs` in leaf order, which is what replay (8.5) takes. |
 | `GET /config` | Chain, registry, `issuerId`, and suggested RPC endpoints, as hints |
@@ -1136,7 +1137,7 @@ Turns approved records into on-chain records. It is the only component allowed t
 
 A static single-page application. Every check in 6.7 runs in the visitor's browser using the `core` library.
 
-**Routes.** `/` (drop a file, a proof bundle saved from a result page with or without its file, or type an id); `/v/{coaId}` and `/V/{COAID}` (QR landing); `/about` (what a result does and does not prove); `/independent` (how to verify without this site); `/bale` (check one bale of a lot: a bale proof file against the certificate that lists it, 6.4).
+**Routes.** `/` (drop a file, a proof bundle saved from a result page with or without its file, or type an id); `/v/{coaId}` and `/V/{COAID}` (QR landing); `/about` (what a result does and does not prove); `/independent` (how to verify without this site); `/bale` (check one bale of a lot: a bale proof file against the certificate that lists it, 6.4); `/bale/{coaId}/{leafHash}` (what a QR on a bale tag leads to: the proof is fetched from this host, `GET /coas/{coaId}/evidence/{leafHash}`, and checked at once).
 
 **The result page, top to bottom.**
 

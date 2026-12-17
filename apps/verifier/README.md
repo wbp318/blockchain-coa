@@ -44,6 +44,8 @@ replaces it. A visitor may bring their own endpoints with `?rpc=<url>&rpc=<url>`
 
 The page fetches the certificate the file names and checks it as any certificate is, with the bale's proof added, then says one of five things (`baleVerdict` in [src/verify.ts](src/verify.ts)): the bale is covered (the certificate is genuine and current, it lists the bale, and the proof leads to a root on the chain); covered but the certificate was replaced; not covered; the bale's file is not the one its record commits to; or the certificate could not be relied on. The bale's file is hashed on the device and never uploaded; only the lab's own URLs are fetched. The page says what it cannot show: that the bale in hand is the tagged one, or that the values were measured correctly. A saved proof is checked by [test/bale.test.ts](test/bale.test.ts), against a certificate with an evidence root on a replayed chain.
 
+`/bale/{coaId}/{leafHash}` is the page a QR on a bale tag leads to: it fetches the proof from this host (`GET /public/v1/coas/{coaId}/evidence/{leafHash}`) and checks it at once, and the reader can still drop the bale's own file onto it. The host's answer must be for the certificate and the bale in the link; one that answers with another bale's proof is refused ("not this bale's proof"). If the lab has no proof for that bale, or its root is not on the blockchain yet, the page says so.
+
 ## The result
 
 ```mermaid
