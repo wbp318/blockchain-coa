@@ -13,6 +13,7 @@ import {
   useState,
 } from "react";
 import { type Api, ApiError } from "./api.ts";
+import { checkPasskey, passkeyMessage, passkeysSupported, registerPasskey } from "./passkey.ts";
 import type { Role } from "./roles.ts";
 import { ErrorNote, usePageTitle } from "./ui.tsx";
 
@@ -22,6 +23,9 @@ export interface Me {
   email: string;
   roles: Role[];
   organization: string;
+  /** How many passkeys this person has, and whether the server offers them (spec 9.1). */
+  passkeys?: number;
+  passkeysOffered?: boolean;
   /** The organization, and the jurisdiction profile its forms follow (spec 9.9). */
   org: { id: string; slug: string; name: string; profile: string };
 }
@@ -44,8 +48,8 @@ const remember = (org: string) => {
 
 type Step =
   | { kind: "password" }
-  | { kind: "code" }
-  | { kind: "enrol"; secret: string; qrSvg: string };
+  | { kind: "code"; totp: boolean; passkey: boolean }
+  | { kind: "enrol"; secret: string; qrSvg: string; passkeys: boolean };
 
 /** A six-digit code field, as authenticator apps and password managers expect it. It takes the
  * focus when it appears, since entering the code is the only thing to do on that step. */
@@ -158,18 +162,32 @@ function SignInSteps({
     const f = new FormData(e.currentTarget);
     const organization = String(f.get("organization") ?? "").trim();
     void attempt(async () => {
-      const r = await api.post<{ secondFactor: "required" | "enrol" }>("/api/v1/auth/login", {
+      const r = await api.post<{
+        secondFactor: "required" | "enrol";
+        methods?: { totp: boolean; passkey: boolean };
+        passkeysOffered?: boolean;
+      }>("/api/v1/auth/login", {
         organization,
         email: String(f.get("email") ?? ""),
         password: String(f.get("password") ?? ""),
       });
       remember(organization);
       if (r.secondFactor === "required") {
-        setStep({ kind: "code" });
+        setStep({
+          kind: "code",
+          totp: r.methods?.totp ?? true,
+          passkey:
+            (r.methods?.passkey ?? false) && r.passkeysOffered === true && passkeysSupported(),
+        });
         return;
       }
       const enrol = await api.post<{ secret: string; qrSvg: string }>("/api/v1/auth/totp/enrol");
-      setStep({ kind: "enrol", secret: enrol.secret, qrSvg: enrol.qrSvg });
+      setStep({
+        kind: "enrol",
+        secret: enrol.secret,
+        qrSvg: enrol.qrSvg,
+        passkeys: r.passkeysOffered === true && passkeysSupported(),
+      });
     });
   };
 
@@ -190,6 +208,34 @@ function SignInSteps({
       onSignedIn();
     });
   };
+
+  /** A passkey, to confirm the second factor: the prompt is the browser's. */
+  const signInWithPasskey = () =>
+    void attempt(async () => {
+      try {
+        await checkPasskey(api);
+      } catch (err) {
+        const m = passkeyMessage(err);
+        if (m !== undefined) throw new Error(m);
+        if (err instanceof ApiError && err.status === 401)
+          throw new Error("That passkey was not accepted. Try again, or use a code");
+        throw err;
+      }
+      onSignedIn();
+    });
+  /** Set up a first passkey in place of an authenticator app, then use it to sign in. */
+  const addPasskey = () =>
+    void attempt(async () => {
+      try {
+        await registerPasskey(api, "This device");
+        await checkPasskey(api);
+      } catch (err) {
+        const m = passkeyMessage(err);
+        if (m !== undefined) throw new Error(m);
+        throw err;
+      }
+      onSignedIn();
+    });
 
   return (
     <>
@@ -222,14 +268,27 @@ function SignInSteps({
       )}
       {step.kind === "code" && (
         <form onSubmit={code}>
-          <H>Enter your code</H>
-          <p>Open your authenticator app and enter the 6-digit code for this console.</p>
-          <label htmlFor={id("code")}>Code</label>
-          <CodeField id={id("code")} />
+          <H>{step.totp ? "Enter your code" : "Use your passkey"}</H>
+          {step.passkey && (
+            <p>
+              <button type="button" disabled={busy} onClick={signInWithPasskey}>
+                Use a passkey
+              </button>
+            </p>
+          )}
+          {step.totp && (
+            <>
+              <p>Open your authenticator app and enter the 6-digit code for this console.</p>
+              <label htmlFor={id("code")}>Code</label>
+              <CodeField id={id("code")} />
+            </>
+          )}
           <ErrorNote error={error} />
-          <button type="submit" disabled={busy}>
-            {busy ? "Checking…" : "Sign in"}
-          </button>
+          {step.totp && (
+            <button type="submit" disabled={busy}>
+              {busy ? "Checking…" : "Sign in"}
+            </button>
+          )}
         </form>
       )}
       {step.kind === "enrol" && (
@@ -256,6 +315,18 @@ function SignInSteps({
           <button type="submit" disabled={busy}>
             {busy ? "Checking…" : "Confirm and sign in"}
           </button>
+          {step.passkeys && (
+            <>
+              <h2>Or use a passkey</h2>
+              <p>
+                A passkey on this device or a security key can be your second factor instead. Your
+                browser asks you to confirm with your fingerprint, face, or PIN.
+              </p>
+              <button type="button" className="secondary" disabled={busy} onClick={addPasskey}>
+                Set up a passkey instead
+              </button>
+            </>
+          )}
         </form>
       )}
     </>
@@ -309,6 +380,8 @@ export function StepUpProvider({ api, children }: { api: Api; children: ReactNod
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<unknown>();
   const [busy, setBusy] = useState(false);
+  // Whether this person has a passkey to confirm with, read when the prompt opens.
+  const [hasPasskey, setHasPasskey] = useState(false);
   const resolver = useRef<(ok: boolean) => void>(undefined);
   const dialog = useRef<HTMLDialogElement>(null);
   // The control that ran the action: focus goes back to it when the prompt closes (WCAG 2.4.3).
@@ -321,6 +394,22 @@ export function StepUpProvider({ api, children }: { api: Api; children: ReactNod
     if (open && !d.open) d.showModal();
     if (!open && d.open) d.close();
   }, [open]);
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    api
+      .get<Me>("/api/v1/auth/me")
+      .then((me) => {
+        if (live)
+          setHasPasskey(
+            (me.passkeys ?? 0) > 0 && me.passkeysOffered === true && passkeysSupported(),
+          );
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [open, api]);
 
   const confirm = useCallback(
     () =>
@@ -368,6 +457,20 @@ export function StepUpProvider({ api, children }: { api: Api; children: ReactNod
     }
   };
 
+  const withPasskey = async () => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await checkPasskey(api);
+      finish(true);
+    } catch (err) {
+      const m = passkeyMessage(err);
+      setError(m !== undefined ? new Error(m) : err);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <StepUpContext.Provider value={run}>
       {children}
@@ -383,7 +486,12 @@ export function StepUpProvider({ api, children }: { api: Api; children: ReactNod
         {open && (
           <form onSubmit={submit}>
             <h2 id="step-up-title">Confirm it's you</h2>
-            <p>This action needs a fresh code from your authenticator app.</p>
+            <p>
+              This action needs a fresh check:{" "}
+              {hasPasskey
+                ? "use your passkey, or a code from your authenticator app."
+                : "a code from your authenticator app."}
+            </p>
             <label htmlFor="step-up-code">Code</label>
             <CodeField id="step-up-code" />
             <ErrorNote error={error} />
@@ -391,6 +499,11 @@ export function StepUpProvider({ api, children }: { api: Api; children: ReactNod
               <button type="submit" disabled={busy}>
                 {busy ? "Checking…" : "Confirm"}
               </button>
+              {hasPasskey && (
+                <button type="button" disabled={busy} onClick={() => void withPasskey()}>
+                  Use a passkey
+                </button>
+              )}
               <button type="button" className="secondary" onClick={() => finish(false)}>
                 Cancel
               </button>

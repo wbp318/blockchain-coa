@@ -679,4 +679,4 @@ Tests:
 - [tests/e2e/specs/console-settings.spec.ts](../../tests/e2e/specs/console-settings.spec.ts) › a forgotten password: the admin sets a new one, shown once, and the user signs in with it
 - [tests/e2e/specs/console-settings.spec.ts](../../tests/e2e/specs/console-settings.spec.ts) › a user changes their own password from their account
 
-Not shown by these tests: passkeys, which are not built; a user resetting a forgotten password without an administrator, which the service does not offer, since it sends no email.
+Passkeys have API tests with a software authenticator ([apps/api/test/passkeys.test.ts](../../apps/api/test/passkeys.test.ts)) but no browser test with a real authenticator. Not shown by these tests: a user resetting a forgotten password without an administrator, which the service does not offer, since it sends no email.

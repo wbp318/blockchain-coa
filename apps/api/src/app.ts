@@ -73,6 +73,12 @@ export interface AppConfig {
    * more than one API instance runs.
    */
   rateLimitStore: "memory" | "database";
+  /**
+   * Passkeys (spec 9.1): the relying party's id (the console's host name), its display name, and
+   * the origins a sign-in may come from. Left out, passkeys are off and TOTP is the only second
+   * factor.
+   */
+  passkeys?: { rpId: string; rpName: string; origins: string[] };
   /** The largest request body any other API route accepts. */
   maxBodyBytes: number;
   /**

@@ -65,9 +65,25 @@ export const sessions = pgTable("sessions", {
   userId: uuid("user_id").notNull(),
   tokenHash: text("token_hash").notNull(),
   secondFactorAt: ts("second_factor_at"),
+  /** The challenge made for this session's next passkey ceremony, used once (migration 0019). */
+  webauthnChallenge: text("webauthn_challenge"),
+  webauthnChallengeAt: ts("webauthn_challenge_at"),
   createdAt: ts("created_at").notNull(),
   expiresAt: ts("expires_at").notNull(),
   revokedAt: ts("revoked_at"),
+});
+
+/** A passkey of a user (spec 9.1; migration 0019): the public half of an ES256 credential. */
+export const passkeys = pgTable("passkeys", {
+  id: uuid("id").primaryKey(),
+  orgId: uuid("org_id").notNull(),
+  userId: uuid("user_id").notNull(),
+  credentialId: text("credential_id").notNull(),
+  publicKey: text("public_key").notNull(),
+  signCount: bigint("sign_count", { mode: "number" }).notNull(),
+  name: text("name").notNull(),
+  createdAt: ts("created_at").notNull(),
+  lastUsedAt: ts("last_used_at"),
 });
 
 export const apiKeys = pgTable("api_keys", {
@@ -448,6 +464,7 @@ export const schema = {
   auditLog,
   idempotencyKeys,
   rateLimits,
+  passkeys,
   chainTxs,
   alerts,
   chainCursors,

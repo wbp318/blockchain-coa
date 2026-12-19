@@ -65,7 +65,7 @@ The qualification run ([SOP-01](SOP-01-validation-and-change-control.md)) signs 
 
 ### Signing in and the second factor
 
-1. Each sign-in needs the organization ID, email, password, and a 6-digit code from the person's authenticator app. The console does not support passkeys yet.
+1. Each sign-in needs the organization ID, email, password, and a second factor: a 6-digit code from the person's authenticator app, or, where the deployment has passkeys on, a passkey (fingerprint, face, or PIN on the person's own device or security key).
 2. Approving, correcting, and withdrawing COAs, withdrawing intakes, and any change in **Settings** ask for a fresh code when the last one is more than 5 minutes old.
 3. Never share an account, a password, or an authenticator app.
 4. A session lasts 12 hours from sign-in and does not end when idle. Lock the screen when away, and use **Sign out** on a shared computer.

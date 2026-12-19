@@ -12,6 +12,8 @@ Until launch no lab uses the system, so the impact is stated for the record and 
 
 ## Unreleased
 
+- **Passkeys.** A second factor beside TOTP (spec 9.1): WebAuthn with ES256, user verification required, no attestation, a challenge used once within five minutes, a counter that must rise. API: `auth/passkey/register/options`, `register`, `options`, `verify`, `GET /auth/passkeys`, `DELETE /auth/passkeys/{id}`; an administrator's reset removes them; migration 0019. Console: use a passkey at sign-in, set one up instead of an authenticator app, and confirm a fresh check with one. Off until `PASSKEYS=1` (gateway) or `PASSKEY_RP_ID` and `PASSKEY_ORIGINS`. Validation impact: **Re-qualify** (access control).
+
 - **`coa-verify journey`.** Assembles a bale's journey file (the `/journey` page's input) from each party's verification link and the bale's `--tag` or `--leaf`. Refuses what the page would not read (no bale, a link that is not a verification link, plain http outside this computer, more than 20 parties). Reads no host. Validation impact: **None** (a tool beside the verifier).
 
 - **A shared store for request limits.** `RATE_LIMIT_STORE=database` counts the public-endpoint and sign-in limits in a `rate_limits` table (migration 0018) instead of in each API instance's memory, so the limit holds however many instances run. The key is stored as a SHA-256, so no email or address is kept. The default stays `memory`. Validation impact: **Assess** (access control: sign-in limits; a new migration).
