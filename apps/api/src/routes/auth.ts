@@ -19,7 +19,7 @@ import { isSecretRef, storeTotpSecret, totpKey } from "../auth/totp-secret.ts";
 import { clientAddress } from "../client.ts";
 import { type Env, Problem, problemResponse } from "../http.ts";
 import { qrSvg } from "../qr.ts";
-import { RateLimiter } from "../rate-limit.ts";
+import { makeLimiter } from "../rate-limit.ts";
 
 export function authRoutes(ctx: Ctx): void {
   const { app, registry, db, now, config } = ctx;
@@ -27,9 +27,31 @@ export function authRoutes(ctx: Ctx): void {
   // Failed attempts are counted per account, per client address, and per user's second factor;
   // a key that has used its allowance is refused, wrong or right, until its window ends.
   const limits = config.signInLimits;
-  const perAccount = new RateLimiter(limits.perAccount, limits.windowSeconds, now);
-  const perAddress = new RateLimiter(limits.perAddress, limits.windowSeconds, now);
-  const perUser = new RateLimiter(limits.secondFactor, limits.windowSeconds, now);
+  const store = config.rateLimitStore;
+  const perAccount = makeLimiter(
+    store,
+    db,
+    "sign-in:account",
+    limits.perAccount,
+    limits.windowSeconds,
+    now,
+  );
+  const perAddress = makeLimiter(
+    store,
+    db,
+    "sign-in:address",
+    limits.perAddress,
+    limits.windowSeconds,
+    now,
+  );
+  const perUser = makeLimiter(
+    store,
+    db,
+    "sign-in:user",
+    limits.secondFactor,
+    limits.windowSeconds,
+    now,
+  );
   const tooMany = (c: Context<Env>, wait: number) => {
     const res = problemResponse(c, new Problem(429, "Too many attempts", `try again in ${wait} s`));
     res.headers.set("retry-after", String(wait));
@@ -51,7 +73,7 @@ export function authRoutes(ctx: Ctx): void {
       const email = body.email.trim().toLowerCase();
       const account = `${body.organization}\n${email}`;
       const address = clientAddress(c, config.trustProxy);
-      const wait = perAccount.blocked(account) ?? perAddress.blocked(address);
+      const wait = (await perAccount.blocked(account)) ?? (await perAddress.blocked(address));
       if (wait !== undefined) return tooMany(c, wait);
       const [org] = await db.asSystem((tx) =>
         tx
@@ -60,14 +82,14 @@ export function authRoutes(ctx: Ctx): void {
           .where(eq(organizations.slug, body.organization)),
       );
       // The same answer, after the same work, for an unknown organization, user, or password.
-      const refuse = () => {
-        perAccount.hit(account);
-        perAddress.hit(address);
+      const refuse = async () => {
+        await perAccount.hit(account);
+        await perAddress.hit(address);
         return new Problem(401, "Unauthorized", "wrong organization, email, or password");
       };
       if (org === undefined) {
         await verifyNobody(body.password);
-        throw refuse();
+        throw await refuse();
       }
       const outcome = await ctx.mutate(
         org.id,
@@ -101,7 +123,7 @@ export function authRoutes(ctx: Ctx): void {
         },
         "anonymous",
       );
-      if (outcome === undefined) throw refuse();
+      if (outcome === undefined) throw await refuse();
       setCookie(c, SESSION_COOKIE, outcome.token, {
         httpOnly: true,
         secure: config.secureCookies,
@@ -159,7 +181,7 @@ export function authRoutes(ctx: Ctx): void {
     async (c, body) => {
       const p = ctx.principal(c);
       if (p.kind !== "user") throw new Problem(403, "Forbidden");
-      const wait = perUser.blocked(p.userId);
+      const wait = await perUser.blocked(p.userId);
       if (wait !== undefined) return tooMany(c, wait);
       const at = now();
       // A new token once the second factor is confirmed: one seen before it, on a shared
@@ -205,7 +227,7 @@ export function authRoutes(ctx: Ctx): void {
         return true;
       });
       if (!ok) {
-        perUser.hit(p.userId);
+        await perUser.hit(p.userId);
         throw new Problem(401, "Unauthorized", "wrong or reused code");
       }
       const [s] = await db.withOrg(p.orgId, (tx) =>
@@ -271,7 +293,7 @@ export function authRoutes(ctx: Ctx): void {
       const p = ctx.principal(c);
       if (p.kind !== "user") throw new Problem(403, "Forbidden", "a signed-in user only");
       // Wrong current passwords share the user's budget for wrong codes (spec 9.1).
-      const wait = perUser.blocked(p.userId);
+      const wait = await perUser.blocked(p.userId);
       if (wait !== undefined) return tooMany(c, wait);
       if (body.password === body.current) {
         throw new Problem(422, "Unprocessable", "the new password is the same as the current one");
@@ -311,7 +333,7 @@ export function authRoutes(ctx: Ctx): void {
         return true;
       });
       if (!ok) {
-        perUser.hit(p.userId);
+        await perUser.hit(p.userId);
         throw new Problem(403, "Forbidden", "the current password is wrong");
       }
       return c.json({ ok: true });

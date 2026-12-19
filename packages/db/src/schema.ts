@@ -358,6 +358,13 @@ export const idempotencyKeys = pgTable(
   (t) => [primaryKey({ columns: [t.orgId, t.key] })],
 );
 
+/** One fixed window of a request limit, shared by every API instance (migration 0018). */
+export const rateLimits = pgTable("rate_limits", {
+  key: text("key").primaryKey(),
+  windowStart: ts("window_start").notNull(),
+  count: integer("count").notNull(),
+});
+
 export const chainTxs = pgTable("chain_txs", {
   id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
   orgId: uuid("org_id").notNull(),
@@ -440,6 +447,7 @@ export const schema = {
   sealLeaves,
   auditLog,
   idempotencyKeys,
+  rateLimits,
   chainTxs,
   alerts,
   chainCursors,

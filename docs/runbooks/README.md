@@ -92,6 +92,7 @@ Only what the code reads. In staging, [tools/infra/main.bicep](../../tools/infra
 | `CONSOLE_HOST` | Gateway (required) | The console's host name |
 | `VERIFIER_RPC` | Gateway | JSON, chain id to two or more RPC URLs from independent providers, for readers' verifiers. Every chain a lab uses: records, seal, and any chain it moved from. Staging: the secret `VERIFIER_RPC` |
 | `VERIFIER_EXPLORERS` | Gateway (optional) | JSON, chain id to a block explorer's transaction URL prefix |
+| `RATE_LIMIT_STORE` | API, Gateway | `memory` (default), or `database` once more than one instance runs, so the limits are shared |
 | `TRUST_PROXY` | Gateway | `1` behind the platform's ingress, which sets `X-Forwarded-For` |
 | `INTERVAL_MS` | Worker | Time between ticks (default 2000) |
 | `VCOA_PASSWORD` | `user:create` | The new user's password; without it, a random one is printed once |
