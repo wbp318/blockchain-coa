@@ -421,6 +421,18 @@ resource gateway 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
   }
 }
 
+// The worker's settings, shared with the operator job below so a command run there sees what the
+// worker sees: the same database, chains, key service and identity.
+var workerEnv = [
+  { name: 'DATABASE_URL', secretRef: 'database-url' }
+  { name: 'CHAINS', secretRef: 'worker-chains' }
+  { name: 'KEY_SERVICE', value: 'azure' }
+  { name: 'AZURE_KEY_VAULT_URL', value: vault.properties.vaultUri }
+  { name: 'AZURE_CLIENT_ID', value: workerIdentity.properties.clientId }
+  { name: 'EVENTS_FROM_BLOCK', value: eventsFromBlock }
+  { name: 'FEE_CAP_GWEI', value: feeCapGwei }
+]
+
 resource worker 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
   name: '${name}-worker'
   location: location
@@ -444,19 +456,52 @@ resource worker 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
           name: 'worker'
           image: workerImage
           resources: { cpu: json('0.25'), memory: '0.5Gi' }
-          env: [
-            { name: 'DATABASE_URL', secretRef: 'database-url' }
-            { name: 'CHAINS', secretRef: 'worker-chains' }
-            { name: 'KEY_SERVICE', value: 'azure' }
-            { name: 'AZURE_KEY_VAULT_URL', value: vault.properties.vaultUri }
-            { name: 'AZURE_CLIENT_ID', value: workerIdentity.properties.clientId }
-            { name: 'EVENTS_FROM_BLOCK', value: eventsFromBlock }
-            { name: 'FEE_CAP_GWEI', value: feeCapGwei }
-          ]
+          env: workerEnv
         }
       ]
       // Exactly one: the worker keeps one transaction in flight per signer (spec 9.3).
       scale: { minReplicas: 1, maxReplicas: 1 }
+    }
+  }
+}
+
+// A job nobody starts until the operator does: one worker command (apps/worker/src/cli.ts) with the
+// worker's image, identity, and settings, run while the worker is scaled to zero. `chain:force
+// --send` needs this: the worker sends from the same key and a transaction sent at the same moment
+// could take the deposit's nonce (runbook RB-07). It has no schedule and no ingress.
+resource operatorJob 'Microsoft.App/jobs@2024-03-01' = if (deployApps) {
+  name: '${name}-operator'
+  location: location
+  identity: {
+    type: 'UserAssigned'
+    userAssignedIdentities: { '${workerIdentity.id}': {} }
+  }
+  dependsOn: [workerPull, workerReadsDatabaseUrl, workerSigns, database]
+  properties: {
+    environmentId: environment.id
+    configuration: {
+      triggerType: 'Manual'
+      replicaTimeout: 900
+      replicaRetryLimit: 0
+      manualTriggerConfig: { parallelism: 1, replicaCompletionCount: 1 }
+      registries: [{ server: registry.properties.loginServer, identity: workerIdentity.id }]
+      secrets: [
+        { name: 'database-url', keyVaultUrl: databaseUrl.properties.secretUri, identity: workerIdentity.id }
+        { name: 'worker-chains', value: workerChains }
+      ]
+    }
+    template: {
+      containers: [
+        {
+          name: 'operator'
+          image: workerImage
+          // Does nothing until a start names the command (az containerapp job start --args).
+          command: ['node']
+          args: ['--version']
+          resources: { cpu: json('0.25'), memory: '0.5Gi' }
+          env: workerEnv
+        }
+      ]
     }
   }
 }

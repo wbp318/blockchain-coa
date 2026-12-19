@@ -163,11 +163,10 @@ Steps that have no tool yet, or where the code and the spec differ. Each runbook
 
 | Gap | Runbooks |
 |---|---|
-| `chain:force --send` needs the worker stopped, but staging runs operator commands inside the worker's own container. No job in the template runs a worker command with the worker stopped. | [RB-07](RB-07-forced-inclusion.md) |
 | The contract deploys only to the five chains its script knows, and no tool verifies its source on a block explorer or Sourcify. | [RB-01](RB-01-deploy.md), [RB-08](RB-08-move-to-another-chain.md) |
 | No workflow deploys production, and the staging template's production settings are listed but not made ([tools/infra/README.md](../../tools/infra/README.md), "Before production"). | [RB-01](RB-01-deploy.md) |
 | The template names its own database server and rewrites `database-url` for it on every deployment, so after a restore to a new server the next deployment points the apps back at the old one. | [RB-06](RB-06-restore.md) |
-| No command removes an organization, revokes a registry link, or points an organization at a new issuer on the same registry (the recovery spec 10.1 gives for a stolen admin key, T10). | [RB-02](RB-02-add-an-organization.md), [RB-08](RB-08-move-to-another-chain.md), [RB-09](RB-09-incident-response.md) |
+| No command removes an organization or points an organization at a new issuer on the same registry (the recovery spec 10.1 gives for a stolen admin key, T10). | [RB-02](RB-02-add-an-organization.md), [RB-08](RB-08-move-to-another-chain.md), [RB-09](RB-09-incident-response.md) |
 | Spec 7.4's recovery for a genuine record whose hash a void record took, a new nonce and so a new hash, has no tool; the lab issues the COA again as a new draft. | [RB-04](RB-04-invalidate-a-signer.md) |
 | No tool moves the gas left at a retired signer's address. | [RB-03](RB-03-rotate-a-signer.md) |
 | No service agreement sets how fast the operator tells a lab of an incident; RB-09's times are proposals. | [RB-09](RB-09-incident-response.md) |
