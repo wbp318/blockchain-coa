@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { asc, eq, sql } from "drizzle-orm";
@@ -16,6 +16,7 @@ import {
   openDatabase,
   organizations,
   pastRecordsOf,
+  pendingMigrations,
   provisionServiceLogin,
   revokeRegistryLink,
   schema,
@@ -465,28 +466,22 @@ describe("the service's own login", () => {
   });
 });
 
-// PostgreSQL only (CI's Linux job): a service started with DB_MIGRATE=0 checks the schema and
-// does not change it.
-describe.skipIf(!process.env["DATABASE_URL"])("a service that does not migrate", () => {
-  test("starts on a schema that is current; refuses one that is behind", async () => {
+describe("a service that does not migrate", () => {
+  test("refuses a schema that is behind: the files not yet applied are named", () => {
+    const all = readdirSync(new URL("../migrations/", import.meta.url))
+      .filter((f) => f.endsWith(".sql"))
+      .sort();
+    expect(pendingMigrations(all)).toEqual([]);
+    expect(pendingMigrations(all.slice(0, -2))).toEqual(all.slice(-2));
+    expect(pendingMigrations([])).toEqual(all);
+    // An applied name that is not a file changes nothing.
+    expect(pendingMigrations([...all, "9999_future.sql"])).toEqual([]);
+  });
+
+  // PostgreSQL only (CI's Linux job): a current schema starts without migrating.
+  test.skipIf(!process.env["DATABASE_URL"])("starts on a schema that is current", async () => {
     const url = process.env["DATABASE_URL"] as string;
-    const current = await openDatabase({ url });
-    await current.close();
-    const checking = await openDatabase({ url, migrate: false });
-    await checking.close();
-    // Behind: take the newest migration's record away, as if it had not been applied.
-    const owner = await openDatabase({ url });
-    const last = rows<{ name: string }>(
-      await owner.asSystem((tx) =>
-        tx.execute(sql`select name from schema_migrations order by name desc limit 1`),
-      ),
-    )[0]?.name as string;
-    await owner.asSystem((tx) =>
-      tx.execute(sql`delete from schema_migrations where name = ${last}`),
-    );
-    await expect(openDatabase({ url, migrate: false })).rejects.toThrow(/behind/);
-    // The owner's login puts it right.
     await (await openDatabase({ url })).close();
-    await owner.close();
+    await (await openDatabase({ url, migrate: false })).close();
   });
 });
