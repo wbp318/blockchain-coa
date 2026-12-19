@@ -12,6 +12,8 @@ Until launch no lab uses the system, so the impact is stated for the record and 
 
 ## Unreleased
 
+- **`coa-verify journey`.** Assembles a bale's journey file (the `/journey` page's input) from each party's verification link and the bale's `--tag` or `--leaf`. Refuses what the page would not read (no bale, a link that is not a verification link, plain http outside this computer, more than 20 parties). Reads no host. Validation impact: **None** (a tool beside the verifier).
+
 - **A shared store for request limits.** `RATE_LIMIT_STORE=database` counts the public-endpoint and sign-in limits in a `rate_limits` table (migration 0018) instead of in each API instance's memory, so the limit holds however many instances run. The key is stored as a SHA-256, so no email or address is kept. The default stays `memory`. Validation impact: **Assess** (access control: sign-in limits; a new migration).
 
 - **An operator job in the staging template.** `vcoa-stg-operator` is a manual-trigger Container Apps job with the worker's image, identity, and settings (one shared definition), so a worker command that needs the worker stopped, `chain:force --send`, can run with the worker scaled to zero (RB-07). Validation impact: **None** (staging infrastructure; the start command is first run in the P10.7 rehearsal).

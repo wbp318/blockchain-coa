@@ -52,6 +52,7 @@ import { unzipSync } from "fflate";
 import { createPublicClient, http, type PublicClient } from "viem";
 import { type ConsoleHandler, createConsoleHandler, hashPassword } from "./console.ts";
 import { formatAudit, formatIssuer, formatReplay, formatResult } from "./format.ts";
+import { assembleJourney, JourneyError } from "./journey.ts";
 import { joinPath, hashFile as nodeHashFile, listFiles as nodeListFiles } from "./node-io.ts";
 import { type LeafFiles, rehash } from "./rehash.ts";
 import { formatReport, type ReportContext, reportHtml } from "./report.ts";
@@ -98,6 +99,7 @@ export function versionText(): string {
 const USAGE = `Usage:
   coa-verify <file | link | coaId | bundle.json> [options]
   coa-verify issuer <domain | base URL> [options]
+  coa-verify journey <link>... (--tag <label> | --leaf <hex>)   a bale's journey file, to stdout
   coa-verify seal <domain | base URL> --rpc <url> --seal-rpc <url> [--from <block>] [--to <block>]
   coa-verify audit <package.zip | folder> [--files <raw data folder>] [options]
   coa-verify replay <domain | base URL | seals folder> [bundle.json ...] --seal-rpc <url> [options]
@@ -175,6 +177,8 @@ function parse(argv: string[]) {
       files: { type: "string" },
       sealer: { type: "string", multiple: true },
       "lot-authority": { type: "string", multiple: true },
+      tag: { type: "string" },
+      leaf: { type: "string" },
       regulator: { type: "string", multiple: true },
       brand: { type: "string", multiple: true },
       since: { type: "string" },
@@ -221,6 +225,7 @@ export async function runCli(argv: string[], io: CliIO): Promise<number> {
     if (first === "replay") return await replayCommand(rest, values, io);
     if (first === "report") return await reportCommand(values, io);
     if (first === "console") return await consoleCommand(values, io);
+    if (first === "journey") return journeyCommand(rest, values, io);
     if (first === "transparency") return await transparencyCommand(rest, values, io);
     return await verifyCommand(first as string, values, io);
   } catch (e) {
@@ -1132,6 +1137,24 @@ function serveHttp(handler: ConsoleHandler, host: string, port: number): Promise
     server.once("error", reject);
     server.listen(port, host, () => resolve());
   });
+}
+
+/**
+ * `coa-verify journey <link>... --tag <label>`: the journey file (spec 6.4) for a bale, from each
+ * party's verification link in the order the bale went. Print it; the verifier's /journey page
+ * reads it and checks each step on that party's own host.
+ */
+function journeyCommand(rest: string[], v: Options, io: CliIO): number {
+  try {
+    io.out(JSON.stringify(assembleJourney(rest, { tag: v.tag, leaf: v.leaf }), null, 2));
+    return 0;
+  } catch (e) {
+    if (e instanceof JourneyError)
+      throw new UsageError(
+        `coa-verify journey <link>... (--tag <label> | --leaf <hex>): ${e.message}`,
+      );
+    throw e;
+  }
 }
 
 /**
