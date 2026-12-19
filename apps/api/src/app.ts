@@ -48,6 +48,11 @@ export interface AppConfig {
   /** Secure cookies (HTTPS). Off only for local development and tests. */
   secureCookies: boolean;
   sessionHours: number;
+  /**
+   * The longest a session may live, extensions included (spec 9.1). Counted from sign-in; once
+   * it is reached the person signs in again.
+   */
+  sessionMaxHours: number;
   /** A second factor older than this does not count for approval, revocation, settings. */
   stepUpSeconds: number;
   /** Issuer name shown in authenticator apps. */
@@ -93,6 +98,7 @@ export interface AppConfig {
 export const DEFAULT_CONFIG: AppConfig = {
   secureCookies: true,
   sessionHours: 12,
+  sessionMaxHours: 24,
   stepUpSeconds: 300,
   totpIssuer: "Verified COA",
   maxUploadBytes: 50 * 1024 * 1024,

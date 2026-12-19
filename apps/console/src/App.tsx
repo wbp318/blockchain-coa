@@ -12,6 +12,7 @@ import { SettingsPage } from "./pages/settings.tsx";
 import { ROLE_NAMES, sectionsFor } from "./roles.ts";
 import { type Route, sectionOf, useRoute } from "./router.ts";
 import { type Me, SignIn, SignInAgain, StepUpProvider } from "./session.tsx";
+import { SessionWarning } from "./session-warning.tsx";
 import { ErrorNote, Link, Page } from "./ui.tsx";
 
 export function App({ api: given }: { api?: Api }) {
@@ -62,6 +63,14 @@ export function App({ api: given }: { api?: Api }) {
         route={route}
         onSignedOut={signedOut}
         onChanged={load}
+      />
+      <SessionWarning
+        api={api}
+        expiresAt={me.sessionExpiresAt}
+        onExtended={load}
+        onSignOut={() => {
+          void api.post("/api/v1/auth/logout").finally(signedOut);
+        }}
       />
       {expired && (
         <SignInAgain

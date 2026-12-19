@@ -24,6 +24,8 @@ export interface Me {
   roles: Role[];
   organization: string;
   /** How many passkeys this person has, and whether the server offers them (spec 9.1). */
+  /** When the session ends (ISO 8601); null if the API did not say. */
+  sessionExpiresAt?: string | null;
   passkeys?: number;
   passkeysOffered?: boolean;
   /** The organization, and the jurisdiction profile its forms follow (spec 9.9). */
