@@ -1060,3 +1060,74 @@ describe("a lab that moved to another chain (spec 8.7)", () => {
     expect(await runCli(["coa.pdf", ...PIN_NEW, "--base-url", BASE_URL], io)).toBe(EXIT.VALID);
   });
 });
+
+describe("coa-verify journey", () => {
+  const link = (host: string, id: string) => `https://${host}/v/${id}`;
+  const ID1 = "0123456789ABCDEFGHJKMNPQRS".slice(0, 26);
+
+  async function run(args: string[]) {
+    const out: string[] = [];
+    const err: string[] = [];
+    const io: CliIO = {
+      out: (t) => out.push(t),
+      err: (t) => err.push(t),
+      readFile: async () => new Uint8Array(),
+      fetch: async () => {
+        throw new Error("journey reads no host");
+      },
+    };
+    return {
+      code: await runCli(["journey", ...args], io),
+      out: out.join("\n"),
+      err: err.join("\n"),
+    };
+  }
+
+  test("one step per link, in order, in the file the verifier's /journey page reads", async () => {
+    const r = await run([
+      link("Gin.Example", ID1),
+      link("mill.example", ID1.toLowerCase()),
+      "--tag",
+      "bale-0007",
+    ]);
+    expect(r.code).toBe(0);
+    expect(JSON.parse(r.out)).toEqual({
+      type: "bale-journey",
+      v: 1,
+      steps: [
+        { base: "https://gin.example", coaId: ID1, tag: "bale-0007" },
+        { base: "https://mill.example", coaId: ID1, tag: "bale-0007" },
+      ],
+    });
+  });
+
+  test("a leaf fingerprint instead of a tag; a base path is kept", async () => {
+    const leaf = "ab".repeat(32);
+    const r = await run([`https://lab.example/coa/v/${ID1}`, "--leaf", leaf.toUpperCase()]);
+    expect(r.code).toBe(0);
+    expect(JSON.parse(r.out).steps).toEqual([
+      { base: "https://lab.example/coa", coaId: ID1, leaf },
+    ]);
+  });
+
+  test("refuses what the page would not read: no bale, no link, a bad link, plain http, a bad leaf", async () => {
+    for (const args of [
+      [link("a.example", ID1)],
+      ["--tag", "x"],
+      ["https://a.example/not-a-link", "--tag", "x"],
+      [`http://a.example/v/${ID1}`, "--tag", "x"],
+      [link("a.example", ID1), "--leaf", "nothex"],
+      [link("a.example", ID1), "--tag", ""],
+    ]) {
+      const r = await run(args);
+      expect(r.code, args.join(" ")).toBe(USAGE_EXIT);
+      expect(r.out).toBe("");
+    }
+  });
+
+  test("http on this computer is allowed, for development", async () => {
+    const r = await run([`http://localhost:8800/v/${ID1}`, "--tag", "x"]);
+    expect(r.code).toBe(0);
+    expect(JSON.parse(r.out).steps[0].base).toBe("http://localhost:8800");
+  });
+});
