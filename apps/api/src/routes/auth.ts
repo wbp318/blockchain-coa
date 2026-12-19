@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { memberships, organizations, passkeys, sessions, users } from "@vcoa/db";
 import { and, eq, isNull, ne } from "drizzle-orm";
 import type { Context } from "hono";
-import { deleteCookie, setCookie } from "hono/cookie";
+import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import type { Ctx } from "../app.ts";
 import {
@@ -382,11 +382,19 @@ export function authRoutes(ctx: Ctx): void {
             .where(eq(organizations.id, p.orgId))
         )[0],
       ]);
-      const keys = await db.withOrg(p.orgId, (tx) =>
-        tx.select({ id: passkeys.id }).from(passkeys).where(eq(passkeys.userId, p.userId)),
-      );
+      const [keys, session] = await db.withOrg(p.orgId, async (tx) => [
+        await tx.select({ id: passkeys.id }).from(passkeys).where(eq(passkeys.userId, p.userId)),
+        (
+          await tx
+            .select({ expiresAt: sessions.expiresAt })
+            .from(sessions)
+            .where(eq(sessions.id, p.sessionId))
+        )[0],
+      ]);
       return c.json({
         kind: "user",
+        // When this session ends, and the latest it could be made to (spec 9.1).
+        sessionExpiresAt: session?.expiresAt.toISOString() ?? null,
         passkeys: keys.length,
         passkeysOffered: config.passkeys !== undefined,
         userId: p.userId,
@@ -395,6 +403,61 @@ export function authRoutes(ctx: Ctx): void {
         organization: p.orgId,
         org,
       });
+    },
+  );
+
+  registry.add(
+    app,
+    {
+      method: "post",
+      path: "/api/v1/auth/session/extend",
+      summary: "Keep this session going: it ends sessionHours from now, within its longest life",
+      access: "read",
+      stepUp: true,
+      mutating: true,
+      tags: ["auth"],
+    },
+    async (c) => {
+      const p = ctx.principal(c);
+      if (p.kind !== "user") throw new Problem(403, "Forbidden");
+      const at = now();
+      const expiresAt = await ctx.mutate(
+        p.orgId,
+        async (tx, audit) => {
+          const [s] = await tx.select().from(sessions).where(eq(sessions.id, p.sessionId));
+          if (s === undefined) throw new Problem(401, "Unauthorized");
+          const latest = new Date(s.createdAt.getTime() + config.sessionMaxHours * 3600_000);
+          const next = new Date(
+            Math.min(at.getTime() + config.sessionHours * 3600_000, latest.getTime()),
+          );
+          // Nothing to gain: the session is already at the end of its longest life.
+          if (next.getTime() <= s.expiresAt.getTime())
+            throw new Problem(
+              409,
+              "Conflict",
+              "this session has reached its longest life: sign in again",
+              { latest: latest.toISOString() },
+            );
+          await tx.update(sessions).set({ expiresAt: next }).where(eq(sessions.id, p.sessionId));
+          await audit({
+            actor: `user:${p.userId}`,
+            action: "auth.session.extend",
+            subject: `user:${p.userId}`,
+            data: { session: p.sessionId, until: next.toISOString() },
+          });
+          return next;
+        },
+        `user:${p.userId}`,
+      );
+      // The cookie lives as long as the session.
+      setCookie(c, SESSION_COOKIE, getCookie(c, SESSION_COOKIE) ?? "", {
+        httpOnly: true,
+        secure: config.secureCookies,
+        sameSite: "Strict",
+        path: "/",
+        maxAge: Math.max(0, Math.floor((expiresAt.getTime() - at.getTime()) / 1000)),
+      });
+      return c.json({ expiresAt: expiresAt.toISOString() });
     },
   );
 

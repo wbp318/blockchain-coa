@@ -88,7 +88,7 @@ For each WCAG 2.2 A and AA criterion: **Supports**, **Partially supports**, or *
 | 2.1.1 Keyboard (A) | Supports | Supports | Native controls only, and no click handler on a non-interactive element. The verifier's whole check is done by keyboard in a browser test. A dropped file has the file field as its keyboard alternative. |
 | 2.1.2 No keyboard trap (A) | Supports | Supports | The console's dialogs are native modal dialogs. The sign-in-again dialog keeps the user until they sign in or choose "Sign out instead". |
 | 2.1.4 Character key shortcuts (A) | Not applicable | Not applicable | None |
-| 2.2.1 Timing adjustable (A) | Not applicable | Partially supports | A console session ends 12 hours after sign-in, for security (spec 9.1, `sessionHours`). Signing in again keeps the page and unsaved work, which goes beyond AA (it is the technique of 2.2.5, AAA). There is no warning before the end, nor a way to extend without signing in, so this is partial; see [Open](#open). |
+| 2.2.1 Timing adjustable (A) | Not applicable | Supports | A console session ends 12 hours after sign-in, for security (spec 9.1, `sessionHours`). Five minutes before, an alert dialog says how long is left and offers "Stay signed in", which extends the session after a fresh second-factor check, up to 24 hours in all (`sessionMaxHours`); at that limit it says so. Signing in again over the page keeps unsaved work (the technique of 2.2.5, AAA). Not yet checked with a screen reader or in a browser test; see [Open](#open). |
 | 2.2.2 Pause, stop, hide (A) | Not applicable | Supports | Nothing moves or blinks. The lab settings page polls only while it waits for a transaction the user sent, and stops when the transaction is recorded. |
 | 2.3.1 Three flashes (A) | Supports | Supports | Nothing flashes |
 | 2.4.1 Bypass blocks (A) | Supports | Supports | A skip link and a `main` landmark in both apps |
@@ -123,7 +123,7 @@ For each WCAG 2.2 A and AA criterion: **Supports**, **Partially supports**, or *
 
 ## Open
 
-- **2.2.1 in the console.** To fully support it, warn a few minutes before the session ends and let the user extend it with one action. That needs the API to renew a session, which is a security decision for spec 9.1 rather than an interface change. Until then, signing in again over the page keeps the work.
+- **2.2.1 in the console.** The warning and "Stay signed in" are built and tested only as far as wording and the API; a browser test that moves the clock, and a screen-reader pass over the dialog (does the alert dialog read, and does focus return?), are still to do.
 - **3.1.2 in the verifier.** A lab's text has no language tag. A future version of the record could carry one (a protocol change, spec 6).
 - **Separators in the batch timeline.** The "·" between a record's kind, purpose, and status may be read aloud as "dot" by some screen readers. This is cosmetic; a screen reader test will tell.
 - **The console is in English only.** Spec 9.4 asks for Spanish in the verifier only.

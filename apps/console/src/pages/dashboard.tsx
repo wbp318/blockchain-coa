@@ -64,6 +64,7 @@ export const ACTIONS: Record<string, string> = {
   "auth.second-factor": "confirmed a code",
   "auth.second-factor.failed": "entered a wrong code",
   "auth.totp.enrol": "set up an authenticator app",
+  "auth.session.extend": "stayed signed in past the first warning",
   "auth.passkey.challenge": "asked to use a passkey",
   "auth.passkey.register": "added a passkey",
   "auth.passkey.register.failed": "could not add a passkey",

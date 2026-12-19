@@ -56,7 +56,7 @@ Found while building, each with where it is described. None lets anyone forge, a
 
 ### Accessibility ([docs/accessibility.md](docs/accessibility.md#open))
 
-- [ ] Warn before a console session ends and let the user extend it (WCAG 2.2.1; needs a session-renewal decision in spec 9.1).
+- [ ] The session warning (built: spec 9.1, "Session length") needs a browser test that moves the clock and a screen-reader check of the dialog (WCAG 2.2.1; [docs/accessibility.md](docs/accessibility.md#open)).
 - [ ] A lab's text carries no language tag (3.1.2; a protocol change).
 - [ ] Check with a screen reader whether the "·" separators in the batch timeline are read aloud.
 
