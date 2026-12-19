@@ -82,7 +82,7 @@ export async function openDatabase(options: OpenOptions = {}): Promise<Database>
       } catch {
         // No table yet: nothing is applied.
       }
-      const pending = migrationFiles().filter((n) => !applied.has(n));
+      const pending = pendingMigrations(applied);
       if (pending.length > 0) {
         await pool.end();
         throw new Error(
@@ -127,6 +127,12 @@ type MigrationConn = (text: string) => Promise<{ name: string }[]>;
  * PostgreSQL several processes may start at once (API, worker, CI test files), so the caller
  * holds an advisory lock on one connection around this, and the applied set is read under it.
  */
+/** The migration files not in `applied`, in order: what a service that does not migrate refuses. */
+export const pendingMigrations = (applied: Iterable<string>): string[] => {
+  const done = new Set(applied);
+  return migrationFiles().filter((n) => !done.has(n));
+};
+
 const migrationFiles = (): string[] =>
   readdirSync(MIGRATIONS)
     .filter((f) => f.endsWith(".sql"))
