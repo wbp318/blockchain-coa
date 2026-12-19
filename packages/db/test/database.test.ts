@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { asc, eq, sql } from "drizzle-orm";
@@ -16,6 +16,8 @@ import {
   openDatabase,
   organizations,
   pastRecordsOf,
+  pendingMigrations,
+  provisionServiceLogin,
   revokeRegistryLink,
   schema,
   setSealer,
@@ -411,5 +413,75 @@ describe("a PGlite backup (plan P8.8)", () => {
     // Migrations already applied are not applied again.
     await restored.close();
     await db.close();
+  });
+});
+
+describe("the service's own login", () => {
+  test("reads and writes across organizations, and can change nothing in the schema", async () => {
+    const db = await openDatabase();
+    const a = await newOrg(db);
+    const b = await newOrg(db);
+    await provisionServiceLogin(db, "vcoa_service", "a-long-password-for-the-test-1234");
+    // Again, as after a migration: nothing breaks.
+    await provisionServiceLogin(db, "vcoa_service", "a-long-password-for-the-test-1234");
+    await expect(provisionServiceLogin(db, "Bad Role", "x".repeat(30))).rejects.toThrow(/role/);
+    await expect(provisionServiceLogin(db, "vcoa_service", "short")).rejects.toThrow(/password/);
+    const as = async <T>(fn: (tx: import("../src/index.ts").Tx) => Promise<T>) =>
+      db.asSystem(async (tx) => {
+        await tx.execute(sql`set local role vcoa_service`);
+        return fn(tx);
+      });
+    // Across organizations, as the worker and the sign-in lookup need.
+    const orgs = rows<{ id: string }>(
+      await as((tx) => tx.execute(sql`select id from organizations`)),
+    );
+    expect(orgs.map((o) => o.id)).toEqual(expect.arrayContaining([a, b]));
+    // Not the schema: no table made, none dropped, none emptied, no role made.
+    await rejectsWith(
+      as((tx) => tx.execute(sql`create table sneaky (x int)`)),
+      /permission denied/,
+    );
+    await rejectsWith(
+      as((tx) => tx.execute(sql`drop table organizations`)),
+      /must be owner|permission denied/,
+    );
+    await rejectsWith(
+      as((tx) => tx.execute(sql`truncate audit_log`)),
+      /permission denied/,
+    );
+    await rejectsWith(
+      as((tx) => tx.execute(sql`create role other login`)),
+      /permission denied/,
+    );
+    await rejectsWith(
+      as((tx) => tx.execute(sql`alter table organizations disable row level security`)),
+      /must be owner|permission denied/,
+    );
+    // The audit log stays append-only for it too.
+    await rejectsWith(
+      as((tx) => tx.execute(sql`delete from audit_log`)),
+      /append-only|audit/i,
+    );
+    await db.close();
+  });
+});
+
+describe("a service that does not migrate", () => {
+  test("refuses a schema that is behind: the files not yet applied are named", () => {
+    const all = readdirSync(new URL("../migrations/", import.meta.url))
+      .filter((f) => f.endsWith(".sql"))
+      .sort();
+    expect(pendingMigrations(all)).toEqual([]);
+    expect(pendingMigrations(all.slice(0, -2))).toEqual(all.slice(-2));
+    expect(pendingMigrations([])).toEqual(all);
+    // An applied name that is not a file changes nothing.
+    expect(pendingMigrations([...all, "9999_future.sql"])).toEqual([]);
+  });
+
+  // PostgreSQL only (CI's Linux job): a current schema starts without migrating.
+  test.skipIf(!process.env["DATABASE_URL"])("starts on a schema that is current", async () => {
+    const url = process.env["DATABASE_URL"] as string;
+    await (await openDatabase({ url })).close();
+    await (await openDatabase({ url, migrate: false })).close();
   });
 });

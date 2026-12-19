@@ -12,7 +12,13 @@ export {
   type RecordPayload,
   type RevokePayload,
 } from "./chain-ops.ts";
-export { type Database, type OpenOptions, openDatabase, type Tx } from "./database.ts";
+export {
+  type Database,
+  type OpenOptions,
+  openDatabase,
+  pendingMigrations,
+  type Tx,
+} from "./database.ts";
 export { isOwnerAuthorized, LICENSE_REFUSAL, requireOwnerAuthorization } from "./license-guard.ts";
 export {
   createOrganization,
@@ -24,6 +30,7 @@ export {
   type Sealer,
   setSealer,
 } from "./organizations.ts";
+export { provisionServiceLogin } from "./provision.ts";
 export { describeError, errorMessage, redact } from "./redact.ts";
 export * from "./schema.ts";
 export {

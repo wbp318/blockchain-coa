@@ -17,6 +17,13 @@
 //              Revoke the registry link (6.5) between the organization's current registry and its
 //              past one on <id>, on both registries, and stop listing the past one in the issuer
 //              document the console prepares. The past chain stays in the worker's rounds (RB-08).
+//   migrate     Apply every pending migration and stop. Run it with the owner's login before a
+//              release whose services start with DB_MIGRATE=0 (they check the schema, not change it).
+//   provision-login --role <name>
+//              Make (or update) the service's own login, from the password in DB_SERVICE_PASSWORD
+//              (never a flag): read and write on the tables and the `app` role, no right to change
+//              the schema. Run it with the owner's login, again after each migration that adds a
+//              table. The services then use that login in DATABASE_URL (docs/runbooks, RB-01).
 // The database is DATABASE_URL (PostgreSQL), or PGLITE_DIR, or an in-memory PGlite.
 import { parseArgs } from "node:util";
 import { eq } from "drizzle-orm";
@@ -27,6 +34,7 @@ import {
   revokeRegistryLink,
   setSealer,
 } from "./organizations.ts";
+import { provisionServiceLogin } from "./provision.ts";
 import { organizations } from "./schema.ts";
 
 const [command, ...rest] = process.argv.slice(2);
@@ -43,6 +51,7 @@ const { values } = parseArgs({
     profile: { type: "string" },
     "from-block": { type: "string" },
     "old-to-block": { type: "string" },
+    role: { type: "string" },
   },
 });
 
@@ -50,10 +59,12 @@ if (
   command !== "org:create" &&
   command !== "org:sealer" &&
   command !== "org:move-chain" &&
-  command !== "org:unlink-chain"
+  command !== "org:unlink-chain" &&
+  command !== "migrate" &&
+  command !== "provision-login"
 ) {
   process.stderr.write(
-    "usage:\n  org:create --slug --name --chain --registry --issuer --domain --base-url [--profile]\n  org:sealer --slug --chain --registry --issuer --from-block\n  org:move-chain --slug --chain --registry --issuer --old-to-block [--from-block]\n  org:unlink-chain --slug --chain\n",
+    "usage:\n  org:create --slug --name --chain --registry --issuer --domain --base-url [--profile]\n  org:sealer --slug --chain --registry --issuer --from-block\n  org:move-chain --slug --chain --registry --issuer --old-to-block [--from-block]\n  org:unlink-chain --slug --chain\n  migrate\n  provision-login --role <name>   (password in DB_SERVICE_PASSWORD)\n",
   );
   process.exit(2);
 }
@@ -91,6 +102,23 @@ try {
     );
     process.stdout.write(
       `${org.slug} now records on chain ${values.chain}; chain ${moved.from.chainId} is kept for changes to the records on it\nregistry links queued: ${moved.links.onNew} on the new registry, ${moved.links.onOld} on the old\n`,
+    );
+    process.exit(0);
+  }
+  if (command === "migrate") {
+    // Opening applies what is pending; there is nothing more to do.
+    process.stdout.write("the schema is up to date\n");
+    process.exit(0);
+  }
+  if (command === "provision-login") {
+    const password = process.env["DB_SERVICE_PASSWORD"];
+    if (password === undefined || password === "") {
+      process.stderr.write("set DB_SERVICE_PASSWORD (24 characters or more)\n");
+      process.exit(2);
+    }
+    await provisionServiceLogin(db, need("role"), password);
+    process.stdout.write(
+      `${values.role} can read and write the tables and use the app role, and change nothing else; give it to the services in DATABASE_URL and start them with DB_MIGRATE=0\n`,
     );
     process.exit(0);
   }

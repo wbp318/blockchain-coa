@@ -124,8 +124,7 @@ For each WCAG 2.2 A and AA criterion: **Supports**, **Partially supports**, or *
 ## Open
 
 - **2.2.1 in the console.** The warning and "Stay signed in" are built and tested only as far as wording and the API; a browser test that moves the clock, and a screen-reader pass over the dialog (does the alert dialog read, and does focus return?), are still to do.
-- **3.1.2 in the verifier.** A lab's text has no language tag. A future version of the record could carry one (a protocol change, spec 6).
-- **Separators in the batch timeline.** The "·" between a record's kind, purpose, and status may be read aloud as "dot" by some screen readers. This is cosmetic; a screen reader test will tell.
+- **3.1.2 in the verifier.** A COA record can now say the language of the lab's own text (`report.language`, spec 6.2.1), and the verifier marks the product name, batch number, and correction reason with it. Records issued without it, and the lab's other text (the lab's name, signatories), carry no tag; a lab that writes in Spanish should set it, and the console has the field. The issuer document has no such member yet.- **Separators in the batch timeline.** The "·" between a record's kind, purpose, and status may be read aloud as "dot" by some screen readers. This is cosmetic; a screen reader test will tell.
 - **The console is in English only.** Spec 9.4 asks for Spanish in the verifier only.
 
 ## Before launch

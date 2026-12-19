@@ -17,6 +17,8 @@ export const DECIMAL_RE = /^-?(0|[1-9][0-9]*)(\.[0-9]+)?$/;
 export const NONCE_RE = /^[0-9a-f]{32}$/;
 /** ISO 3166-1 alpha-2, or ISO 3166-2 (country, hyphen, 1 to 3 alphanumerics). */
 export const JURISDICTION_RE = /^[A-Z]{2}(-[A-Z0-9]{1,3})?$/;
+/** A BCP 47 language tag, in the shapes a report uses: `es`, `en-US`, `zh-Hans-CN` (6.2.1). */
+export const LANGUAGE_RE = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,3}$/;
 
 export const TIMESTAMP_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})Z$/;
 export const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -89,6 +91,7 @@ export const HashSchema = z.string().regex(HASH_RE, "expected a Hash");
 export const AddressSchema = z.string().regex(ADDRESS_RE, "expected a lowercase Address");
 export const DecimalSchema = z.string().regex(DECIMAL_RE, "expected a Decimal");
 export const NonceSchema = z.string().regex(NONCE_RE, "expected a Nonce");
+export const LanguageSchema = z.string().max(35).regex(LANGUAGE_RE, "expected a language tag");
 export const JurisdictionSchema = z.string().regex(JURISDICTION_RE, "expected a Jurisdiction");
 export const TimestampSchema = z
   .string()

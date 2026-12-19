@@ -18,6 +18,7 @@ const env = process.env;
 const db = await openDatabase({
   ...(env["DATABASE_URL"] ? { url: env["DATABASE_URL"] } : {}),
   ...(env["PGLITE_DIR"] ? { dataDir: env["PGLITE_DIR"] } : {}),
+  ...(env["DB_MIGRATE"] === "0" ? { migrate: false } : {}),
 });
 const storage = storageFromEnv(env);
 // The sealed store with SECRETS_MASTER_KEY (production); plain files otherwise (development).

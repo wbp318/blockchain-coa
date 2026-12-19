@@ -48,7 +48,7 @@ Found while building, each with where it is described. None lets anyone forge, a
 ### Security, before launch ([docs/security.md](docs/security.md#open-items))
 
 - [ ] Passkeys: a console page to list, add, and remove them (the API has it all; sign-in, first set-up, and the fresh check work in the console), a browser test with a virtual authenticator, and an owner decision on turning them on in staging (`PASSKEYS=1`).
-- [ ] Production: a database login with only the `app` role's rights, migrations run apart, and private endpoints (Phase 11).
+- [ ] Production database login: built (`provision-login`, `migrate`, `DB_MIGRATE=0`; [docs/security.md](docs/security.md#open-items)). Still to do: use it in the staging template and a production deployment (run `migrate` as a job with the owner's login, services on the service login), confirm the host lets the login have `BYPASSRLS`, and private endpoints (Phase 11).
 
 ### Profiles
 
@@ -57,7 +57,7 @@ Found while building, each with where it is described. None lets anyone forge, a
 ### Accessibility ([docs/accessibility.md](docs/accessibility.md#open))
 
 - [ ] The session warning (built: spec 9.1, "Session length") needs a browser test that moves the clock and a screen-reader check of the dialog (WCAG 2.2.1; [docs/accessibility.md](docs/accessibility.md#open)).
-- [ ] A lab's text carries no language tag (3.1.2; a protocol change).
+- [ ] Language tags (3.1.2): `report.language` is built for COA records (protocol change, 6.2.1). Still untagged: the issuer document's text, and the console's own preview. A fluent reviewer should also confirm the verifier's Spanish strings (P10.5).
 - [ ] Check with a screen reader whether the "·" separators in the batch timeline are read aloud.
 
 ### Cotton traceability (prototype C1, `pnpm demo:cotton`; [docs/cotton-traceability.md](docs/cotton-traceability.md))

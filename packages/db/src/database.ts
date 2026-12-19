@@ -69,6 +69,26 @@ export async function openDatabase(options: OpenOptions = {}): Promise<Database>
         await client.query("select pg_advisory_unlock(hashtextextended('vcoa:migrations', 0))");
         client.release();
       }
+    } else {
+      // Migrations are run apart (with the owner's login), so the service's own login needs no
+      // right to change the schema. It must still not start against a schema that is behind.
+      let applied = new Set<string>();
+      try {
+        applied = new Set(
+          (await pool.query<{ name: string }>("select name from schema_migrations")).rows.map(
+            (r) => r.name,
+          ),
+        );
+      } catch {
+        // No table yet: nothing is applied.
+      }
+      const pending = pendingMigrations(applied);
+      if (pending.length > 0) {
+        await pool.end();
+        throw new Error(
+          `the database is behind: ${pending.length} migration(s) not applied (${pending[0]}...). Run \`migrate\` with the owner's login first`,
+        );
+      }
     }
   } else {
     const client = new PGlite({
@@ -107,14 +127,23 @@ type MigrationConn = (text: string) => Promise<{ name: string }[]>;
  * PostgreSQL several processes may start at once (API, worker, CI test files), so the caller
  * holds an advisory lock on one connection around this, and the applied set is read under it.
  */
+/** The migration files not in `applied`, in order: what a service that does not migrate refuses. */
+export const pendingMigrations = (applied: Iterable<string>): string[] => {
+  const done = new Set(applied);
+  return migrationFiles().filter((n) => !done.has(n));
+};
+
+const migrationFiles = (): string[] =>
+  readdirSync(MIGRATIONS)
+    .filter((f) => f.endsWith(".sql"))
+    .sort();
+
 async function migrate(conn: MigrationConn): Promise<void> {
   await conn(
     "create table if not exists schema_migrations (name text primary key, applied_at timestamptz not null default now())",
   );
   const applied = new Set((await conn("select name from schema_migrations")).map((r) => r.name));
-  for (const name of readdirSync(MIGRATIONS)
-    .filter((f) => f.endsWith(".sql"))
-    .sort()) {
+  for (const name of migrationFiles()) {
     if (applied.has(name)) continue;
     const text = readFileSync(new URL(name, MIGRATIONS), "utf8");
     await conn(`begin;

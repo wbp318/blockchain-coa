@@ -48,6 +48,7 @@ if (chains.size === 0) throw new Error("CHAINS is empty: give chain id = RPC URL
 const db = await openDatabase({
   ...(env["DATABASE_URL"] ? { url: env["DATABASE_URL"] } : {}),
   ...(env["PGLITE_DIR"] ? { dataDir: env["PGLITE_DIR"] } : {}),
+  ...(env["DB_MIGRATE"] === "0" ? { migrate: false } : {}),
 });
 const worker = new AnchorWorker({
   db,

@@ -16,6 +16,7 @@ import {
   DecimalSchema,
   HashSchema,
   JurisdictionSchema,
+  LanguageSchema,
   NonceSchema,
   TimestampSchema,
 } from "./scalars.ts";
@@ -209,6 +210,7 @@ export const CoaRecordSchema = z
       jurisdiction: JurisdictionSchema.optional(),
       profile: Text.optional(),
       expiresOn: DateSchema.optional(),
+      language: LanguageSchema.optional(),
       approvedBy: nonEmptyArray(z.strictObject({ name: Text, title: Text })),
       supersedes: SupersedesSchema.optional(),
     }),
