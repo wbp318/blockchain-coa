@@ -56,7 +56,15 @@ Rule out the ordinary causes first ([RB-09](RB-09-incident-response.md), "Record
 
 3. **Stop the worker.** It also sends seals on Ethereum from the same key, and a seal sent at the same moment could take the deposit's nonce. The command does not check that the worker is stopped.
 
-   Gap: in staging the operator's commands run inside the worker's own container, which stops with the worker, and the template defines no job that runs a worker command with the worker's settings and identity while the worker is stopped. Until one exists, `--send` cannot be run on staging as written; settling how is the first item of the rehearsal below. Do not run `--send` while the worker runs.
+   In staging, scale the worker to nothing, and run the command in the **operator job** ([tools/infra/main.bicep](../../tools/infra/main.bicep), `operatorJob`): a job nobody starts but the operator, with the worker's image, identity, and settings, so the command signs as the worker would. Plan with `chain:force` in the worker's container as before; for `--send`:
+
+   ```bash
+   az containerapp update -g vcoa-staging -n vcoa-stg-worker --min-replicas 0 --max-replicas 0
+   az containerapp job start -g vcoa-staging -n vcoa-stg-operator --command node \
+     --args "--conditions=source" "apps/worker/src/cli.ts" "chain:force" "--org" "example-lab" "--l1" "1" "--portal" "<portal address>" "--send"
+   ```
+
+   The job's output is in the environment's log workspace (`ContainerAppConsoleLogs_CL`, `ContainerAppName_s` starting `vcoa-stg-operator`). When it has sent, scale the worker back (`--min-replicas 1 --max-replicas 1`), which is also what the next deployment sets. The job's start command is as `az` documents it at the time of writing and has not been run against a real environment; the rehearsal below is where it is first run, and any change it needs is written here. Do not run `--send` while the worker runs.
 
 4. **Send it:**
 
@@ -96,7 +104,7 @@ A deposit on Ethereum cannot be withdrawn; Base will include it. It can carry on
 
 **On the test networks**, as rule R4 requires: not yet done. It waits for the registry and a test issuer on Base Sepolia and Ethereum Sepolia (plan P8.4, P8.5), with the test lab sealing into Sepolia. The checklist to run then:
 
-1. Settle how `--send` runs with the worker stopped (step 3's gap), and record how.
+1. Run `--send` through the operator job with the worker scaled to nothing (step 3), and record any change the `az` commands need.
 2. Find Base Sepolia's `OptimismPortal` proxy on Ethereum Sepolia in Base's documentation; check it on a Sepolia block explorer. Record the address and the page it came from.
 3. Check the test lab's signer has Sepolia ETH and that `CHAINS` lists 84532 and 11155111.
 4. Stop the worker. Record the time.

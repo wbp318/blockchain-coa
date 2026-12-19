@@ -139,6 +139,10 @@ there, so nothing is installed on this computer. Replace `<subscription id>` thr
      "node --conditions=source apps/worker/src/cli.ts signer:register-kms --org test-lab --key-id signer-test-lab"
    ```
 
+   A command that must run **with the worker stopped** (`chain:force --send`, runbook RB-07) goes
+   through the operator job, `vcoa-stg-operator`: the worker's image, identity, and settings, started
+   by hand with `az containerapp job start` while the worker is scaled to zero.
+
 7. **The soak test** (P8.9) runs against staging once the test lab works: a separate soak
    organization, then three days of 10,000 records a day. The steps are in
    [tools/soak/README.md](../soak/README.md).

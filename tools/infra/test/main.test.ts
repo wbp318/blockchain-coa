@@ -175,6 +175,24 @@ describe("the staging template", () => {
     expect(env["SECRETS_MASTER_KEY"]).toBeUndefined();
   });
 
+  test("the operator job: started by hand, with the worker's image, identity, and settings", () => {
+    const job = one("Microsoft.App/jobs");
+    const config = job.properties?.["configuration"] as Json;
+    expect(config["triggerType"]).toBe("Manual");
+    expect(config["scheduleTriggerConfig"]).toBeUndefined();
+    expect(config["replicaRetryLimit"]).toBe(0);
+    const worker = ofType("Microsoft.App/containerApps").find((a) =>
+      text(a.name).includes("worker"),
+    ) as Resource;
+    const container = (r: Resource) =>
+      (((r.properties?.["template"] ?? {}) as Json)["containers"] as Json[])[0] as Json;
+    // The same settings as the worker's, so `chain:force --send` signs as the worker would.
+    expect(container(job)["env"]).toEqual(container(worker)["env"]);
+    expect(container(job)["image"]).toEqual(container(worker)["image"]);
+    expect(text(job["identity"])).toBe(text(worker["identity"]));
+    expect(config["ingress"]).toBeUndefined();
+  });
+
   test("alerts reach the operator: an email, and rules that read the worker's alert log", () => {
     const group = one("Microsoft.Insights/actionGroups");
     expect(group.condition).toBe("[not(empty(parameters('operatorEmail')))]");

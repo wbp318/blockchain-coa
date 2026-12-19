@@ -50,7 +50,8 @@
 //     When the records chain's sequencer will not take the service's transactions (spec 8.4, rule
 //     R4; runbook RB-07): the deposit, on Ethereum, of the worker's oldest waiting operations,
 //     through the records chain's portal contract. It prints the plan; with --send, and the worker
-//     stopped, it signs the deposit with the service's key and sends it. CHAINS gives both chains.
+//     stopped (in staging, the operator job: runbook RB-07), it signs the deposit with the service's key and
+//     sends it. CHAINS gives both chains.
 import { parseArgs } from "node:util";
 import { prepareSetSigner } from "@vcoa/chain";
 import {

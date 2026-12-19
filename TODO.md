@@ -2,13 +2,12 @@
 
 Everything still open, in one place. [PLAN.md](PLAN.md) is the order of the work and says when each task is done; this file is the list of what is left, including what was found along the way and has no task of its own. If the two differ, [PLAN.md](PLAN.md) wins.
 
-Keep it current: whoever finishes, finds, or decides something updates this file in the same commit. Items done are removed, not ticked; [CHANGELOG.md](CHANGELOG.md) and the plan's notes are the record. Last updated 2026-12-15.
+Keep it current: whoever finishes, finds, or decides something updates this file in the same commit. Items done are removed, not ticked; [CHANGELOG.md](CHANGELOG.md) and the plan's notes are the record. Last updated 2026-12-19.
 
 ## Waiting on the owner
 
 ### Urgent
 
-- [ ] **CI on the public repository.** The repository is public (2026-12-15), so Actions run without billing. Check the first full green run, then re-run the reproducible-build job, which never ran for 031329b.
 - [ ] **Ownership, the patent question, and the company** ([legal plan](docs/legal/legal-plan.md), steps 1 to 3, and its questions for Ellender & Ellender). Do these before anything is published: verifying the contract's source on a block explorer (P8.4) publishes it, and a public disclosure can end patent rights.
 
 ### Phase 8: test networks
@@ -44,9 +43,7 @@ Found while building, each with where it is described. None lets anyone forge, a
 
 ### Operations ([runbooks](docs/runbooks/README.md#gaps-found-while-writing-these))
 
-- [ ] `chain:force --send` needs the worker stopped, but staging runs operator commands inside the worker's container.
 - [ ] The contract deploys only to the five chains its script knows, and nothing verifies its source on a block explorer or Sourcify.
-- [ ] No command revokes a registry link (spec 6.5 allows it). More than queuing a `revoke` of the link record (its hash from `registryLinkHash`, with a revocation notice for the reason hash): the organization's settings must mark the registry unlinked, so the issuer document the console prepares stops listing it, and the worker must decide where corrections to records on it go.
 
 ### Security, before launch ([docs/security.md](docs/security.md#open-items))
 

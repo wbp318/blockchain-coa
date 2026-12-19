@@ -12,6 +12,10 @@ Until launch no lab uses the system, so the impact is stated for the record and 
 
 ## Unreleased
 
+- **An operator job in the staging template.** `vcoa-stg-operator` is a manual-trigger Container Apps job with the worker's image, identity, and settings (one shared definition), so a worker command that needs the worker stopped, `chain:force --send`, can run with the worker scaled to zero (RB-07). Validation impact: **None** (staging infrastructure; the start command is first run in the P10.7 rehearsal).
+
+- **Revoking a registry link.** `org:unlink-chain --slug <s> --chain <id>` (packages/db) revokes the link between a lab's current registry and a past one, on both registries, marks the past one unlinked so the issuer document stops listing it, and leaves its chain in the worker's rounds for the revocations and later corrections. Validation impact: **Assess** (a new operator command; recording and verification unchanged).
+
 ## 0.12.6 (2026-12-17)
 
 The regulator's live console. Additive: no protocol or contract change. Validation impact: **None** for a lab: a tool of the regulator's own that reads the chain.
