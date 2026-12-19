@@ -20,6 +20,7 @@ export {
   type NewOrganization,
   type PastRecordsRegistry,
   pastRecordsOf,
+  revokeRegistryLink,
   type Sealer,
   setSealer,
 } from "./organizations.ts";

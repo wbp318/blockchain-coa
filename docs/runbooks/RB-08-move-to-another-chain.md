@@ -102,7 +102,13 @@ On a development machine, `coa-verify` is `node --conditions=source packages/cli
 
 ## Back out
 
-There is none. No command reverses a move, and `org:move-chain` refuses to move back to a chain that holds a past registry of the organization. The links stay on both chains. Spec 6.5 lets a revoked link link nothing, but no command revokes a link (gap).
+No command reverses a move, and `org:move-chain` refuses to move back to a chain that holds a past registry of the organization. What the lab can do is end the link, so that verifiers stop accepting the old registry's records as the lab's (spec 6.5: a revoked link links nothing):
+
+```
+node --conditions=source packages/db/src/cli.ts org:unlink-chain --slug example-lab --chain <old chain id>
+```
+
+It queues a revoke of the link record on each registry (reason code 255, other), marks the past registry unlinked in the organization's settings, and writes `org.records.unlink` to the audit log. The issuer document the console prepares from then on no longer lists that registry, nor sends the same document to it. The worker keeps the old chain in its rounds, so the two revocations, and any later change to a record on it, are sent there; the signer must stay authorized on that registry until the revocations are confirmed. Nothing is deleted: the links remain on both chains as revoked records. It refuses a chain that holds no past registry of the organization and a link already revoked. A lab that revokes a link loses the verifier's acceptance of every COA it recorded on the old registry, so do it only when that is meant, for instance after the old chain's issuer was compromised.
 
 ## What is recorded
 

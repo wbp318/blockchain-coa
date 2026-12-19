@@ -11,7 +11,7 @@ export interface OrgContext {
    * Records registries it used before it moved to another chain (spec 8.7), each closed at a
    * block; changes to the records on one are made there.
    */
-  pastRecords: (IssuerRef & { toBlock: number })[];
+  pastRecords: (IssuerRef & { toBlock: number; unlinked: boolean })[];
   profile: JurisdictionProfile;
   domain: string;
   verifyBaseUrl: string;
@@ -37,6 +37,7 @@ export async function orgContext(tx: Tx, orgId: string): Promise<OrgContext> {
       registry: p.registry,
       issuerId: p.issuerId,
       toBlock: p.toBlock,
+      unlinked: p.unlinkedAt !== undefined,
     })),
     profile: getProfile(org.profile),
     domain: org.domain,

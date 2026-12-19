@@ -126,6 +126,12 @@ export interface PastRecordsRegistry {
   toBlock: number;
   /** Where its chain of seals started: the block its issuer was registered on that chain. */
   fromBlock?: number;
+  /**
+   * When the lab revoked the registry link (spec 6.5) on both sides: verifiers no longer accept
+   * the records there as the lab's. The registry stays here, so changes to those records are
+   * still sent to it.
+   */
+  unlinkedAt?: string;
 }
 
 /** The organization's past records registries, from its settings. */
@@ -231,5 +237,80 @@ export async function moveRecordsChain(
       now,
     );
     return { from, links: { onNew, onOld } };
+  });
+}
+
+/** The reason code a revoked registry link carries: "other" (spec 7.2). */
+const LINK_REVOKED_REASON = 255;
+
+/**
+ * Revoke the registry link between the organization's current registry and a past one (spec 6.5,
+ * 8.7; runbook RB-08, "Back out"): a revoke of each side's link record is queued, the past
+ * registry is marked unlinked in the settings so the issuer document the console prepares stops
+ * listing it, and its chain stays in the worker's rounds so changes to the records on it, and
+ * the revocations themselves, are still sent there. Nothing is deleted: the links stay on the
+ * chains as revoked records.
+ */
+export async function revokeRegistryLink(
+  db: Database,
+  orgId: string,
+  chainId: number,
+  now: Date = new Date(),
+): Promise<{ links: { onCurrent: string; onPast: string }; past: PastRecordsRegistry }> {
+  return db.asSystem(async (tx) => {
+    const [org] = await tx.select().from(organizations).where(eq(organizations.id, orgId));
+    if (org === undefined) throw new Error(`no organization ${orgId}`);
+    const all = pastRecordsOf(org.settings);
+    const at = all.findIndex((p) => p.chainId === chainId);
+    const past = all[at];
+    if (past === undefined)
+      throw new Error(`chain ${chainId} holds no past registry of this organization`);
+    if (past.unlinkedAt !== undefined)
+      throw new Error(`the link to the registry on chain ${chainId} is already revoked`);
+    const current = {
+      chainId: org.chainId,
+      registry: org.registry.toLowerCase(),
+      issuerId: org.issuerId,
+    };
+    const old = { chainId: past.chainId, registry: past.registry, issuerId: past.issuerId };
+    const onCurrent = registryLinkHash(current as IssuerRef, old as IssuerRef);
+    const onPast = registryLinkHash(old as IssuerRef, current as IssuerRef);
+    const unlinked: PastRecordsRegistry = { ...past, unlinkedAt: now.toISOString() };
+    await tx
+      .update(organizations)
+      .set({
+        settings: {
+          ...(org.settings as Record<string, unknown>),
+          pastRecords: all.map((p, i) => (i === at ? unlinked : p)),
+        },
+      })
+      .where(eq(organizations.id, orgId));
+    const payload = { reasonCode: LINK_REVOKED_REASON, reasonHash: ZERO };
+    await enqueueChainOp(
+      tx,
+      orgId,
+      { op: "revoke", recordHash: onCurrent, payload },
+      now,
+      current.chainId,
+    );
+    await enqueueChainOp(
+      tx,
+      orgId,
+      { op: "revoke", recordHash: onPast, payload },
+      now,
+      past.chainId,
+    );
+    await appendAudit(
+      tx,
+      orgId,
+      {
+        actor: "operator",
+        action: "org.records.unlink",
+        subject: `org:${orgId}`,
+        data: { current, past: old, links: { onCurrent, onPast } },
+      },
+      now,
+    );
+    return { links: { onCurrent, onPast }, past: unlinked };
   });
 }
