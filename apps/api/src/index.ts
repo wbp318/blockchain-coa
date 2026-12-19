@@ -38,6 +38,7 @@ export {
 } from "./batch-authority-service.ts";
 export { batchProofs, resolveBatchRef } from "./batches.ts";
 export { Problem, type RouteInfo } from "./http.ts";
+export { rateLimitStoreFromEnv } from "./rate-limit.ts";
 export { createUser } from "./users.ts";
 export {
   backupVrfKey,

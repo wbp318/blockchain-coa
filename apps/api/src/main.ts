@@ -8,6 +8,7 @@ import {
 } from "@vcoa/db";
 import { createApp } from "./app.ts";
 import { batchAuthorityFromEnv } from "./batch-authority-client.ts";
+import { rateLimitStoreFromEnv } from "./rate-limit.ts";
 
 // Proprietary: refuses to start without the Owner's authorization (see LICENSE, NOTICE.md).
 requireOwnerAuthorization();
@@ -30,6 +31,7 @@ const { app } = createApp({
   config: {
     secureCookies: env["INSECURE_COOKIES"] !== "1",
     trustProxy: env["TRUST_PROXY"] === "1",
+    rateLimitStore: rateLimitStoreFromEnv(env),
   },
 });
 const port = Number(env["PORT"] ?? 8787);

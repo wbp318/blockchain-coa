@@ -11,7 +11,7 @@
 // organization's issuer, so a reader's verifier never asks the lab which issuer to trust.
 import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
-import { batchAuthorityFromEnv, createApp } from "@vcoa/api";
+import { batchAuthorityFromEnv, createApp, rateLimitStoreFromEnv } from "@vcoa/api";
 import {
   openDatabase,
   organizations,
@@ -59,6 +59,7 @@ const { app: api } = createApp({
   config: {
     secureCookies: env["INSECURE_COOKIES"] !== "1",
     trustProxy: env["TRUST_PROXY"] === "1",
+    rateLimitStore: rateLimitStoreFromEnv(env),
   },
 });
 

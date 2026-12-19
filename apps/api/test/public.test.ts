@@ -204,22 +204,29 @@ describe("bundles", () => {
 });
 
 describe("rate limits", () => {
-  test("per client, per window; 429 with Retry-After; other clients unaffected", async () => {
-    const env = await makeEnv({
-      config: { publicRateLimit: { max: 3, windowSeconds: 60 }, trustProxy: true },
-    });
-    await publishIssuerMetadata(env);
-    const a = visitor(env, { "x-forwarded-for": "203.0.113.7, 10.0.0.1" });
-    const b = visitor(env, { "x-forwarded-for": "198.51.100.2" });
-    for (let i = 0; i < 3; i++) expect((await a("/public/v1/issuer")).status).toBe(200);
-    const limited = await a("/public/v1/issuer");
-    expect(limited.status).toBe(429);
-    expect(limited.headers.get("retry-after")).toBe("60");
-    expect(limited.headers.get("access-control-allow-origin")).toBe("*");
-    expect((await b("/public/v1/issuer")).status).toBe(200);
-    env.clock.advance(60);
-    expect((await a("/public/v1/issuer")).status).toBe(200);
-  });
+  test.each(["memory", "database"] as const)(
+    "per client, per window; 429 with Retry-After; other clients unaffected (%s store)",
+    async (rateLimitStore) => {
+      const env = await makeEnv({
+        config: {
+          publicRateLimit: { max: 3, windowSeconds: 60 },
+          trustProxy: true,
+          rateLimitStore,
+        },
+      });
+      await publishIssuerMetadata(env);
+      const a = visitor(env, { "x-forwarded-for": "203.0.113.7, 10.0.0.1" });
+      const b = visitor(env, { "x-forwarded-for": "198.51.100.2" });
+      for (let i = 0; i < 3; i++) expect((await a("/public/v1/issuer")).status).toBe(200);
+      const limited = await a("/public/v1/issuer");
+      expect(limited.status).toBe(429);
+      expect(limited.headers.get("retry-after")).toBe("60");
+      expect(limited.headers.get("access-control-allow-origin")).toBe("*");
+      expect((await b("/public/v1/issuer")).status).toBe(200);
+      env.clock.advance(60);
+      expect((await a("/public/v1/issuer")).status).toBe(200);
+    },
+  );
 });
 
 describe("issuer metadata", () => {

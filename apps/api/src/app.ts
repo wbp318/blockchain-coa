@@ -67,6 +67,12 @@ export interface AppConfig {
     secondFactor: number;
     windowSeconds: number;
   };
+  /**
+   * Where request limits are counted: `memory` (each API instance on its own) or `database` (one
+   * count for every instance, at the cost of a write per counted request). Use `database` once
+   * more than one API instance runs.
+   */
+  rateLimitStore: "memory" | "database";
   /** The largest request body any other API route accepts. */
   maxBodyBytes: number;
   /**
@@ -86,6 +92,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   maxUploadBytes: 50 * 1024 * 1024,
   publicRateLimit: { max: 120, windowSeconds: 60 },
   signInLimits: { perAccount: 10, perAddress: 50, secondFactor: 5, windowSeconds: 900 },
+  rateLimitStore: "memory",
   maxBodyBytes: 1024 * 1024,
   trustProxy: false,
   rpcHints: {},

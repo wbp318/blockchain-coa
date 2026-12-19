@@ -304,7 +304,7 @@ Under `/public/v1` on the verification host (spec 9.2), found by the request's h
 per host, enforced by a unique index; a proxy in front strips any base path of `verifyBaseUrl`. No
 authentication (any credentials sent are ignored), `Access-Control-Allow-Origin: *`,
 `X-Robots-Tag: noindex`, and a per-client limit (`publicRateLimit`, default 120 a minute; `429` with
-`Retry-After`). Set `TRUST_PROXY=1` only behind a proxy that sets `X-Forwarded-For` and
+`Retry-After`). Limits, here and on sign-in, are counted in memory by default, so each API instance counts on its own; `RATE_LIMIT_STORE=database` counts them in the `rate_limits` table, shared by every instance, with one write per counted request and the keys stored only as hashes. Set `TRUST_PROXY=1` only behind a proxy that sets `X-Forwarded-For` and
 `X-Forwarded-Host`.
 
 | Path | Returns |

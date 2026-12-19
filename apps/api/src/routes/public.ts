@@ -22,7 +22,7 @@ import { coaBundle } from "../coas/bundle.ts";
 import { type Env, Problem, problemResponse } from "../http.ts";
 import { publishedIssuerMetadata } from "../issuer.ts";
 import { orgContext } from "../org.ts";
-import { RateLimiter } from "../rate-limit.ts";
+import { makeLimiter } from "../rate-limit.ts";
 import { publishedSeal, publishedSeals, sealLogs } from "../seals.ts";
 import { servedReport } from "../transparency.ts";
 
@@ -39,7 +39,10 @@ type Org = typeof organizations.$inferSelect;
 
 export function publicRoutes(ctx: Ctx): void {
   const { app, registry, db, config, now, storage } = ctx;
-  const limiter = new RateLimiter(
+  const limiter = makeLimiter(
+    config.rateLimitStore,
+    db,
+    "public",
     config.publicRateLimit.max,
     config.publicRateLimit.windowSeconds,
     now,
@@ -51,7 +54,7 @@ export function publicRoutes(ctx: Ctx): void {
     app.use(path, cors({ origin: "*", allowMethods: ["GET", "HEAD", "OPTIONS"], maxAge: 86400 }));
     app.use(path, async (c, next) => {
       if (c.req.method !== "OPTIONS") {
-        const wait = limiter.hit(clientKey(c));
+        const wait = await limiter.hit(clientKey(c));
         if (wait !== undefined) {
           const res = problemResponse(
             c,
