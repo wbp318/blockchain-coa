@@ -12,6 +12,8 @@ Until launch no lab uses the system, so the impact is stated for the record and 
 
 ## Unreleased
 
+- **A database login that cannot change the schema.** `provision-login --role <name>` (packages/db) makes a service login with read and write on the tables and the `app` role and no right to create, alter, drop, or truncate (the audit log stays append-only); `migrate` applies migrations apart; `DB_MIGRATE=0` makes the API, gateway, and worker check that the schema is current instead of changing it. Not yet used by the staging template. Validation impact: **Assess** (deployment).
+
 - **Sessions can be extended, with a warning first.** `POST /auth/session/extend` (a fresh second factor; moves the end to `sessionHours` from now, never past `sessionMaxHours`, default 24, from sign-in; 409 at the limit) and `sessionExpiresAt` in `GET /auth/me`. The console warns five minutes before the end with an alert dialog and "Stay signed in" (WCAG 2.2.1). Spec 9.1 gains "Session length". Validation impact: **Re-qualify** (access control).
 
 - **Passkeys.** A second factor beside TOTP (spec 9.1): WebAuthn with ES256, user verification required, no attestation, a challenge used once within five minutes, a counter that must rise. API: `auth/passkey/register/options`, `register`, `options`, `verify`, `GET /auth/passkeys`, `DELETE /auth/passkeys/{id}`; an administrator's reset removes them; migration 0019. Console: use a passkey at sign-in, set one up instead of an authenticator app, and confirm a fresh check with one. Off until `PASSKEYS=1` (gateway) or `PASSKEY_RP_ID` and `PASSKEY_ORIGINS`. Validation impact: **Re-qualify** (access control).

@@ -48,7 +48,7 @@ Found while building, each with where it is described. None lets anyone forge, a
 ### Security, before launch ([docs/security.md](docs/security.md#open-items))
 
 - [ ] Passkeys: a console page to list, add, and remove them (the API has it all; sign-in, first set-up, and the fresh check work in the console), a browser test with a virtual authenticator, and an owner decision on turning them on in staging (`PASSKEYS=1`).
-- [ ] Production: a database login with only the `app` role's rights, migrations run apart, and private endpoints (Phase 11).
+- [ ] Production database login: built (`provision-login`, `migrate`, `DB_MIGRATE=0`; [docs/security.md](docs/security.md#open-items)). Still to do: use it in the staging template and a production deployment (run `migrate` as a job with the owner's login, services on the service login), confirm the host lets the login have `BYPASSRLS`, and private endpoints (Phase 11).
 
 ### Profiles
 

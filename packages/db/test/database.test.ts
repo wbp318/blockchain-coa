@@ -16,6 +16,7 @@ import {
   openDatabase,
   organizations,
   pastRecordsOf,
+  provisionServiceLogin,
   revokeRegistryLink,
   schema,
   setSealer,
@@ -411,5 +412,81 @@ describe("a PGlite backup (plan P8.8)", () => {
     // Migrations already applied are not applied again.
     await restored.close();
     await db.close();
+  });
+});
+
+describe("the service's own login", () => {
+  test("reads and writes across organizations, and can change nothing in the schema", async () => {
+    const db = await openDatabase();
+    const a = await newOrg(db);
+    const b = await newOrg(db);
+    await provisionServiceLogin(db, "vcoa_service", "a-long-password-for-the-test-1234");
+    // Again, as after a migration: nothing breaks.
+    await provisionServiceLogin(db, "vcoa_service", "a-long-password-for-the-test-1234");
+    await expect(provisionServiceLogin(db, "Bad Role", "x".repeat(30))).rejects.toThrow(/role/);
+    await expect(provisionServiceLogin(db, "vcoa_service", "short")).rejects.toThrow(/password/);
+    const as = async <T>(fn: (tx: import("../src/index.ts").Tx) => Promise<T>) =>
+      db.asSystem(async (tx) => {
+        await tx.execute(sql`set local role vcoa_service`);
+        return fn(tx);
+      });
+    // Across organizations, as the worker and the sign-in lookup need.
+    const orgs = rows<{ id: string }>(
+      await as((tx) => tx.execute(sql`select id from organizations`)),
+    );
+    expect(orgs.map((o) => o.id)).toEqual(expect.arrayContaining([a, b]));
+    // Not the schema: no table made, none dropped, none emptied, no role made.
+    await rejectsWith(
+      as((tx) => tx.execute(sql`create table sneaky (x int)`)),
+      /permission denied/,
+    );
+    await rejectsWith(
+      as((tx) => tx.execute(sql`drop table organizations`)),
+      /must be owner|permission denied/,
+    );
+    await rejectsWith(
+      as((tx) => tx.execute(sql`truncate audit_log`)),
+      /permission denied/,
+    );
+    await rejectsWith(
+      as((tx) => tx.execute(sql`create role other login`)),
+      /permission denied/,
+    );
+    await rejectsWith(
+      as((tx) => tx.execute(sql`alter table organizations disable row level security`)),
+      /must be owner|permission denied/,
+    );
+    // The audit log stays append-only for it too.
+    await rejectsWith(
+      as((tx) => tx.execute(sql`delete from audit_log`)),
+      /append-only|audit/i,
+    );
+    await db.close();
+  });
+});
+
+// PostgreSQL only (CI's Linux job): a service started with DB_MIGRATE=0 checks the schema and
+// does not change it.
+describe.skipIf(!process.env["DATABASE_URL"])("a service that does not migrate", () => {
+  test("starts on a schema that is current; refuses one that is behind", async () => {
+    const url = process.env["DATABASE_URL"] as string;
+    const current = await openDatabase({ url });
+    await current.close();
+    const checking = await openDatabase({ url, migrate: false });
+    await checking.close();
+    // Behind: take the newest migration's record away, as if it had not been applied.
+    const owner = await openDatabase({ url });
+    const last = rows<{ name: string }>(
+      await owner.asSystem((tx) =>
+        tx.execute(sql`select name from schema_migrations order by name desc limit 1`),
+      ),
+    )[0]?.name as string;
+    await owner.asSystem((tx) =>
+      tx.execute(sql`delete from schema_migrations where name = ${last}`),
+    );
+    await expect(openDatabase({ url, migrate: false })).rejects.toThrow(/behind/);
+    // The owner's login puts it right.
+    await (await openDatabase({ url })).close();
+    await owner.close();
   });
 });

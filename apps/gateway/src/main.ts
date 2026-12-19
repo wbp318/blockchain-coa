@@ -52,6 +52,7 @@ const app = (dir: string) => fileURLToPath(new URL(`../../${dir}/dist`, import.m
 const db = await openDatabase({
   ...(env["DATABASE_URL"] ? { url: env["DATABASE_URL"] } : {}),
   ...(env["PGLITE_DIR"] ? { dataDir: env["PGLITE_DIR"] } : {}),
+  ...(env["DB_MIGRATE"] === "0" ? { migrate: false } : {}),
 });
 const storage = storageFromEnv(env);
 const sharedAuthority = batchAuthorityFromEnv(env);

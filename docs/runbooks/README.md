@@ -93,6 +93,8 @@ Only what the code reads. In staging, [tools/infra/main.bicep](../../tools/infra
 | `VERIFIER_RPC` | Gateway | JSON, chain id to two or more RPC URLs from independent providers, for readers' verifiers. Every chain a lab uses: records, seal, and any chain it moved from. Staging: the secret `VERIFIER_RPC` |
 | `VERIFIER_EXPLORERS` | Gateway (optional) | JSON, chain id to a block explorer's transaction URL prefix |
 | `PASSKEYS`, `PASSKEY_RP_ID`, `PASSKEY_ORIGINS`, `PASSKEY_RP_NAME` | API, Gateway | Off unless set. Gateway: `PASSKEYS=1` uses the console's host as the relying party id and `https://<host>` as the origin. API alone: `PASSKEY_RP_ID` and `PASSKEY_ORIGINS` (comma-separated). The id is bound to every passkey, so choose it once |
+| `DB_MIGRATE` | API, Gateway, worker | `0`: do not migrate at start-up; check that the schema is current and refuse to start if it is behind. Run `migrate` with the owner's login first (packages/db `cli.ts migrate`) |
+| `DB_SERVICE_PASSWORD` | `provision-login` only | The service login's password, 24 characters or more; never a flag |
 | `RATE_LIMIT_STORE` | API, Gateway | `memory` (default), or `database` once more than one instance runs, so the limits are shared |
 | `TRUST_PROXY` | Gateway | `1` behind the platform's ingress, which sets `X-Forwarded-For` |
 | `INTERVAL_MS` | Worker | Time between ticks (default 2000) |

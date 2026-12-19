@@ -24,6 +24,7 @@ export {
   type Sealer,
   setSealer,
 } from "./organizations.ts";
+export { provisionServiceLogin } from "./provision.ts";
 export { describeError, errorMessage, redact } from "./redact.ts";
 export * from "./schema.ts";
 export {
