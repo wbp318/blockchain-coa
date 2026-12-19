@@ -104,6 +104,7 @@ export const ACTIONS: Record<string, string> = {
   "org.create": "created the organization",
   "org.sealer.set": "set where the organization seals",
   "org.records.move": "moved the records to another chain",
+  "org.records.unlink": "ended the link to a past records registry",
   "signer.create": "registered a signing key",
   "signer.retire": "recorded a signing key's end",
   "signer.reactivate": "made a signing key active again",

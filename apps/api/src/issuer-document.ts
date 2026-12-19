@@ -75,6 +75,8 @@ export async function prepareIssuerDocument(
     .from(vrfKeys)
     .where(eq(vrfKeys.orgId, orgId))
     .orderBy(asc(vrfKeys.validFrom), asc(vrfKeys.keyId));
+  // A registry whose link the lab revoked (6.5) is no longer the lab's to list.
+  const linkedPast = org.pastRecords.filter((p) => !p.unlinked);
   const waiting = keys.some((k) => k.status === "pending");
   const doc = {
     type: "issuer",
@@ -94,7 +96,7 @@ export async function prepareIssuerDocument(
         fromBlock: 0,
       },
       // Registries it recorded on before it moved (8.7), each closed at its last block.
-      ...org.pastRecords.map((p) => ({
+      ...linkedPast.map((p) => ({
         chainId: p.chainId,
         address: p.registry,
         issuerId: p.issuerId,
@@ -172,10 +174,10 @@ export async function prepareIssuerDocument(
     }),
     // The same document on each registry it used before it moved, while that chain runs, so a
     // verifier pinned to an old one accepts the new records (8.7).
-    ...(org.pastRecords.length === 0
+    ...(linkedPast.length === 0
       ? {}
       : {
-          alsoOn: org.pastRecords.map((p) =>
+          alsoOn: linkedPast.map((p) =>
             prepareSetIssuerMetadata({
               chainId: p.chainId,
               registry: p.registry,

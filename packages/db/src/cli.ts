@@ -13,11 +13,20 @@
 //              changes to the records on it; a registry link (6.5) is queued on each. A lab
 //              that seals gives --from-block, the block its issuer was registered on the new chain,
 //              where the new registry's chain of seals starts (8.5).
+//   org:unlink-chain --slug <s> --chain <id>
+//              Revoke the registry link (6.5) between the organization's current registry and its
+//              past one on <id>, on both registries, and stop listing the past one in the issuer
+//              document the console prepares. The past chain stays in the worker's rounds (RB-08).
 // The database is DATABASE_URL (PostgreSQL), or PGLITE_DIR, or an in-memory PGlite.
 import { parseArgs } from "node:util";
 import { eq } from "drizzle-orm";
 import { openDatabase } from "./database.ts";
-import { createOrganization, moveRecordsChain, setSealer } from "./organizations.ts";
+import {
+  createOrganization,
+  moveRecordsChain,
+  revokeRegistryLink,
+  setSealer,
+} from "./organizations.ts";
 import { organizations } from "./schema.ts";
 
 const [command, ...rest] = process.argv.slice(2);
@@ -37,9 +46,14 @@ const { values } = parseArgs({
   },
 });
 
-if (command !== "org:create" && command !== "org:sealer" && command !== "org:move-chain") {
+if (
+  command !== "org:create" &&
+  command !== "org:sealer" &&
+  command !== "org:move-chain" &&
+  command !== "org:unlink-chain"
+) {
   process.stderr.write(
-    "usage:\n  org:create --slug --name --chain --registry --issuer --domain --base-url [--profile]\n  org:sealer --slug --chain --registry --issuer --from-block\n  org:move-chain --slug --chain --registry --issuer --old-to-block [--from-block]\n",
+    "usage:\n  org:create --slug --name --chain --registry --issuer --domain --base-url [--profile]\n  org:sealer --slug --chain --registry --issuer --from-block\n  org:move-chain --slug --chain --registry --issuer --old-to-block [--from-block]\n  org:unlink-chain --slug --chain\n",
   );
   process.exit(2);
 }
@@ -77,6 +91,20 @@ try {
     );
     process.stdout.write(
       `${org.slug} now records on chain ${values.chain}; chain ${moved.from.chainId} is kept for changes to the records on it\nregistry links queued: ${moved.links.onNew} on the new registry, ${moved.links.onOld} on the old\n`,
+    );
+    process.exit(0);
+  }
+  if (command === "org:unlink-chain") {
+    const [org] = await db.asSystem((tx) =>
+      tx
+        .select()
+        .from(organizations)
+        .where(eq(organizations.slug, need("slug"))),
+    );
+    if (org === undefined) throw new Error(`no organization ${values.slug}`);
+    const out = await revokeRegistryLink(db, org.id, Number(need("chain")));
+    process.stdout.write(
+      `${org.slug}: the link to the registry on chain ${out.past.chainId} is revoked\nrevocations queued: ${out.links.onCurrent} on the current registry, ${out.links.onPast} on the past one\n`,
     );
     process.exit(0);
   }

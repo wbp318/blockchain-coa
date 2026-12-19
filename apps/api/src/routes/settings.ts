@@ -181,18 +181,20 @@ export function settingsRoutes(ctx: Ctx): void {
                 }),
                 // The same on each registry the lab used before it moved, while that chain runs
                 // (spec 8.7).
-                ...(org.pastRecords.length === 0
+                ...(org.pastRecords.every((r) => r.unlinked)
                   ? {}
                   : {
-                      alsoOn: org.pastRecords.map((r) =>
-                        prepareSetIssuerMetadata({
-                          chainId: r.chainId,
-                          registry: r.registry,
-                          issuerId: r.issuerId,
-                          metadataHash: prepared.metadataHash,
-                          metadataURI,
-                        }),
-                      ),
+                      alsoOn: org.pastRecords
+                        .filter((r) => !r.unlinked)
+                        .map((r) =>
+                          prepareSetIssuerMetadata({
+                            chainId: r.chainId,
+                            registry: r.registry,
+                            issuerId: r.issuerId,
+                            metadataHash: prepared.metadataHash,
+                            metadataURI,
+                          }),
+                        ),
                     }),
               },
         // What the chain holds, as the worker last saw it.

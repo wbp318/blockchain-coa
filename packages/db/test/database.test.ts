@@ -16,6 +16,7 @@ import {
   openDatabase,
   organizations,
   pastRecordsOf,
+  revokeRegistryLink,
   schema,
   setSealer,
   users,
@@ -320,6 +321,33 @@ describe.each(drivers)("%s", (_, open) => {
     await expect(
       moveRecordsChain(db, orgId, { ...to, chainId: 8453, issuerId: 4 }, 900),
     ).rejects.toThrow(/already holds a past registry/);
+  });
+
+  test("a registry link is revoked on both registries, and the old chain stays for changes", async () => {
+    const orgId = await newOrg(db);
+    const to = { chainId: 10, registry: `0x${"33".repeat(20)}`, issuerId: 3 };
+    await expect(revokeRegistryLink(db, orgId, 10)).rejects.toThrow(/no past registry/);
+    const moved = await moveRecordsChain(db, orgId, to, 500);
+    await expect(revokeRegistryLink(db, orgId, 999)).rejects.toThrow(/no past registry/);
+    const out = await revokeRegistryLink(db, orgId, 8453, new Date("2026-12-19T00:00:00Z"));
+    // The revoked records are the links the move queued, one on each registry.
+    expect(out.links).toEqual({ onCurrent: moved.links.onNew, onPast: moved.links.onOld });
+    const [org] = await db.asSystem((tx) =>
+      tx.select().from(organizations).where(eq(organizations.id, orgId)),
+    );
+    expect(pastRecordsOf(org?.settings)[0]?.unlinkedAt).toBe("2026-12-19T00:00:00.000Z");
+    const ops = await db.asSystem((tx) =>
+      tx.select().from(chainOps).where(eq(chainOps.orgId, orgId)),
+    );
+    expect(ops.filter((o) => o.op === "revoke").map((o) => [o.chainId, o.recordHash])).toEqual([
+      [10, moved.links.onNew],
+      [8453, moved.links.onOld],
+    ]);
+    const [entry] = await db.asSystem((tx) =>
+      tx.select().from(auditLog).where(eq(auditLog.orgId, orgId)).orderBy(sql`seq desc`).limit(1),
+    );
+    expect(entry?.action).toBe("org.records.unlink");
+    await expect(revokeRegistryLink(db, orgId, 8453)).rejects.toThrow(/already revoked/);
   });
 });
 
