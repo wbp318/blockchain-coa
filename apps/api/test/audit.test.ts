@@ -30,6 +30,7 @@ import {
   pdf,
   publishIssuerMetadata,
   type Res,
+  secondFactor,
   signedIn,
 } from "./helpers.ts";
 
@@ -405,6 +406,12 @@ describe("every state change writes an audit entry", () => {
         await tx.update(vrfKeys).set({ status: "active" }).where(eq(vrfKeys.status, "pending"));
       });
       return () => admin.post("/api/v1/settings/vrf-keys/k1/lost", { confirm: "k1" });
+    },
+    "POST /api/v1/auth/session/extend": async (env) => {
+      const c = await signedIn(env, "extend@lab.example", ["receiver"]);
+      env.clock.advance(3600);
+      await secondFactor(env, c);
+      return () => c.post("/api/v1/auth/session/extend");
     },
     "POST /api/v1/auth/passkey/register/options": async (env) => {
       const c = await signedIn(env, "pk-options@lab.example", ["receiver"]);
