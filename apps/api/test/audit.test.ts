@@ -15,6 +15,7 @@ import {
 import { asc, eq } from "drizzle-orm";
 import { describe, expect, test, vi } from "vitest";
 import { base32Decode, createUser, type RouteInfo, totpAt } from "../src/index.ts";
+import { SoftAuthenticator } from "./authenticator.ts";
 import {
   Client,
   coaDraft,
@@ -29,6 +30,7 @@ import {
   pdf,
   publishIssuerMetadata,
   type Res,
+  secondFactor,
   signedIn,
 } from "./helpers.ts";
 
@@ -41,6 +43,25 @@ const labDetails = {
   ],
   contact: { email: "qa@demolab.example" },
 };
+
+const PASSKEY_RP = {
+  rpId: "console.lab.example",
+  rpName: "Demo Lab",
+  origins: ["https://console.lab.example"],
+};
+const PASSKEY_DEVICE = { rpId: PASSKEY_RP.rpId, origin: PASSKEY_RP.origins[0] as string };
+
+/** A signed-in user (who also has TOTP) with one passkey registered. */
+async function withPasskey(env: Env, email: string) {
+  const c = await signedIn(env, email, ["receiver"]);
+  const key = new SoftAuthenticator(PASSKEY_DEVICE);
+  const o = await c.post("/api/v1/auth/passkey/register/options");
+  const r = await c.post("/api/v1/auth/passkey/register", {
+    name: "Laptop",
+    ...key.create(o.json.publicKey.challenge),
+  });
+  return { c, key, id: r.json.id as string };
+}
 
 const routeKey = (r: Pick<RouteInfo, "method" | "path">) => `${r.method.toUpperCase()} ${r.path}`;
 
@@ -386,6 +407,39 @@ describe("every state change writes an audit entry", () => {
       });
       return () => admin.post("/api/v1/settings/vrf-keys/k1/lost", { confirm: "k1" });
     },
+    "POST /api/v1/auth/session/extend": async (env) => {
+      const c = await signedIn(env, "extend@lab.example", ["receiver"]);
+      env.clock.advance(3600);
+      await secondFactor(env, c);
+      return () => c.post("/api/v1/auth/session/extend");
+    },
+    "POST /api/v1/auth/passkey/register/options": async (env) => {
+      const c = await signedIn(env, "pk-options@lab.example", ["receiver"]);
+      return () => c.post("/api/v1/auth/passkey/register/options");
+    },
+    "POST /api/v1/auth/passkey/register": async (env) => {
+      const c = await signedIn(env, "pk-register@lab.example", ["receiver"]);
+      const o = await c.post("/api/v1/auth/passkey/register/options");
+      const key = new SoftAuthenticator(PASSKEY_DEVICE);
+      return () =>
+        c.post("/api/v1/auth/passkey/register", {
+          name: "Laptop",
+          ...key.create(o.json.publicKey.challenge),
+        });
+    },
+    "POST /api/v1/auth/passkey/options": async (env) => {
+      const { c } = await withPasskey(env, "pk-check@lab.example");
+      return () => c.post("/api/v1/auth/passkey/options");
+    },
+    "POST /api/v1/auth/passkey/verify": async (env) => {
+      const { c, key } = await withPasskey(env, "pk-verify@lab.example");
+      const o = await c.post("/api/v1/auth/passkey/options");
+      return () => c.post("/api/v1/auth/passkey/verify", key.get(o.json.publicKey.challenge));
+    },
+    "DELETE /api/v1/auth/passkeys/:id": async (env) => {
+      const { c, id } = await withPasskey(env, "pk-remove@lab.example");
+      return () => c.req("DELETE", `/api/v1/auth/passkeys/${id}`);
+    },
     "POST /api/v1/settings/vrf-keys/:keyId/backup": async (env) => {
       const admin = await signedIn(env, "admin-backup@lab.example", ["admin"]);
       return () =>
@@ -394,7 +448,7 @@ describe("every state change writes an audit entry", () => {
   };
 
   test("every mutating route, called successfully, appends to the audit log", async () => {
-    const env = await makeEnv();
+    const env = await makeEnv({ config: { passkeys: PASSKEY_RP } });
     const mutating = env.routes.filter((r) => r.mutating).map(routeKey);
     expect(
       mutating.filter((k) => !(k in EXAMPLES)),
