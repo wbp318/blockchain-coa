@@ -153,6 +153,7 @@ DATE = Str(check=_valid_date)
 ID26 = Str(r"[0-7][0-9A-HJKMNP-TV-Z]{25}")
 NONCE = Str(r"[0-9a-f]{32}")
 JURISDICTION = Str(r"[A-Z]{2}(-[A-Z0-9]{1,3})?")
+LANGUAGE = Str(r"[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,3}", check=lambda v: len(v) <= 35)
 KEY_ID = Str(r"[a-z0-9-]{1,32}")
 SIGMA = Str(r"[0-9a-f]{192}")
 PUBLIC_KEY = Str(r"[0-9a-f]{96}")
@@ -258,7 +259,13 @@ REPORT = Obj(
         "result": Str(enum=("pass", "fail", "none")),
         "approvedBy": Arr(Obj({"name": TEXT, "title": TEXT}), 1),
     },
-    {"jurisdiction": JURISDICTION, "profile": TEXT, "expiresOn": DATE, "supersedes": SUPERSEDES},
+    {
+        "jurisdiction": JURISDICTION,
+        "profile": TEXT,
+        "expiresOn": DATE,
+        "language": LANGUAGE,
+        "supersedes": SUPERSEDES,
+    },
     rules=[_revision],
 )
 LAB = Obj(

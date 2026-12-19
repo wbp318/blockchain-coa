@@ -1024,6 +1024,10 @@ export function CoaEditor({
                     blank="Choose, as the PDF states"
                   />
                   <DText path="report.expiresOn" label="Expires on" type="date" />
+                  <DText
+                    path="report.language"
+                    label="Language of the report (optional, e.g. es)"
+                  />
                 </div>
                 <DList
                   path="report.approvedBy"

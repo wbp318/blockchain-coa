@@ -12,6 +12,8 @@ Until launch no lab uses the system, so the impact is stated for the record and 
 
 ## Unreleased
 
+- **`report.language`: the language of a lab's own text (protocol change, additive).** An optional BCP 47 tag on the COA record (6.2.1); the verifier marks the product name, batch number, and correction reason with it (WCAG 3.1.2). Spec, `@vcoa/core`, `pyverify`, the generated JSON Schemas and `docs/protocol.md` move together; no existing hash, vector, or record changes, since the member is optional. The console's COA editor has the field. Validation impact: **Assess** (a protocol document gained an optional member).
+
 - **A database login that cannot change the schema.** `provision-login --role <name>` (packages/db) makes a service login with read and write on the tables and the `app` role and no right to create, alter, drop, or truncate (the audit log stays append-only); `migrate` applies migrations apart; `DB_MIGRATE=0` makes the API, gateway, and worker check that the schema is current instead of changing it. Not yet used by the staging template. Validation impact: **Assess** (deployment).
 
 - **Sessions can be extended, with a warning first.** `POST /auth/session/extend` (a fresh second factor; moves the end to `sessionHours` from now, never past `sessionMaxHours`, default 24, from sign-in; 409 at the limit) and `sessionExpiresAt` in `GET /auth/me`. The console warns five minutes before the end with an alert dialog and "Stay signed in" (WCAG 2.2.1). Spec 9.1 gains "Session length". Validation impact: **Re-qualify** (access control).

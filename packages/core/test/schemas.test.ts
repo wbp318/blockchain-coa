@@ -130,9 +130,21 @@ describe("COA record (6.2.1)", () => {
     ["checksummed registry", ["issuer.registry", `0x${"AB".repeat(20)}`]],
     ["bad expiresOn", ["report.expiresOn", "2027-02-30"]],
     ["bad jurisdiction", ["report.jurisdiction", "Texas"]],
+    ["language with a space", ["report.language", "en US"]],
+    ["language of one letter", ["report.language", "e"]],
+    ["language with an underscore", ["report.language", "en_US"]],
+    ["language over 35 characters", ["report.language", `en-${"abcdefgh-".repeat(4)}ab`]],
+    ["empty language", ["report.language", ""]],
   ])("%s is invalid", (_, [path, value]) => {
     expect(bad(CoaRecordSchema, at(coaRecord(), path, value))).toBe(true);
   });
+
+  test.each(["es", "en-US", "zh-Hans-CN", "es-419", "sr-Latn"])(
+    "report.language %s is valid; the member is optional (6.2.1)",
+    (tag) => {
+      expect(ok(CoaRecordSchema, at(coaRecord(), "report.language", tag))).toBe(true);
+    },
+  );
 
   test("ext at the top level may hold anything inside the profile", () => {
     const r = at(coaRecord(), "ext", { anything: [1, "x", { deep: true }] });

@@ -36,6 +36,27 @@ def documents():
     return {c["document"]["type"]: c["document"] for c in load("record-hashes.json")["cases"]}
 
 
+class ReportLanguage(unittest.TestCase):
+    """`report.language` (6.2.1): an optional BCP 47 tag, the same shape in both implementations."""
+
+    def record(self, language):
+        r = copy.deepcopy(documents()["coa"])
+        if language is None:
+            r["report"].pop("language", None)
+        else:
+            r["report"]["language"] = language
+        return r
+
+    def test_valid_tags_and_absence(self):
+        for tag in (None, "es", "en-US", "zh-Hans-CN", "es-419"):
+            schema.COA_RECORD.validate(self.record(tag), "$")
+
+    def test_invalid_tags(self):
+        for tag in ("", "e", "en US", "en_US", "en-" + "abcdefgh-" * 4 + "ab"):
+            with self.assertRaises(SchemaError, msg=repr(tag)):
+                schema.COA_RECORD.validate(self.record(tag), "$")
+
+
 class AgreesWithJsonSchema(unittest.TestCase):
     def compare(self, js, shape, path, bundle):
         if isinstance(shape, schema.Present):

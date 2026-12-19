@@ -17,6 +17,8 @@ export function Match({
 }) {
   const { t } = useT();
   const s = record.sample;
+  // The lab's own words are marked with the language it says they are in (WCAG 3.1.2).
+  const lang = record.report.language;
   return (
     <section className="match">
       <h2>{t.match.title}</h2>
@@ -29,11 +31,15 @@ export function Match({
       {ackFailed && <p className="warn">{t.match.ackFailed}</p>}
       <dl>
         <dt>{t.match.product}</dt>
-        <dd className="big">{s.name}</dd>
+        <dd className="big" lang={lang}>
+          {s.name}
+        </dd>
         {s.batch?.number && (
           <>
             <dt>{t.match.batch}</dt>
-            <dd className="big">{s.batch.number}</dd>
+            <dd className="big" lang={lang}>
+              {s.batch.number}
+            </dd>
           </>
         )}
         {s.tracking && (
@@ -115,7 +121,8 @@ export function Results({ record, now }: { record: CoaRecord; now: number }) {
       )}
       {r.supersedes && (
         <p>
-          {t.results.revision} {r.revision}. {t.results.reasonCorrected}: {r.supersedes.reason}
+          {t.results.revision} {r.revision}. {t.results.reasonCorrected}:{" "}
+          <span lang={r.language}>{r.supersedes.reason}</span>
         </p>
       )}
     </section>

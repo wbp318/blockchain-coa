@@ -326,6 +326,7 @@ Members not defined here are invalid, except under an optional top-level `ext` o
 | `report.jurisdiction` | O | Jurisdiction | Regulatory regime the report was issued under |
 | `report.profile` | O | string | Jurisdiction profile the lab applied (9.9), for example `us-tx-hemp` |
 | `report.expiresOn` | O | Date | COA expiration date, where a state requires one (Texas, Florida) |
+| `report.language` | O | string | The language of the lab's own text in this record (names, product, reasons), as a BCP 47 tag such as `es` or `en-US`; at most 35 characters. A reader's software marks that text with it (WCAG 3.1.2). Absent: not stated, and the text is shown as the page's own language. |
 | `report.approvedBy` | R | array of `{ name, title }` | Authorized signatories as printed |
 | `report.supersedes` | O | object | Present on a corrected reissue; see 6.2.4 |
 | `lab` | R | `{ name, licenses: [{ jurisdiction, number }], accreditations?: [{ standard, body, certificate }], address? }` | As printed on the COA |

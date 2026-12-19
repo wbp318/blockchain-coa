@@ -25,6 +25,16 @@ const draft = () => {
 };
 
 describe("the preview", () => {
+  test("marks the lab's own words with the language the report says (WCAG 3.1.2)", () => {
+    const withLanguage = setPath(draft(), "report.language", "es");
+    const html = renderToStaticMarkup(<Preview record={previewable(withLanguage)} />);
+    expect(html).toContain('lang="es"');
+    expect(html).toMatch(/<dd class="big" lang="es">Hemp Gummies 25mg<\/dd>/);
+    // Without it, the page's own language: no tag on the lab's text.
+    const plain = renderToStaticMarkup(<Preview record={previewable(draft())} />);
+    expect(plain).not.toMatch(/<dd class="big" lang=/);
+  });
+
   test("shows what the verifier shows: the product to match, the lot, and the results", () => {
     const html = renderToStaticMarkup(<Preview record={previewable(draft())} />);
     expect(html).toContain("Match it to your product");
