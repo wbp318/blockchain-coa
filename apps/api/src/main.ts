@@ -7,6 +7,7 @@ import {
   storageFromEnv,
 } from "@vcoa/db";
 import { createApp } from "./app.ts";
+import { passkeysFromEnv } from "./auth/webauthn.ts";
 import { batchAuthorityFromEnv } from "./batch-authority-client.ts";
 import { rateLimitStoreFromEnv } from "./rate-limit.ts";
 
@@ -22,6 +23,7 @@ const storage = storageFromEnv(env);
 // The sealed store with SECRETS_MASTER_KEY (production); plain files otherwise (development).
 const secrets = secretStoreFromEnv(env, storage);
 const sharedAuthority = batchAuthorityFromEnv(env);
+const passkeys = passkeysFromEnv(env);
 const { app } = createApp({
   db,
   storage,
@@ -32,6 +34,7 @@ const { app } = createApp({
     secureCookies: env["INSECURE_COOKIES"] !== "1",
     trustProxy: env["TRUST_PROXY"] === "1",
     rateLimitStore: rateLimitStoreFromEnv(env),
+    ...(passkeys ? { passkeys } : {}),
   },
 });
 const port = Number(env["PORT"] ?? 8787);

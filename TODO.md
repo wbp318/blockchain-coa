@@ -47,7 +47,7 @@ Found while building, each with where it is described. None lets anyone forge, a
 
 ### Security, before launch ([docs/security.md](docs/security.md#open-items))
 
-- [ ] Passkeys (spec 9.1 allows them; TOTP is built).
+- [ ] Passkeys: a console page to list, add, and remove them (the API has it all; sign-in, first set-up, and the fresh check work in the console), a browser test with a virtual authenticator, and an owner decision on turning them on in staging (`PASSKEYS=1`).
 - [ ] Production: a database login with only the `app` role's rights, migrations run apart, and private endpoints (Phase 11).
 
 ### Profiles

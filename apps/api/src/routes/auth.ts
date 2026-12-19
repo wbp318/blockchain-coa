@@ -1,6 +1,6 @@
 // Sign-in (spec 9.1): password, then a second factor (TOTP). A user without TOTP enrols first.
 import { randomUUID } from "node:crypto";
-import { memberships, organizations, sessions, users } from "@vcoa/db";
+import { memberships, organizations, passkeys, sessions, users } from "@vcoa/db";
 import { and, eq, isNull, ne } from "drizzle-orm";
 import type { Context } from "hono";
 import { deleteCookie, setCookie } from "hono/cookie";
@@ -20,6 +20,7 @@ import { clientAddress } from "../client.ts";
 import { type Env, Problem, problemResponse } from "../http.ts";
 import { qrSvg } from "../qr.ts";
 import { makeLimiter } from "../rate-limit.ts";
+import { passkeyRoutes } from "./passkeys.ts";
 
 export function authRoutes(ctx: Ctx): void {
   const { app, registry, db, now, config } = ctx;
@@ -119,7 +120,15 @@ export function authRoutes(ctx: Ctx): void {
             actor: `user:${u.id}`,
             data: { session: id },
           });
-          return { token, totpEnrolled: u.totpConfirmedAt !== null };
+          const keys = await tx
+            .select({ id: passkeys.id })
+            .from(passkeys)
+            .where(eq(passkeys.userId, u.id));
+          return {
+            token,
+            totp: u.totpConfirmedAt !== null,
+            passkey: keys.length > 0,
+          };
         },
         "anonymous",
       );
@@ -131,7 +140,12 @@ export function authRoutes(ctx: Ctx): void {
         path: "/",
         maxAge: config.sessionHours * 3600,
       });
-      return c.json({ secondFactor: outcome.totpEnrolled ? "required" : "enrol" });
+      return c.json({
+        secondFactor: outcome.totp || outcome.passkey ? "required" : "enrol",
+        // What this person has set up, and whether this server offers passkeys at all.
+        methods: { totp: outcome.totp, passkey: outcome.passkey },
+        passkeysOffered: config.passkeys !== undefined,
+      });
     },
   );
 
@@ -368,8 +382,13 @@ export function authRoutes(ctx: Ctx): void {
             .where(eq(organizations.id, p.orgId))
         )[0],
       ]);
+      const keys = await db.withOrg(p.orgId, (tx) =>
+        tx.select({ id: passkeys.id }).from(passkeys).where(eq(passkeys.userId, p.userId)),
+      );
       return c.json({
         kind: "user",
+        passkeys: keys.length,
+        passkeysOffered: config.passkeys !== undefined,
         userId: p.userId,
         email: p.email,
         roles: m?.roles ?? [],
@@ -378,4 +397,6 @@ export function authRoutes(ctx: Ctx): void {
       });
     },
   );
+
+  passkeyRoutes(ctx, perUser, tooMany);
 }

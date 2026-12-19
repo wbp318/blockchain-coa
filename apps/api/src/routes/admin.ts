@@ -1,6 +1,6 @@
 // Administration (spec 9.1, 9.2): users and API keys. Every change needs a fresh second factor.
 import { randomUUID } from "node:crypto";
-import { apiKeys, memberships, sessions, users } from "@vcoa/db";
+import { apiKeys, memberships, passkeys, sessions, users } from "@vcoa/db";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import type { Ctx } from "../app.ts";
@@ -47,11 +47,16 @@ export function adminRoutes(ctx: Ctx): void {
           )
           .orderBy(asc(users.createdAt), asc(users.email)),
       );
+      const withPasskey = new Map<string, number>();
+      for (const k of await db.withOrg(p.orgId, (tx) =>
+        tx.select({ userId: passkeys.userId }).from(passkeys),
+      ))
+        withPasskey.set(k.userId, (withPasskey.get(k.userId) ?? 0) + 1);
       return c.json({
         items: rows.map(({ totpConfirmedAt, roles, ...u }) => ({
           ...u,
           roles: roles ?? [],
-          secondFactor: totpConfirmedAt !== null,
+          secondFactor: totpConfirmedAt !== null || (withPasskey.get(u.id) ?? 0) > 0,
         })),
       });
     },
@@ -161,6 +166,8 @@ export function adminRoutes(ctx: Ctx): void {
             .update(users)
             .set({ totpSecret: null, totpConfirmedAt: null, totpLastStep: null })
             .where(eq(users.id, id));
+          // Their passkeys go too: they set up a second factor again at their next sign-in.
+          await tx.delete(passkeys).where(eq(passkeys.userId, id));
           // Sessions that passed the old factor end now.
           await tx
             .update(sessions)
