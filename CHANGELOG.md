@@ -12,6 +12,8 @@ Until launch no lab uses the system, so the impact is stated for the record and 
 
 ## Unreleased
 
+- **A browser test for the session warning** (P10.11): the dialog opens five minutes before the end, takes focus, ignores Escape, extends the session (asking for a code when the last check is old), and signs out. Validation impact: **None** (tests and documentation).
+
 - **Passkeys on the console's account page.** "Your passkeys" lists a person's passkeys (name, added, last used), adds one, and removes one; adding and removing ask for a fresh second factor, which a passkey can give. Shown only where the server offers passkeys and the browser supports them. A browser test drives it with Chromium's virtual authenticator; the test lab now offers passkeys. Validation impact: **Assess** (console only; no API change).
 
 ## 0.12.7 (2026-12-19)
