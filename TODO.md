@@ -2,7 +2,7 @@
 
 Everything still open, in one place. [PLAN.md](PLAN.md) is the order of the work and says when each task is done; this file is the list of what is left, including what was found along the way and has no task of its own. If the two differ, [PLAN.md](PLAN.md) wins.
 
-Keep it current: whoever finishes, finds, or decides something updates this file in the same commit. Items done are removed, not ticked; [CHANGELOG.md](CHANGELOG.md) and the plan's notes are the record. Last updated 2026-12-19.
+Keep it current: whoever finishes, finds, or decides something updates this file in the same commit. Items done are removed, not ticked; [CHANGELOG.md](CHANGELOG.md) and the plan's notes are the record. Last updated 2026-12-20.
 
 ## Waiting on the owner
 
@@ -47,7 +47,7 @@ Found while building, each with where it is described. None lets anyone forge, a
 
 ### Security, before launch ([docs/security.md](docs/security.md#open-items))
 
-- [ ] Passkeys: a console page to list, add, and remove them (the API has it all; sign-in, first set-up, and the fresh check work in the console), a browser test with a virtual authenticator, and an owner decision on turning them on in staging (`PASSKEYS=1`).
+- [ ] Passkeys: the owner decides whether to turn them on in staging (`PASSKEYS=1`). The console page and its browser test are built.
 - [ ] Production database login: built (`provision-login`, `migrate`, `DB_MIGRATE=0`; [docs/security.md](docs/security.md#open-items)). Still to do: use it in the staging template and a production deployment (run `migrate` as a job with the owner's login, services on the service login), confirm the host lets the login have `BYPASSRLS`, and private endpoints (Phase 11).
 
 ### Profiles

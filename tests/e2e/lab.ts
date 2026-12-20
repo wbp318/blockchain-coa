@@ -280,7 +280,19 @@ export async function startLab(o: LabOptions): Promise<Lab> {
       domain: new URL(base).hostname,
       verifyBaseUrl: base,
     },
-    config: { publicRateLimit: { max: 1_000_000, windowSeconds: 60 } },
+    config: {
+      publicRateLimit: { max: 1_000_000, windowSeconds: 60 },
+      // Passkeys (spec 9.1) in the browser tests, answered by Chromium's virtual authenticator.
+      ...(o.mode === "test"
+        ? {
+            passkeys: {
+              rpId: "localhost",
+              rpName: "Demo Lab",
+              origins: [`http://localhost:${o.consolePort ?? o.port + 1}`],
+            },
+          }
+        : {}),
+    },
     ...(state ? { batchAuthority: state.authority } : {}),
   });
   env.clock.t = Date.now();
