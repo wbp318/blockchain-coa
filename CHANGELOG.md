@@ -12,6 +12,10 @@ Until launch no lab uses the system, so the impact is stated for the record and 
 
 ## Unreleased
 
+## 0.12.7 (2026-12-19)
+
+The to-do list worked through: passkeys, session extension, a service database login, a shared rate-limit store, a registry-link revocation, a journey-file assembler, an operator job for staging, and one additive protocol change. Validation impact: **Re-qualify**: access control changed (passkeys as a second factor, sessions that can be extended and the sign-in limits' shared store) and a document gained an optional member. A lab using the system runs the qualification again on its deployment before using this release. No change to the contract, to any existing record or hash, or to a test vector.
+
 - **The Deskcotn explainers** ([docs/explainers/deskcotn](docs/explainers/deskcotn/README.md)): two silent, captioned pages on how a cotton co-op could use the system, for a fictional co-op: a plain-language walkthrough (about 5 minutes 50 seconds, opening with a today-versus-seals comparison) and a technical follow-up (about 5 minutes 20 seconds), with a script to record either to a `.webm`. Validation impact: **None** (documentation).
 
 - **`report.language`: the language of a lab's own text (protocol change, additive).** An optional BCP 47 tag on the COA record (6.2.1); the verifier marks the product name, batch number, and correction reason with it (WCAG 3.1.2). Spec, `@vcoa/core`, `pyverify`, the generated JSON Schemas and `docs/protocol.md` move together; no existing hash, vector, or record changes, since the member is optional. The console's COA editor has the field. Validation impact: **Assess** (a protocol document gained an optional member).
