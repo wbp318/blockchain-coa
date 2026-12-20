@@ -56,7 +56,7 @@ Found while building, each with where it is described. None lets anyone forge, a
 
 ### Accessibility ([docs/accessibility.md](docs/accessibility.md#open))
 
-- [ ] The session warning (built and browser-tested, P10.11) needs a screen-reader check of the dialog: does the alert dialog read, and does focus return? (WCAG 2.2.1; [docs/accessibility.md](docs/accessibility.md#open)).
+- [ ] (P10.15) The session warning (built and browser-tested, P10.11) and the passkeys page need a screen-reader check of the dialog: does the alert dialog read, and does focus return? (WCAG 2.2.1; [docs/accessibility.md](docs/accessibility.md#open)).
 - [ ] Language tags (3.1.2): `report.language` is built for COA records (protocol change, 6.2.1). Still untagged: the issuer document's text, and the console's own preview. A fluent reviewer should also confirm the verifier's Spanish strings (P10.5).
 - [ ] Check with a screen reader whether the "·" separators in the batch timeline are read aloud.
 
