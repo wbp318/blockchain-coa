@@ -12,6 +12,8 @@ Until launch no lab uses the system, so the impact is stated for the record and 
 
 ## Unreleased
 
+- **The Deskcotn explainers** ([docs/explainers/deskcotn](docs/explainers/deskcotn/README.md)): two silent, captioned pages on how a cotton co-op could use the system, for a fictional co-op: a plain-language walkthrough (about 5 minutes 50 seconds, opening with a today-versus-seals comparison) and a technical follow-up (about 5 minutes 20 seconds), with a script to record either to a `.webm`. Validation impact: **None** (documentation).
+
 - **`report.language`: the language of a lab's own text (protocol change, additive).** An optional BCP 47 tag on the COA record (6.2.1); the verifier marks the product name, batch number, and correction reason with it (WCAG 3.1.2). Spec, `@vcoa/core`, `pyverify`, the generated JSON Schemas and `docs/protocol.md` move together; no existing hash, vector, or record changes, since the member is optional. The console's COA editor has the field. Validation impact: **Assess** (a protocol document gained an optional member).
 
 - **A database login that cannot change the schema.** `provision-login --role <name>` (packages/db) makes a service login with read and write on the tables and the `app` role and no right to create, alter, drop, or truncate (the audit log stays append-only); `migrate` applies migrations apart; `DB_MIGRATE=0` makes the API, gateway, and worker check that the schema is current instead of changing it. Not yet used by the staging template. Validation impact: **Assess** (deployment).

@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Deskcotn: lot traceability, gin to mill</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --paper: #f7f4ee; --ink: #1d2a24; --green: #2f6b4f; --green-d: #1f4a37; --amber: #b7791f;
+    --red: #b4372f; --slate: #51606a; --line: #cfc8b8; --card: #ffffff; --soft: #ece7da;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #0e1512; overflow: hidden; }
+  body { display: grid; place-items: center; font-family: "Segoe UI", system-ui, sans-serif; color: var(--ink); }
+  #stage { width: 1280px; height: 720px; position: relative; background: var(--paper); overflow: hidden;
+           transform-origin: center center; flex: none; }
+  .scene { position: absolute; inset: 0 0 150px 0; opacity: 0; pointer-events: none; transition: opacity .6s ease; padding: 70px 64px 0; }
+  .scene.on { opacity: 1; }
+  h1, h2 { font-family: Georgia, "Times New Roman", serif; margin: 0; font-weight: 700; letter-spacing: -.01em; }
+  h2 { font-size: 40px; color: var(--green-d); }
+  .kicker { position: absolute; left: 64px; top: 26px; font-size: 15px; letter-spacing: .16em; text-transform: uppercase; color: var(--slate); }
+  .reveal { opacity: 0; transform: translateY(14px); transition: opacity .7s ease, transform .7s ease; }
+  .reveal.show { opacity: 1; transform: none; }
+  .vanish.hide { opacity: 0 !important; transform: translateY(-8px); pointer-events: none; }
+  .row { display: flex; gap: 22px; align-items: stretch; }
+  .card { background: var(--card); border: 2px solid var(--line); border-radius: 14px; padding: 16px 18px; box-shadow: 0 2px 0 rgba(0,0,0,.04); }
+  .card h3 { margin: 0 0 6px; font-size: 21px; font-family: Georgia, serif; color: var(--green-d); }
+  .card p { margin: 0; font-size: 17px; line-height: 1.35; color: #34443c; }
+  .mono { font-family: Consolas, "Cascadia Mono", monospace; }
+  .pill { display: inline-block; border-radius: 999px; padding: 3px 12px; font-size: 15px; font-weight: 700; letter-spacing: .03em; }
+  .ok { background: #dcefe3; color: #1d5a3b; } .bad { background: #f6dad7; color: #8d2a23; }
+  .warn { background: #f7e8c9; color: #8a5a12; } .info { background: #dfe8ee; color: #34505f; }
+  /* captions */
+  #captions { position: absolute; left: 0; right: 0; bottom: 0; height: 150px; background: #16211c; color: #f5f2ea;
+              display: flex; align-items: center; justify-content: center; padding: 0 70px; text-align: center; }
+  #cap { font-size: 29px; line-height: 1.38; max-width: 1120px; transition: opacity .35s ease; }
+  #bar { position: absolute; left: 0; bottom: 0; height: 6px; background: #5fae88; width: 0; }
+  #chip { position: absolute; right: 28px; top: 22px; font-size: 14px; color: var(--slate); }
+  /* title */
+  .title-wrap { height: 100%; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; padding-left: 30px; }
+  .wordmark { font-family: Georgia, serif; font-size: 118px; font-weight: 700; color: var(--green-d); letter-spacing: -.03em; line-height: 1; }
+  .sub { font-size: 34px; margin-top: 18px; color: var(--ink); }
+  .fine { margin-top: 38px; font-size: 20px; color: var(--slate); border-left: 4px solid var(--amber); padding-left: 16px; max-width: 820px; }
+  /* documents */
+  .doc { background: #fff; border: 2px solid var(--line); border-radius: 8px; padding: 14px 16px; width: 270px; position: relative; }
+  .doc .t { font-weight: 700; font-size: 18px; color: var(--green-d); margin-bottom: 8px; font-family: Georgia, serif; }
+  .doc .l { height: 9px; border-radius: 5px; background: var(--soft); margin: 7px 0; }
+  .doc .v { font-size: 17px; margin: 6px 0; display: flex; justify-content: space-between; }
+  .doc.big { width: 400px; }
+  .strike { text-decoration: line-through; color: var(--red); }
+  .flash { animation: flash 1.2s ease 2; }
+  @keyframes flash { 50% { box-shadow: 0 0 0 6px rgba(180,55,47,.35); } }
+  .arrow { font-size: 40px; color: var(--green); align-self: center; }
+  .hash { font-family: Consolas, monospace; font-size: 19px; line-height: 1.35; word-break: break-all; background: #17231d; color: #cdebd9; border-radius: 10px; padding: 12px 14px; width: 560px; }
+  .hash b { color: #ffd479; }
+  /* roles and timeline */
+  .role { width: 218px; text-align: center; }
+  .role .ic { font-size: 40px; line-height: 1; margin-bottom: 6px; }
+  .role .key { margin-top: 10px; font-size: 15px; color: var(--slate); }
+  .tl { position: relative; margin-top: 18px; }
+  .step { display: flex; gap: 18px; align-items: center; margin-bottom: 13px; }
+  .step .n { width: 46px; height: 46px; border-radius: 50%; background: var(--green); color: #fff; display: grid; place-items: center; font-size: 22px; font-weight: 700; flex: none; }
+  .step .b { background: var(--card); border: 2px solid var(--line); border-radius: 12px; padding: 9px 16px; flex: 1; display: flex; justify-content: space-between; gap: 14px; align-items: center; }
+  .step .b strong { font-family: Georgia, serif; color: var(--green-d); font-size: 20px; }
+  .step .b span { font-size: 16.5px; color: #34443c; }
+  .step .rec { font-size: 15px; color: #1d5a3b; white-space: nowrap; font-weight: 700; }
+  /* tree */
+  #tree { width: 1120px; height: 270px; }
+  table.j { border-collapse: collapse; font-size: 19px; margin-top: 6px; }
+  table.j td, table.j th { border: 2px solid var(--line); padding: 7px 16px; text-align: center; background: #fff; }
+  table.j th { background: var(--soft); font-family: Georgia, serif; color: var(--green-d); }
+  /* verifier mock */
+  .phone { width: 520px; height: 395px; background: #fff; border: 3px solid #31403a; border-radius: 22px; padding: 16px 20px; position: relative; overflow: hidden; }
+  .phone .bar { font-size: 14px; color: var(--slate); border-bottom: 2px solid var(--soft); padding-bottom: 8px; margin-bottom: 12px; }
+  .verdict { position: absolute; left: 20px; right: 20px; top: 52px; }
+  .verdict .head { border-radius: 12px; padding: 12px 16px; font-size: 25px; font-weight: 800; letter-spacing: .02em; }
+  .verdict .why { font-size: 18px; line-height: 1.4; margin-top: 12px; color: #2a3a33; }
+  .verdict ul { margin: 10px 0 0; padding-left: 20px; font-size: 17px; line-height: 1.5; color: #2a3a33; }
+  .h-ok { background: #dcefe3; color: #1d5a3b; } .h-bad { background: #f6dad7; color: #8d2a23; }
+  .h-warn { background: #f7e8c9; color: #8a5a12; }
+  .side { width: 560px; }
+  .side .card { margin-bottom: 12px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 18px; }
+  .two .card { min-height: 300px; }
+  .two ul { margin: 6px 0 0; padding-left: 22px; font-size: 20px; line-height: 1.42; }
+  .two li { margin-bottom: 8px; }
+  .grid5 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 16px; }
+  .grid5 .card { min-height: 148px; }
+  .grid5 .card p { font-size: 16.5px; }
+  .big-num { font-family: Georgia, serif; font-size: 22px; color: var(--amber); font-weight: 700; }
+  .qr { width: 86px; height: 86px; background:
+        conic-gradient(from 90deg at 50% 50%, #111 25%, #fff 0 50%, #111 0 75%, #fff 0) 0 0/14px 14px; border: 6px solid #111; border-radius: 4px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="kicker" id="kicker"></div>
+  <div id="chip"></div>
+  <div id="scenes"></div>
+  <div id="captions"><div id="cap"></div></div>
+  <div id="bar"></div>
+</div>
+
+<script>
+/* ------------------------------------------------------------------ content */
+const H_A = "f860a2168e0c027a0c47e23f20e849175f651896e3d61e2a77a8716d824e3666";
+const H_B = "8f3f84b23e2cc5cf3d354d31727de37219cedb59b621f2530c89aff3fb7f500b";
+const NAME = "Deskcotn";   /* the fictional co-op: change it here and in the title scene */
+
+const SCENES = [
+/* 1 ------------------------------------------------------------------ title */
+{ title: "", dur: 8, caps: [
+  [0.5, `A walkthrough of how a cotton co-op could trace a lot from gin to mill, with records nobody can quietly change.`],
+  [4.5, `Every name, lot and number in this video is made up for the illustration.`] ],
+  html: `<div class="title-wrap">
+    <div class="wordmark reveal" data-at="0.2">${NAME}</div>
+    <div class="sub reveal" data-at="1.0">Lot traceability, gin to mill</div>
+    <div class="fine reveal" data-at="2.0">An illustration of the Verified COA system on a cotton lot.<br>Fictional co-op, fictional parties, fictional data. Not a statement about any real organization.</div>
+  </div>` },
+
+/* 2 ------------------------------------------------------------------ problem */
+{ title: "The problem today", dur: 19, caps: [
+  [0.3, `Today a lot's story is a set of documents: a gin receipt, a classing certificate, a warehouse receipt, a mill receipt.`],
+  [6.5, `Each is a file or a printout, held by a different party.`],
+  [10.5, `Any of them can be edited, re-sent, or disputed, and nothing on the page shows that it changed.`],
+  [15.5, `Settling a disagreement means phone calls, and trust.`] ],
+  html: `<h2 class="reveal" data-at="0.1">A lot is a pile of paper</h2>
+  <div class="row" style="margin-top:34px">
+    <div class="doc reveal" data-at="1.0"><div class="t">Gin receipt</div><div class="v"><span>Bales received</span><b>25</b></div><div class="l"></div><div class="l" style="width:70%"></div></div>
+    <div class="doc reveal" data-at="2.6" id="cls"><div class="t">Classing certificate</div><div class="v"><span>Micronaire</span><b id="mic">4.2</b></div><div class="v"><span>Length</span><b>1.14</b></div><div class="l"></div></div>
+    <div class="doc reveal" data-at="4.2"><div class="t">Warehouse receipt</div><div class="v"><span>Stored</span><b>25 bales</b></div><div class="l"></div><div class="l" style="width:60%"></div></div>
+    <div class="doc reveal" data-at="5.6"><div class="t">Mill receipt</div><div class="v"><span>Received</span><b>25 bales</b></div><div class="l"></div><div class="l" style="width:75%"></div></div>
+  </div>
+  <div class="reveal" data-at="10.8" style="margin-top:34px;display:flex;gap:18px;align-items:center">
+    <span class="pill bad" style="font-size:20px">edited</span>
+    <span style="font-size:23px">Micronaire <span class="strike">4.2</span> &rarr; <b>3.9</b> &nbsp; and the page looks the same.</span>
+  </div>
+  <div class="reveal" data-at="15.4" style="margin-top:26px;font-family:Georgia,serif;font-size:34px;color:var(--amber)">Which copy is the real one?</div>`,
+  on: { 10.8: () => { document.getElementById("mic").textContent = "3.9"; document.getElementById("cls").classList.add("flash"); } } },
+
+/* 3 ------------------------------------------------------------------ fingerprint */
+{ title: "The idea: a fingerprint, not the data", dur: 31, caps: [
+  [0.3, `The system never publishes the certificate. It computes a fingerprint of it: a SHA-256 hash, 64 characters long.`],
+  [8.5, `Change a single character of the document, and the fingerprint changes completely.`],
+  [16, `The signer then records only the fingerprint on a public registry, under its own name, with a time nobody can change.`],
+  [24.5, `The cotton data stays with the party that made it. The public record proves what that data was, and when.`] ],
+  html: `<h2 class="reveal" data-at="0.1">Record the fingerprint, keep the data</h2>
+  <div class="row" style="margin-top:22px;align-items:flex-start">
+    <div class="doc big reveal" data-at="0.8"><div class="t">HVI certificate (example text)</div>
+      <div class="mono" style="font-size:15px;line-height:1.5;color:#34443c">Lot 2027-0417 | <span id="m1">micronaire 4.2</span> | length 1.14 | strength 30.1 | grade 31-3 | leaf 3</div></div>
+    <div class="arrow reveal" data-at="2.4">&rarr;<div style="font-size:15px;color:var(--slate);text-align:center">SHA-256</div></div>
+    <div class="hash reveal" data-at="3.2" id="h1">${H_A}</div>
+  </div>
+  <div class="row reveal" data-at="9.3" style="margin-top:22px;align-items:flex-start">
+    <div class="doc big"><div class="t">Same text, one value changed</div>
+      <div class="mono" style="font-size:15px;line-height:1.5;color:#34443c">Lot 2027-0417 | <b style="color:var(--red)">micronaire 3.9</b> | length 1.14 | strength 30.1 | grade 31-3 | leaf 3</div></div>
+    <div class="arrow">&rarr;</div>
+    <div class="hash" id="h2">${H_B}</div>
+  </div>
+  <div class="row reveal" data-at="17" style="margin-top:26px;align-items:center;gap:18px">
+    <div class="card" style="width:330px"><h3>Signer</h3><p>The classing office, with its own key</p></div>
+    <div class="arrow">&rarr;</div>
+    <div class="card" style="flex:1;background:#eef4f0;border-color:#9ec4af"><h3>Public registry</h3><p>Fingerprint &middot; who signed &middot; when. Nothing else. Recorded on Base, an Ethereum layer-2, and sealed into Ethereum itself once a day.</p></div>
+  </div>`,
+  on: { 9.3: () => { /* nothing: second block reveals itself */ } } },
+
+/* 4 ------------------------------------------------------------------ roles */
+{ title: "Who does what", dur: 27, caps: [
+  [0.3, `Five parties, each with its own signing key and its own entry in the registry.`],
+  [6.5, `The lot authority is the one party that makes lot references. For ${NAME} that could be the co-op itself, or an association it chooses.`],
+  [14, `The gin, the classing office, the warehouse and the mill each sign only their own step. None can write under another's name.`],
+  [21, `In the hosted service, each signing key sits in a hardware-backed key vault that only the recording service can use.`] ],
+  html: `<h2 class="reveal" data-at="0.1">Five parties, five keys</h2>
+  <div class="row" style="margin-top:30px;justify-content:space-between">
+    <div class="card role reveal" data-at="1.0" style="border-color:var(--amber)"><div class="ic">&#9878;</div><h3>Lot authority</h3><p>Gives every lot one reference</p><div class="key">issuer 1</div></div>
+    <div class="card role reveal" data-at="3.0"><div class="ic">&#127806;</div><h3>Gin</h3><p>Custody receipt</p><div class="key">issuer 2</div></div>
+    <div class="card role reveal" data-at="4.4"><div class="ic">&#128300;</div><h3>Classing office</h3><p>HVI certificate</p><div class="key">issuer 3</div></div>
+    <div class="card role reveal" data-at="5.8"><div class="ic">&#127970;</div><h3>Warehouse</h3><p>Storage receipt</p><div class="key">issuer 4</div></div>
+    <div class="card role reveal" data-at="7.2"><div class="ic">&#127981;</div><h3>Mill</h3><p>Receipt of the lot</p><div class="key">issuer 5</div></div>
+  </div>
+  <div class="reveal" data-at="14.2" style="margin-top:34px;display:flex;gap:20px;align-items:center">
+    <div class="card" style="flex:1"><h3>Each signs only its own step</h3><p>A party registers, authorizes its own signing key, and publishes who it is on its own web domain. No party can record as another.</p></div>
+    <div class="card" style="flex:1"><h3>One shared lot reference</h3><p>Every party records under the lot authority's reference, so the lot's history joins up across all of them.</p></div>
+  </div>` },
+
+/* 5 ------------------------------------------------------------------ lot walk */
+{ title: "One lot, step by step", dur: 46, caps: [
+  [0.3, `Lot 2027-0417: 25 bales of upland cotton, entirely fictional.`],
+  [4.5, `Step one. The lot authority gives the lot a single reference. Every party records under that same reference.`],
+  [12.5, `Step two. The gin records a custody receipt: 25 bales received.`],
+  [19.5, `Step three. The classing office issues the HVI certificate: micronaire, staple length, strength, uniformity, color grade and leaf.`],
+  [28.5, `Step four. The warehouse records that it stored the lot, and which bales it holds.`],
+  [35.5, `Step five. The mill records receipt.`],
+  [40.5, `Five records, four parties, one lot reference: a history that no single party wrote.`] ],
+  html: `<h2 class="reveal" data-at="0.1">Lot 2027-0417, gin to mill</h2>
+  <div class="tl">
+    <div class="step reveal" data-at="5"><div class="n">1</div><div class="b"><div><strong>Lot reference</strong><br><span>Made once, by the lot authority</span></div><div class="rec">&#10003; recorded &middot; issuer 1</div></div></div>
+    <div class="step reveal" data-at="13"><div class="n">2</div><div class="b"><div><strong>Gin: custody receipt</strong><br><span>25 bales received, receipt fingerprinted</span></div><div class="rec">&#10003; recorded &middot; issuer 2</div></div></div>
+    <div class="step reveal" data-at="20"><div class="n">3</div><div class="b"><div><strong>Classing office: HVI certificate</strong><br><span>Six HVI measures, plus one root over all 25 bales</span></div><div class="rec">&#10003; recorded &middot; issuer 3</div></div></div>
+    <div class="step reveal" data-at="29"><div class="n">4</div><div class="b"><div><strong>Warehouse: storage receipt</strong><br><span>Lists the bales it holds</span></div><div class="rec">&#10003; recorded &middot; issuer 4</div></div></div>
+    <div class="step reveal" data-at="36"><div class="n">5</div><div class="b"><div><strong>Mill: receipt of the lot</strong><br><span>Lists the bales it received</span></div><div class="rec">&#10003; recorded &middot; issuer 5</div></div></div>
+  </div>` },
+
+/* 6 ------------------------------------------------------------------ bales */
+{ title: "Down to the bale", dur: 38, caps: [
+  [0.3, `The classing office does not publish 25 separate certificates. It builds one Merkle tree over the lot's bales and records one root.`],
+  [9, `Each bale's own classing file stays private. Its leaf holds only a fingerprint of that file, and the bale's tag.`],
+  [17, `A bale tag can carry a QR code. Scanned, it fetches that one bale's proof and checks it against the certificate.`],
+  [24.5, `The gin, warehouse and mill do the same for the bales they handled. A bale's journey is its proof at each party.`],
+  [31, `Here the warehouse never listed bale 13. That is a gap to ask about, not proof the bale was never there.`] ],
+  html: `<h2 class="reveal" data-at="0.1">One root covers 25 bales</h2>
+  <svg id="tree" class="reveal" data-at="0.8" viewBox="0 0 1120 270"></svg>
+  <div id="tagrow" class="row reveal vanish" data-at="17" style="align-items:center;gap:22px;position:absolute;left:64px;top:412px">
+    <div class="qr"></div>
+    <div class="card" style="width:520px"><h3>Bale tag 007</h3><p>Scan: the bale's proof is fetched and checked against the certificate. The bale's file never leaves its owner unless they share it.</p></div>
+  </div>
+  <div id="gap" class="reveal" data-at="25" style="position:absolute;left:64px;top:412px;width:1150px">
+    <table class="j"><tr><th>Bale</th><th>Gin</th><th>Classing</th><th>Warehouse</th><th>Mill</th></tr>
+    <tr><td>007</td><td>&#10003;</td><td>&#10003;</td><td>&#10003;</td><td>&#10003;</td></tr>
+    <tr id="r13"><td>013</td><td>&#10003;</td><td>&#10003;</td><td class="reveal" data-at="31" style="background:#f7e8c9;color:#8a5a12;font-weight:700">not listed</td><td class="reveal" data-at="31.6" style="background:#f7e8c9;color:#8a5a12;font-weight:700">not listed</td></tr></table>
+  </div>`,
+  on: { 0.8: buildTree, 25: () => document.getElementById("tagrow").classList.add("hide") } },
+
+/* 7 ------------------------------------------------------------------ verifier */
+{ title: "The buyer's check", dur: 46, caps: [
+  [0.3, `Anyone can check, with no account: scan the QR on a certificate, or drop in the PDF.`],
+  [6.5, `Genuine and unchanged: VALID. The lot's history lists all five records, from four parties.`],
+  [15.5, `The same PDF with one HVI value edited: INVALID. The file does not match the fingerprint on record.`],
+  [24, `A re-class replaces the first certificate. The old one reads VALID_SUPERSEDED and points to the new one. Both stay on the record.`],
+  [33.5, `A certificate issued against the wrong lot, then withdrawn, reads REVOKED.`],
+  [39, `None of this depends on ${NAME}'s website: a command-line tool and an independent Python verifier read the chain directly.`] ],
+  html: `<h2 class="reveal" data-at="0.1">Checking a certificate</h2>
+  <div class="row" style="margin-top:20px;gap:36px">
+   <div class="phone reveal" data-at="0.6">
+    <div class="bar mono">verify.deskcotn.example/v/&hellip;</div>
+    <div class="verdict vanish reveal" data-at="6.6" data-off="15.4"><div class="head h-ok">VALID</div><div class="why">Genuine, unchanged, and current.</div><ul><li>HVI certificate, issuer 3</li><li>Lot history: 5 records, 4 parties</li><li>Recorded and sealed into Ethereum</li></ul></div>
+    <div class="verdict vanish reveal" data-at="15.6" data-off="23.8"><div class="head h-bad">INVALID</div><div class="why">This file is not the one that was recorded.</div><ul><li>Micronaire reads 3.9 in this file</li><li>The recorded fingerprint does not match</li></ul></div>
+    <div class="verdict vanish reveal" data-at="24.2" data-off="33.3"><div class="head h-warn">VALID_SUPERSEDED</div><div class="why">Replaced by a newer class. Both stay on the record.</div><ul><li>First certificate: superseded</li><li>Re-class: VALID, and listed in the lot's history</li></ul></div>
+    <div class="verdict vanish reveal" data-at="33.6" data-off="45.5"><div class="head h-bad">REVOKED</div><div class="why">Withdrawn by the issuer, with its reason.</div><ul><li>Issued against the wrong lot</li><li>The withdrawal is on the public record too</li></ul></div>
+   </div>
+   <div class="side">
+     <div class="card reveal" data-at="6.6"><h3>What the page checks</h3><p>The file against the recorded fingerprint &middot; the signer's key was authorized &middot; the record is current &middot; the lot's history across every party.</p></div>
+     <div class="card reveal" data-at="38.5"><h3>No need to trust the website</h3><p>The command-line verifier and a second, independent implementation in Python read the registry directly and give the same answers.</p></div>
+   </div>
+  </div>` },
+
+/* 8 ------------------------------------------------------------------ proves */
+{ title: "What it proves, and what it does not", dur: 31, caps: [
+  [0.3, `It proves a record was made by an authorized key, existed by a recorded time, is unchanged, and is current, replaced, or withdrawn.`],
+  [10, `It does not prove the HVI values are right. It proves what the classing office said, and that it said it then.`],
+  [17, `It does not tie the bale in your hand to its tag. That is a tag-and-seal problem outside the chain.`],
+  [23.5, `And a party can leave a bale out. The chain shows what each party committed to, not what it never recorded.`] ],
+  html: `<h2 class="reveal" data-at="0.1">Honest limits</h2>
+  <div class="two">
+    <div class="card reveal" data-at="0.8" style="border-color:#9ec4af"><h3 style="color:#1d5a3b">It proves</h3><ul>
+      <li class="reveal" data-at="1.5">Made by an authorized key</li>
+      <li class="reveal" data-at="3.5">Existed by a recorded time</li>
+      <li class="reveal" data-at="5.5">Unchanged since</li>
+      <li class="reveal" data-at="7.5">Current, replaced, or withdrawn</li>
+      <li class="reveal" data-at="8.8">The lot's history is complete as recorded</li></ul></div>
+    <div class="card reveal" data-at="10" style="border-color:#e0b4af"><h3 style="color:#8d2a23">It does not prove</h3><ul>
+      <li class="reveal" data-at="10.8">That the HVI values are right</li>
+      <li class="reveal" data-at="17.4">That the bale in hand is the tagged bale</li>
+      <li class="reveal" data-at="23.8">That nothing was left out: an unlisted bale is a question, not an answer</li></ul></div>
+  </div>` },
+
+/* 9 ------------------------------------------------------------------ decisions */
+{ title: `What ${NAME} would decide`, dur: 40, caps: [
+  [0.3, `The technology is the smaller part. These are the decisions the co-op and its partners would make.`],
+  [5, `Who runs the lot authority. It cannot forge a record, but it decides what a lot's reference is, and a lost key splits a history. That is governance.`],
+  [14, `Which parties join, and how. Each registers its own issuer, authorizes its own key, and publishes who it is on its own domain.`],
+  [21.5, `The wording. The software still says "COA", "intake" and "lab". Relabelling about a hundred strings should use the co-op's and the classing office's own words.`],
+  [29, `The classing profile: which HVI keys and units every office uses. No regulator sets this for cotton, so it is settled with the classing office.`],
+  [35, `The cost: estimated at about fifteen dollars a month for 200 records a day on Base, a fraction of a cent each. A measured figure replaces the estimate after a three-day test.`] ],
+  html: `<h2 class="reveal" data-at="0.1">Decisions, not just software</h2>
+  <div class="grid5">
+    <div class="card reveal" data-at="5.2"><div class="big-num">1</div><h3>The lot authority</h3><p>Who makes lot references, and how a lost key is handled.</p></div>
+    <div class="card reveal" data-at="14.2"><div class="big-num">2</div><h3>Onboarding parties</h3><p>Each registers an issuer, authorizes a signer, publishes its identity on its own domain.</p></div>
+    <div class="card reveal" data-at="21.7"><div class="big-num">3</div><h3>Cotton wording</h3><p>About 100 strings in two languages, in the co-op's own words.</p></div>
+    <div class="card reveal" data-at="29.2"><div class="big-num">4</div><h3>The classing profile</h3><p>The HVI keys and units every classing office spells the same way.</p></div>
+    <div class="card reveal" data-at="35.2"><div class="big-num">5</div><h3>Running cost</h3><p>November 2026 estimate: about $15 a month at 200 records a day. To be measured.</p></div>
+  </div>` },
+
+/* 10 ------------------------------------------------------------------ status */
+{ title: "Where it stands", dur: 24, caps: [
+  [0.3, `Everything shown has been built, and run end to end on a local chain with fictional data.`],
+  [9.5, `Before real cotton: public test networks, an independent review of the contract, the legal groundwork, and the co-op's own wording.`],
+  [18, `So this is a working prototype and a way to start the conversation, not a product in use.`] ],
+  html: `<h2 class="reveal" data-at="0.1">A working prototype</h2>
+  <div class="two">
+    <div class="card reveal" data-at="0.8" style="border-color:#9ec4af"><h3 style="color:#1d5a3b">Built and demonstrated</h3><ul>
+      <li class="reveal" data-at="1.6">A lot from gin to mill, five issuers</li>
+      <li class="reveal" data-at="3.0">Bale proofs at every party</li>
+      <li class="reveal" data-at="4.4">Verifier pages for a bale and its journey</li>
+      <li class="reveal" data-at="5.8">Bale-tag QR sheets from the console</li>
+      <li class="reveal" data-at="7.2">A second, independent verifier</li></ul></div>
+    <div class="card reveal" data-at="9.5" style="border-color:#e6cf9b"><h3 style="color:#8a5a12">Still ahead</h3><ul>
+      <li class="reveal" data-at="10.3">Public test networks</li>
+      <li class="reveal" data-at="11.7">An independent review of the contract</li>
+      <li class="reveal" data-at="13.1">Legal groundwork and ownership</li>
+      <li class="reveal" data-at="14.5">Real parties and real lots</li>
+      <li class="reveal" data-at="15.9">Cotton wording from the co-op</li></ul></div>
+  </div>` },
+
+/* 11 ------------------------------------------------------------------ end */
+{ title: "", dur: 8, caps: [
+  [0.5, `Records that nobody can quietly change, and that anyone can check.`] ],
+  html: `<div class="title-wrap">
+    <div class="wordmark reveal" data-at="0.2">${NAME}</div>
+    <div class="sub reveal" data-at="0.9">Lot traceability, gin to mill</div>
+    <div class="fine reveal" data-at="1.8">Illustration only. Fictional co-op, parties and data.</div>
+  </div>` },
+];
+
+/* ------------------------------------------------------------------ the Merkle tree drawing */
+function buildTree() {
+  const svg = document.getElementById("tree");
+  const NS = "http://www.w3.org/2000/svg";
+  const mk = (tag, a) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); svg.appendChild(e); return e; };
+  let level = Array.from({ length: 25 }, (_, i) => ({ x: 22 + i * 44.5, y: 232 }));
+  level.forEach((p, i) => { mk("rect", { x: p.x - 14, y: p.y - 14, width: 28, height: 28, rx: 5, fill: i === 6 ? "#b7791f" : i === 12 ? "#c9b98f" : "#2f6b4f" }); });
+  [6, 12].forEach((i) => { const t = mk("text", { x: level[i].x, y: 258, "text-anchor": "middle", "font-size": 14, fill: "#51606a" }); t.textContent = String(i + 1).padStart(3, "0"); });
+  let y = 232, depth = 0; const trace = [6];
+  while (level.length > 1) {
+    const next = [];
+    y -= 36; depth++;
+    for (let i = 0; i < level.length; i += 2) {
+      const a = level[i], b = level[i + 1];
+      const x = b ? (a.x + b.x) / 2 : a.x;
+      mk("path", { d: `M${a.x},${a.y - 14} L${x},${y + 8}` + (b ? ` M${b.x},${b.y - 14} L${x},${y + 8}` : ""), stroke: "#9ab5a6", "stroke-width": 2, fill: "none" });
+      mk("circle", { cx: x, cy: y, r: 7, fill: "#6f9b83" });
+      next.push({ x, y });
+    }
+    level = next;
+  }
+  mk("circle", { cx: level[0].x, cy: level[0].y, r: 15, fill: "#b7791f" });
+  const t = mk("text", { x: level[0].x + 26, y: level[0].y + 6, "font-size": 19, fill: "#8a5a12", "font-weight": 700 });
+  t.textContent = "one root, recorded on the registry";
+}
+
+/* ------------------------------------------------------------------ the player */
+const stage = document.getElementById("stage");
+const scenesEl = document.getElementById("scenes");
+const capEl = document.getElementById("cap");
+const barEl = document.getElementById("bar");
+const kicker = document.getElementById("kicker");
+const chip = document.getElementById("chip");
+const total = SCENES.reduce((s, x) => s + x.dur, 0);
+const els = SCENES.map((s) => { const d = document.createElement("div"); d.className = "scene"; d.innerHTML = s.html; scenesEl.appendChild(d); return d; });
+
+function fit() { const k = Math.min(innerWidth / 1280, innerHeight / 720); stage.style.transform = `scale(${k})`; }
+addEventListener("resize", fit); fit();
+
+let t0 = null, paused = false, pausedAt = 0, offset = 0, current = -1, fired = new Set();
+window.done = false;
+
+function sceneAt(t) { let a = 0; for (let i = 0; i < SCENES.length; i++) { if (t < a + SCENES[i].dur) return [i, t - a]; a += SCENES[i].dur; } return [SCENES.length - 1, SCENES[SCENES.length - 1].dur]; }
+
+function render(t) {
+  const [i, local] = sceneAt(t);
+  if (i !== current) {
+    els.forEach((e, k) => { e.classList.toggle("on", k === i); });
+    // reset the new scene's reveals so scrubbing backwards works
+    els[i].querySelectorAll("[data-at]").forEach((e) => e.classList.remove("show"));
+    els[i].querySelectorAll(".hide").forEach((e) => e.classList.remove("hide"));
+    current = i; fired = new Set();
+    kicker.textContent = SCENES[i].title;
+    chip.textContent = `${i + 1} / ${SCENES.length}`;
+  }
+  els[i].querySelectorAll("[data-at]").forEach((e) => { if (local >= parseFloat(e.dataset.at)) e.classList.add("show"); });
+  els[i].querySelectorAll("[data-off]").forEach((e) => { e.classList.toggle("hide", local >= parseFloat(e.dataset.off)); });
+  const on = SCENES[i].on || {};
+  for (const k in on) if (local >= parseFloat(k) && !fired.has(k)) { fired.add(k); on[k](); }
+  let cap = ""; for (const [at, text] of SCENES[i].caps) if (local >= at) cap = text;
+  if (capEl.textContent !== cap) { capEl.style.opacity = 0; setTimeout(() => { capEl.textContent = cap; capEl.style.opacity = 1; }, 140); }
+  barEl.style.width = `${Math.min(100, (t / total) * 100)}%`;
+}
+
+function frame(now) {
+  if (t0 === null) t0 = now - offset * 1000;
+  const t = paused ? pausedAt : (now - t0) / 1000;
+  if (t >= total + 1.5) { render(total); window.done = true; return; }
+  render(Math.min(t, total));
+  requestAnimationFrame(frame);
+}
+window.seek = (t) => { current = -1; render(t); };
+window.start = () => { t0 = null; requestAnimationFrame(frame); };
+addEventListener("keydown", (e) => {
+  const now = performance.now(); const t = paused ? pausedAt : (now - t0) / 1000;
+  if (e.code === "Space") { if (!paused) { paused = true; pausedAt = t; } else { paused = false; t0 = now - pausedAt * 1000; } }
+  const jump = (d) => { const nt = Math.max(0, Math.min(total - 0.1, t + d)); if (paused) pausedAt = nt; else t0 = now - nt * 1000; current = -1; };
+  if (e.code === "ArrowRight") jump(10); if (e.code === "ArrowLeft") jump(-10);
+  if (e.code === "KeyF") document.documentElement.requestFullscreen?.();
+});
+if (location.search.includes("auto")) window.start();
+else document.body.addEventListener("click", () => { if (t0 === null) window.start(); }, { once: true }), (kicker.textContent = "click anywhere to start · space pause · arrows skip · F full screen");
+</script>
+</body>
+</html>
