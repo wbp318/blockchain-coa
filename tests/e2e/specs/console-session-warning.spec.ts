@@ -32,6 +32,9 @@ test("five minutes before the end the warning appears; staying signed in extends
   const dialog = page.getByRole("alertdialog", { name: "Your session is ending" });
   await expect(dialog).toBeHidden();
 
+  // The server counts from the lab's clock: two minutes on (inside the step-up window), so the
+  // extended end is clearly past the warning's five minutes however fast the machine is.
+  await advance(request, 120);
   const end = await nearEnd(page, 4);
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText(/signed out in \d+ minutes?/);
