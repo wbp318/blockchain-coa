@@ -12,6 +12,8 @@ Until launch no lab uses the system, so the impact is stated for the record and 
 
 ## Unreleased
 
+- **Passkeys on the console's account page.** "Your passkeys" lists a person's passkeys (name, added, last used), adds one, and removes one; adding and removing ask for a fresh second factor, which a passkey can give. Shown only where the server offers passkeys and the browser supports them. A browser test drives it with Chromium's virtual authenticator; the test lab now offers passkeys. Validation impact: **Assess** (console only; no API change).
+
 ## 0.12.7 (2026-12-19)
 
 The to-do list worked through: passkeys, session extension, a service database login, a shared rate-limit store, a registry-link revocation, a journey-file assembler, an operator job for staging, and one additive protocol change. Validation impact: **Re-qualify**: access control changed (passkeys as a second factor, sessions that can be extended and the sign-in limits' shared store) and a document gained an optional member. A lab using the system runs the qualification again on its deployment before using this release. No change to the contract, to any existing record or hash, or to a test vector.

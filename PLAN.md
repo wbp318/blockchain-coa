@@ -406,6 +406,10 @@ Started on 2026-11-17, once Phase 9's checks passed, with Phase 8 still waiting 
 - [ ] **P10.7** Runbooks: deploy; rotate a signer; invalidate a signer on both chains and re-attest the genuine records; rotate a VRF key; restore; add an organization; force a transaction through Ethereum when Base's sequencer will not take it (rule R4), rehearsed on the test networks; move records to another chain (spec 8.7); respond to an incident.
 - [ ] **P10.8** Client terms template covering the disclosures in spec 10.3. **[OWNER]** legal review.
 - [ ] **P10.9** **[OWNER]** buy ASTM D8558-25. Write conformance notes against it.
+- [ ] **P10.11** A browser test for the session warning (spec 9.1, "Session length"): move the lab's clock to five minutes before the end, see the dialog, "Stay signed in" extends the session; and a screen-reader check of the dialog (WCAG 2.2.1).
+- [ ] **P10.12** Use the production database login in the staging template and the production deployment: `migrate` as a job with the owner's login, the services on the service login (`DB_MIGRATE=0`); confirm the host lets the login have `BYPASSRLS`. Private endpoints wait for Phase 11.
+- [ ] **P10.13** Contract source verification: the deploy script verifies the source on a block explorer and Sourcify for every chain it knows, and the deploy runbook says how. Prepared now; running it publishes the source, so it waits for P8.4's approval.
+- [ ] **P10.14** Relabel the console's and verifier's strings for cotton ("certificate", "receipt", "classing office"), in English and Spanish, with a Spanish review. **[OWNER]** the co-op and the classing office supply the wording.
 - [x] **P10.10** Re-read every rule cited in the spec and in each shipped profile, and update citations.
 
 **Done when:** all threat tests pass, `pyverify` agrees on every vector, and CI produces the validation pack.
