@@ -12,7 +12,8 @@
       "!**/deployments",
       "!**/json-schema",
       "!**/vendor",
-      "!**/*.md"
+      "!**/*.md",
+      "!docs/explainers/**/*.html"
     ]
   },
   "formatter": {
