@@ -39,6 +39,7 @@ test("add a passkey, then remove it after confirming with it", async ({ browser,
   await row.getByRole("button", { name: "Remove Test key" }).click();
   const dialog = page.getByRole("dialog", { name: "Confirm it's you" });
   await expect(dialog).toBeVisible();
+  await expectAccessible(page);
   await dialog.getByRole("button", { name: "Use a passkey" }).click();
   await expect(dialog).toBeHidden();
   await expect(section.getByRole("status")).toContainText('Removed the passkey "Test key".');
