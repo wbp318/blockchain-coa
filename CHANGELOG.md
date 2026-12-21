@@ -12,6 +12,12 @@ Until launch no lab uses the system, so the impact is stated for the record and 
 
 ## Unreleased
 
+## 0.12.8 (2026-12-21)
+
+Passkeys on the console, a browser test for the session warning, and a docs pass. Validation impact: **Assess**: the console gained a page that uses existing API calls; nothing in the API, the contract, the protocol, or any record, hash, or test vector changed. A lab using the system assesses it as SOP-01 says; it need not run the qualification again.
+
+- **Documentation brought up to date.** The validation README, the requirements note on passkey tests, SOP-02 (session length and "Stay signed in"; managing passkeys), and spec 9.1 now say that the console lists, adds, and removes passkeys. [PLAN.md](PLAN.md) gains P10.11 to P10.15 (done: P10.11; next: P10.12) and [TODO.md](TODO.md) matches. Validation impact: **None** (documentation).
+
 - **A browser test for the session warning** (P10.11): the dialog opens five minutes before the end, takes focus, ignores Escape, extends the session (asking for a code when the last check is old), and signs out. Validation impact: **None** (tests and documentation).
 
 - **Passkeys on the console's account page.** "Your passkeys" lists a person's passkeys (name, added, last used), adds one, and removes one; adding and removing ask for a fresh second factor, which a passkey can give. Shown only where the server offers passkeys and the browser supports them. A browser test drives it with Chromium's virtual authenticator; the test lab now offers passkeys. Validation impact: **Assess** (console only; no API change).
