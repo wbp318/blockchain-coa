@@ -68,8 +68,9 @@ The qualification run ([SOP-01](SOP-01-validation-and-change-control.md)) signs 
 1. Each sign-in needs the organization ID, email, password, and a second factor: a 6-digit code from the person's authenticator app, or, where the deployment has passkeys on, a passkey (fingerprint, face, or PIN on the person's own device or security key).
 2. Approving, correcting, and withdrawing COAs, withdrawing intakes, and any change in **Settings** ask for a fresh code when the last one is more than 5 minutes old.
 3. Never share an account, a password, or an authenticator app.
-4. A session lasts 12 hours from sign-in and does not end when idle. Lock the screen when away, and use **Sign out** on a shared computer.
-5. After 10 failed sign-ins on one account, or 5 wrong codes, within 15 minutes, sign-in is refused until that window ends.
+4. A session lasts 12 hours from sign-in and does not end when idle. Five minutes before the end a dialog offers **Stay signed in**, which asks for a fresh code and extends it, up to 24 hours in all; unsaved work is kept if the session does end, and signing in again over the page returns to it. Lock the screen when away, and use **Sign out** on a shared computer.
+5. Where passkeys are on, a person adds, names, and removes their own passkeys under **Your account**, **Your passkeys**; each asks for a fresh check, and the last second factor cannot be removed.
+6. After 10 failed sign-ins on one account, or 5 wrong codes, within 15 minutes, sign-in is refused until that window ends.
 
 ### Changing and removing access
 
